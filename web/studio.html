@@ -15,10 +15,10 @@
         <label for="theme">Tema do vídeo</label>
         <input id="theme" required minlength="3" maxlength="90" value="O sinal da cidade submersa">
         <div class="options">
-          <div><label for="kind">Roteiro</label><select id="kind"><option value="fiction">Ficção procedural</option><option value="facts">Resumo da Wikipédia</option></select></div>
+          <div><label for="kind">Roteiro</label><select id="kind"><option value="codex">Codex · assinatura ChatGPT</option><option value="fiction" selected>Ficção procedural</option><option value="facts">Resumo da Wikipédia</option></select></div>
           <div><label for="size">MP4 vertical</label><select id="size"><option value="1080">1080 × 1920</option><option value="720">720 × 1280</option></select></div>
         </div>
-        <p class="hint" id="mode-hint">Uma história em cinco cenas com imagens geradas em 3D.</p>
+        <div id="codex-controls" hidden><button type="button" id="chatgpt-login">Continue with ChatGPT</button><button type="button" id="chatgpt-models">Atualizar modelos</button><label for="codex-model">Modelo da conta</label><select id="codex-model"></select><p class="hint">Usa a franquia elegível após consentimento. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Gerenciar uso</a>. Sem API key.</p></div><p class="hint" id="mode-hint">Uma história em cinco cenas com imagens geradas em 3D.</p>
         <div class="actions">
           <button type="submit" class="primary" id="make">Gerar MP4</button>
           <button type="button" id="plan">Criar roteiro e prévia</button>
