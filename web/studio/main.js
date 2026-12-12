@@ -203,3 +203,69 @@ try {
 } catch (error) {
   status(`Prévia 3D indisponível neste navegador. ${error.message}`);
 }
+
+const projectApi = import.meta.env.VITE_API_URL;
+if (projectApi) {
+  const endpoint = new URL(projectApi, location.origin);
+  if (endpoint.protocol === 'https:' || endpoint.origin === location.origin) {
+    const library = document.createElement('section');
+    library.innerHTML = `<h2>Projetos privados</h2>
+      <label>Token do proprietário <input type="password" autocomplete="off"></label>
+      <button type="button">Carregar projetos</button>
+      <button type="button">Salvar storyboard</button>
+      <label>Projeto salvo <select></select></label>
+      <button type="button">Abrir projeto</button>
+      <p role="status"></p>`;
+    form.after(library);
+    const token = library.querySelector('input');
+    const projects = library.querySelector('select');
+    const message = library.querySelector('p');
+    const [loadButton, saveButton, openButton] = library.querySelectorAll('button');
+    async function requestProject(path, data) {
+      const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/projects${path}`, {
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        method: data === undefined ? 'GET' : 'POST',
+        headers: { Authorization: `Bearer ${token.value}`, 'Content-Type': 'application/json' },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      });
+      if (!response.ok) {
+        if (response.status === 401) throw new Error('Token do proprietário inválido.');
+        throw new Error(`Falha ao acessar projetos (HTTP ${response.status}).`);
+      }
+      return response.json();
+    }
+    async function refreshProjects() {
+      const entries = await requestProject('');
+      projects.replaceChildren(...entries.map(entry => new Option(entry.title, entry.id)));
+      message.textContent = entries.length ? 'Projetos carregados.' : 'Ainda não há projetos salvos.';
+    }
+    function onProjectAction(button, action) {
+      button.addEventListener('click', async () => {
+        if (!token.value || active) return;
+        const buttons = [loadButton, saveButton, openButton];
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          await action();
+        } catch (error) {
+          message.textContent = error.message;
+        } finally {
+          buttons.forEach(item => { item.disabled = false; });
+        }
+      });
+    }
+    onProjectAction(loadButton, refreshProjects);
+    onProjectAction(saveButton, async () => {
+      const storyboard = validateBoard(JSON.parse(editor.value || JSON.stringify(board)));
+      await requestProject('', { title: String(storyboard.title ?? theme.value).slice(0, 160), storyboard });
+      message.textContent = 'Storyboard salvo.';
+    });
+    onProjectAction(openButton, async () => {
+      if (!projects.value) return;
+      const project = await requestProject('/' + encodeURIComponent(projects.value));
+      useStoryboard(JSON.stringify(project.storyboard));
+      message.textContent = 'Storyboard carregado no editor.';
+    });
+  }
+}
