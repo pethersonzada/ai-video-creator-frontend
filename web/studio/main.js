@@ -215,11 +215,23 @@ if (projectApi) {
       <button type="button">Salvar storyboard</button>
       <label>Projeto salvo <select></select></label>
       <button type="button">Abrir projeto</button>
-      <p role="status"></p>`;
+      <p role="status"></p>
+      <p data-connection role="status">Verificando conexão com o servidor…</p>`;
     form.after(library);
     const token = library.querySelector('input');
     const projects = library.querySelector('select');
     const message = library.querySelector('p');
+    const connection = library.querySelector('[data-connection]');
+    fetch(new URL('/ready', endpoint), {
+      credentials: 'omit',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    }).then(async response => {
+      const readiness = response.ok && (await response.json()).status === 'ready';
+      connection.textContent = readiness ? 'Servidor conectado.' : 'Servidor indisponível.';
+    }).catch(() => {
+      connection.textContent = 'Servidor inacessível por este endereço.';
+    });
     const [loadButton, saveButton, openButton] = library.querySelectorAll('button');
     async function requestProject(path, data) {
       const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/projects${path}`, {
@@ -243,7 +255,12 @@ if (projectApi) {
     }
     function onProjectAction(button, action) {
       button.addEventListener('click', async () => {
-        if (!token.value || active) return;
+        if (active) return;
+        if (!token.value) {
+          message.textContent = 'Informe o token do proprietário.';
+          token.focus();
+          return;
+        }
         const buttons = [loadButton, saveButton, openButton];
         buttons.forEach(item => { item.disabled = true; });
         try {
@@ -258,7 +275,7 @@ if (projectApi) {
     onProjectAction(loadButton, refreshProjects);
     onProjectAction(saveButton, async () => {
       const storyboard = validateBoard(JSON.parse(editor.value || JSON.stringify(board)));
-      await requestProject('', { title: String(storyboard.title ?? theme.value).slice(0, 160), storyboard });
+      await requestProject('', { title: (storyboard.title?.trim() || theme.value.trim() || 'Storyboard sem título').slice(0, 160), storyboard });
       message.textContent = 'Storyboard salvo.';
     });
     onProjectAction(openButton, async () => {
