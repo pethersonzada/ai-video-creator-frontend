@@ -28,8 +28,11 @@
         <progress id="progress" max="1" hidden></progress>
         <a id="download" download="video.mp4" class="download" hidden>Baixar MP4</a>
       </form>
+      <button type="button" id="cinematic">Abrir A última luz do abismo</button>
       <details>
         <summary>Editar ou importar storyboard</summary>
+        <label for="board-file">Abrir storyboard JSON</label>
+        <input type="file" id="board-file" accept="application/json,.json">
         <label for="board">Storyboard JSON</label>
         <textarea id="board" rows="12" spellcheck="false"></textarea>
         <div class="actions">

@@ -36,7 +36,7 @@ export function createComposite(canvas, board, width, height) {
     ctx.fillText(text, 30, 104, 475);
   };
 
-  function draw(action, time, phase, caption, first) {
+  function draw(action, time, phase, caption, first, speechProgress) {
     world.frame(action, time, phase);
     ctx.drawImage(scene, 0, 0, 540, 960);
     ctx.fillStyle = vignette;
@@ -49,7 +49,8 @@ export function createComposite(canvas, board, width, height) {
     ctx.fillRect(30, 74, 22, 3);
     ctx.fillText(label, 65, 65);
     ctx.fillStyle = '#fff3dd';
-    if (first) {
+    const cinematic = Boolean(board.character || board.duration);
+    if (first && (!cinematic || time < 3)) {
       let size = 42;
       ctx.font = `800 ${size}px system-ui, sans-serif`;
       let wrapped = lines(ctx, board.title, 471);
@@ -59,7 +60,7 @@ export function createComposite(canvas, board, width, height) {
         wrapped = lines(ctx, board.title, 471);
       }
       wrapped.forEach((line, index) => ctx.fillText(line, 30, 101 + index * (size + 3), 471));
-    } else {
+    } else if (!cinematic) {
       const label = board.scenes.find(item => item.action === action)?.label ?? '';
       title(label, 29);
     }
@@ -77,7 +78,26 @@ export function createComposite(canvas, board, width, height) {
     ctx.roundRect(35, top - 12, 470, wrapped.length * 32 + 24, 15);
     ctx.fill();
     ctx.fillStyle = '#fff8eb';
-    wrapped.forEach((line, index) => ctx.fillText(line, 270, top + index * 32, 432));
+    let spoken = 0;
+    const total = wrapped.join(' ').length;
+    wrapped.forEach((line, index) => {
+      const y = top + index * 32;
+      ctx.fillText(line, 270, y, 432);
+      if (cinematic && speechProgress >= 0) {
+        const count = Math.max(0, Math.min(line.length, Math.floor(speechProgress * total) - spoken));
+        if (count) {
+          const width = Math.min(ctx.measureText(line).width, 432);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(270 - width / 2, y, width * count / line.length, 32);
+          ctx.clip();
+          ctx.fillStyle = accent;
+          ctx.fillText(line, 270, y, 432);
+          ctx.restore();
+        }
+      }
+      spoken += line.length + 1;
+    });
     if (board.kind === 'facts') {
       ctx.font = '600 13px system-ui, sans-serif';
       ctx.fillStyle = accent;

@@ -58,3 +58,17 @@ test('allocates contiguous caption frames around the actual audio', () => {
   assert.throws(() => makeTimeline(scenes, durations.slice(1)), /Quantidade/);
   assert.throws(() => makeTimeline(scenes, durations.fill(0)), /Duração/);
 });
+
+test('cinematic storyboard carries authored sets and fills 65 seconds without truncating speech', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const raw = JSON.parse(await readFile(new URL('./deep-signal.json', import.meta.url)));
+  const board = validateBoard(raw);
+  assert.equal(board.character.name, 'Íris');
+  assert.equal(new Set(board.scenes.map(scene => scene.direction.set)).size, 5);
+  const timeline = makeTimeline(board.scenes, Array(20).fill(2.4), 30, board.duration);
+  assert.equal(timeline.at(-1).end, 1950);
+  assert.ok(timeline.flatMap(scene => scene.cues).every(cue => cue.voiceEnd < cue.end / 30));
+  assert.throws(() => makeTimeline(board.scenes, Array(20).fill(4), 30, board.duration), /excede/);
+  raw.scenes[0].direction.props[0].scale = 90;
+  assert.throws(() => validateBoard(raw), /Direção/);
+});

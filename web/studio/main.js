@@ -1,4 +1,5 @@
 import './style.css';
+import deepSignal from './deep-signal.json';
 import { fiction, research, sourceURL, validateBoard } from './story.js';
 import { createComposite } from './composite.js';
 
@@ -65,7 +66,7 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
-  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'scene']) get(id).disabled = busy;
+  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
 }
@@ -116,14 +117,42 @@ form.addEventListener('submit', event => {
   run(true);
 });
 get('plan').addEventListener('click', () => run(false));
-get('use').addEventListener('click', () => {
+get('cinematic').addEventListener('click', () => {
+  if (active) return;
   try {
-    setBoard(validateBoard(JSON.parse(editor.value)));
+    setBoard(validateBoard(deepSignal));
+    imported = true;
+    get('clear').disabled = false;
+    status('A última luz do abismo · 65 segundos. Gerar MP4 usa este storyboard.');
+  } catch (error) {
+    status(error.message);
+  }
+});
+function useStoryboard(value) {
+  try {
+    setBoard(validateBoard(JSON.parse(value)));
     imported = true;
     get('clear').disabled = false;
     status('Storyboard importado. Gerar MP4 usará essas cenas.');
   } catch (error) {
     status(error instanceof SyntaxError ? 'O storyboard não está em JSON válido.' : error.message);
+  }
+}
+get('use').addEventListener('click', () => useStoryboard(editor.value));
+get('board-file').addEventListener('change', async event => {
+  const file = event.currentTarget.files[0];
+  if (!file) return;
+  if (file.size > 96_000) {
+    status('Use um storyboard de até 96 kB.');
+    return;
+  }
+  try {
+    const contents = await file.text();
+    if (!active) useStoryboard(contents);
+  } catch {
+    status('Falha ao ler o arquivo.');
+  } finally {
+    get('board-file').value = '';
   }
 });
 const resetImport = () => {

@@ -1,0 +1,39 @@
+{
+  "title":"A última luz do abismo",
+  "world":"ocean",
+  "kind":"fiction",
+  "duration":65,
+  "character":{"name":"Íris","suit":"#df583e","skin":"#ae7456","hair":"#372938","hairStyle":"crest"},
+  "scenes":[
+    {"action":"arrive","label":"O último pulso","lines":[
+      "A primeira luz piscou no fundo do mar.",
+      "A segunda respondeu de dentro da roupa de Íris.",
+      "Era o sinal do irmão, desaparecido havia sete dias.",
+      "Ele vinha de uma cidade que ninguém encontrava nos mapas."
+    ],"direction":{"set":"street","camera":"wide","expression":"worry","gesture":"point","light":"#61cbd8","effect":"bubbles","sound":"ping","props":[{"type":"beacon","x":0.8,"z":-1.7,"scale":1.1},{"type":"debris","x":-1.9,"z":-3.6,"scale":1.3}]}},
+    {"action":"search","label":"Três batidas","lines":[
+      "Dentro de um túnel, a corrente empurrava Íris de volta.",
+      "Ela bateu no metal três vezes, como faziam quando crianças.",
+      "Três batidas responderam. Já não vinham do rádio.",
+      "Vinham de trás de uma comporta."
+    ],"direction":{"set":"tunnel","camera":"track","expression":"focus","gesture":"brace","light":"#b087f2","effect":"current","sound":"metal","props":[{"type":"gate","x":0.3,"z":-3.4,"scale":1.9}]}},
+    {"action":"reach","label":"A memória da água","lines":[
+      "A comporta se abriu. Do outro lado, só havia uma máquina.",
+      "A cidade guardava o último sinal de cada barco naufragado.",
+      "O pedido de socorro do irmão ainda estava preso ali.",
+      "Íris encontrou um botão para retransmitir."
+    ],"direction":{"set":"archive","camera":"close","expression":"surprise","gesture":"point","light":"#ffd287","effect":"dust","sound":"ping","props":[{"type":"transmitter","x":0.8,"z":-1.7,"scale":1}]}},
+    {"action":"reveal","label":"A cidade acorda","lines":[
+      "Ela apertou. A cidade inteira acordou.",
+      "As torres passaram o sinal umas para as outras.",
+      "Por um segundo, o pedido de socorro ficou mais forte.",
+      "E dessa vez veio uma resposta nova."
+    ],"direction":{"set":"bridge","camera":"rise","expression":"focus","gesture":"signal","light":"#65ffe0","effect":"sparks","sound":"surge","props":[{"type":"transmitter","x":0.8,"z":-1.7,"scale":1.1},{"type":"pillar","x":-2.1,"z":-5,"scale":1.6},{"type":"pillar","x":2.4,"z":-5.7,"scale":1.8}]}},
+    {"action":"leave","label":"Estou ouvindo","lines":[
+      "Era o irmão. Estava vivo, numa bolsa de ar sob o cais.",
+      "Íris lançou a boia de resgate e respondeu:",
+      "Fica onde está. Estou ouvindo.",
+      "No fundo, todas as luzes se apagaram. Menos a dele."
+    ],"direction":{"set":"surface","camera":"rise","expression":"relief","gesture":"signal","light":"#ffd1ab","effect":"bubbles","sound":"calm","props":[{"type":"buoy","x":0.85,"z":-1.7,"scale":1.25}]}}
+  ]
+}

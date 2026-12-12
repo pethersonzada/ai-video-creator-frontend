@@ -1,3 +1,4 @@
+import { validateCharacter, validateDirection } from './direction.js';
 // Storyboards contain data only. The renderer owns all geometry and materials.
 export const WORLDS = ['ocean', 'space', 'forest', 'desert', 'city', 'lab'];
 export const ACTIONS = ['arrive', 'search', 'reach', 'reveal', 'leave'];
@@ -132,6 +133,10 @@ export function validateBoard(value) {
   if (!WORLDS.includes(value.world) || !['fiction', 'facts'].includes(value.kind))
     throw Error('Mundo ou tipo de storyboard inválido.');
   const source = value.source;
+  const duration = value.duration;
+  if (duration !== undefined && (!Number.isInteger(duration) || duration < 15 || duration > 90))
+    throw Error('Use uma duração inteira entre 15 e 90 segundos.');
+  const character = value.character === undefined ? undefined : validateCharacter(value.character);
   if (value.kind === 'facts' && (!Number.isSafeInteger(source?.pageId) || source.pageId <= 0 ||
       typeof source.title !== 'string' || !source.title.trim() || source.title.length > 180))
     throw Error('Informe o título e o identificador do artigo usado.');
@@ -140,15 +145,18 @@ export function validateBoard(value) {
   const scenes = value.scenes.map((scene, index) => {
     if (!ACTIONS.includes(scene?.action) || typeof scene.label !== 'string' ||
         !scene.label.trim() || scene.label.length > 45 ||
-        !Array.isArray(scene.lines) || scene.lines.length < 1 || scene.lines.length > 3 ||
+        !Array.isArray(scene.lines) || scene.lines.length < 1 || scene.lines.length > 5 ||
         scene.lines.some(line => typeof line !== 'string' || !line.trim() || line.length > 180 ||
           line.split(/\s+/).some(word => word.length > 34)))
       throw Error(`Cena ${index + 1} inválida. Use falas de até 180 caracteres.`);
-    return { action: scene.action, label: scene.label.trim(), lines: scene.lines.map(line => line.trim()) };
+    const direction = scene.direction === undefined ? undefined : validateDirection(scene.direction, index + 1);
+    return { action: scene.action, label: scene.label.trim(), lines: scene.lines.map(line => line.trim()),
+      ...(direction && { direction }) };
   });
   if (new Set(scenes.map(scene => scene.action)).size !== scenes.length)
     throw Error('Escolha uma ação diferente para cada cena.');
-  return { title, world: value.world, kind: value.kind, ...(value.kind === 'facts' && {
+  return { title, world: value.world, kind: value.kind, ...(duration && { duration }),
+    ...(character && { character }), ...(value.kind === 'facts' && {
     source: { title: source.title, pageId: source.pageId },
   }), scenes };
 }

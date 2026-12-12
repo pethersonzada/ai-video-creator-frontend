@@ -31,7 +31,7 @@ export async function renderMovie(board, width, progress, signal) {
     const wav = await session.predict(text);
     clips.push(await decoder.decodeAudioData(await wav.arrayBuffer()));
   }
-  const timeline = makeTimeline(board.scenes, clips.map(clip => clip.duration));
+  const timeline = makeTimeline(board.scenes, clips.map(clip => clip.duration), FPS, board.duration);
   const totalFrames = timeline.at(-1).end;
 
   const canvas = document.createElement('canvas');
@@ -55,7 +55,7 @@ export async function renderMovie(board, width, progress, signal) {
             await yieldToBrowser();
           }
           composite.draw(scene.action, frame / FPS,
-            (frame - scene.first) / (scene.end - scene.first), cue.text, index === 0);
+            (frame - scene.first) / (scene.end - scene.first), cue.text, index === 0, (frame / FPS - cue.voiceStart) / (cue.voiceEnd - cue.voiceStart));
           await video.add(frame / FPS, 1 / FPS);
         }
       }

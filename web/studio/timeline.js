@@ -3,18 +3,24 @@ export const AUDIO_RATE = 48000;
 const LEAD = .11;
 const TAIL = .23;
 
-export function makeTimeline(scenes, durations, fps = FPS) {
+export function makeTimeline(scenes, durations, fps = FPS, targetSeconds) {
   if (durations.length !== scenes.reduce((total, scene) => total + scene.lines.length, 0))
     throw Error('Quantidade de áudios diferente da quantidade de falas.');
+  const frames = durations.map(seconds => {
+    if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Duração da voz inválida.');
+    return Math.ceil((LEAD + seconds + TAIL) * fps);
+  });
+  const spare = targetSeconds === undefined ? 0 : Math.round(targetSeconds * fps) -
+    frames.reduce((total, length) => total + length, 0);
+  if (spare < 0) throw Error('A narração excede a duração. Encurte as falas ou aumente a duração.');
   let totalFrames = 0;
   let index = 0;
   return scenes.map(scene => {
     const start = totalFrames;
     const cues = scene.lines.map(text => {
       const seconds = durations[index];
-      if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Duração da voz inválida.');
       const first = totalFrames;
-      totalFrames += Math.ceil((LEAD + seconds + TAIL) * fps);
+      totalFrames += frames[index] + Math.floor(spare / frames.length) + Number(index < spare % frames.length);
       return { text, first, end: totalFrames, index: index++,
         voiceStart: first / fps + LEAD, voiceEnd: first / fps + LEAD + seconds };
     });
@@ -27,12 +33,25 @@ function score(audio, timeline) {
   for (const [index, scene] of timeline.entries()) {
     const start = Math.round(scene.first * rate / FPS);
     const length = Math.min(Math.round(rate * 1.15), audio.length - start);
-    const pitch = [98, 110, 130.81, 146.83, 98][index];
+    const mode = scene.direction?.sound;
+    const pitch = { ping: 220, metal: 144, surge: 72, calm: 110 }[mode] ??
+      [98, 110, 130.81, 146.83, 98][index];
+    if (mode) {
+      const ambient = Math.round((scene.end - scene.first) * rate / FPS);
+      for (let i = 0; i < ambient; i += 1) {
+        const t = i / rate;
+        const edge = Math.min(1, t * 3, (ambient - i) / rate * 3);
+        audio[start + i] += .023 * edge * (Math.sin(t * 2 * Math.PI * pitch / 3) +
+          .38 * Math.sin(t * 2 * Math.PI * pitch / 2));
+      }
+    }
     for (let i = 0; i < length; i += 1) {
       const t = i / rate;
       const envelope = Math.min(1, t * 19) * Math.exp(-t * 4.8);
+      const extra = mode === 'metal' ? .19 * Math.sin(t * pitch * 10.3) :
+        mode === 'surge' ? .23 * Math.sin(t * (660 + t * 430)) : 0;
       audio[start + i] += .061 * envelope * (Math.sin(t * pitch * 2 * Math.PI) +
-        .28 * Math.sin(t * pitch * 3 * Math.PI));
+        .28 * Math.sin(t * pitch * 3 * Math.PI) + extra);
     }
   }
 }
