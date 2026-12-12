@@ -1,4 +1,5 @@
 import './style.css';
+import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
 import deepSignal from './deep-signal.json';
 import { fiction, research, sourceURL, validateBoard } from './story.js';
 import { createComposite } from './composite.js';
@@ -66,12 +67,18 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
-  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic']) get(id).disabled = busy;
+  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
 }
 
 async function fromTopic(signal) {
+  if (kind.value === 'codex') {
+    if (!get('plan-only').checked) throw Error('Confirme a desativação dos créditos adicionais nas configurações de uso do ChatGPT.');
+    const model = get('codex-model').value;
+    if (!model) throw Error('Conecte o ChatGPT e selecione um modelo.');
+    return validateBoard(await codexGenerate(theme.value, model, status, signal));
+  }
   return kind.value === 'facts' ? research(theme.value, signal) : fiction(theme.value);
 }
 
@@ -164,8 +171,27 @@ get('clear').addEventListener('click', () => {
   run(false);
 });
 theme.addEventListener('input', resetImport);
+async function loadModels() {
+  const result = await localRequest('/models');
+  get('codex-model').replaceChildren(...Object.entries(result.models).map(([id, label]) => new Option(label, id)));
+  status(Object.keys(result.models).length ? 'Selecione um modelo. O acesso será confirmado na geração.' : 'Nenhum modelo elegível listado.');
+}
+async function authAction(login) {
+  if (active) return;
+  setBusy(true);
+  cancel.hidden = true;
+  try {
+    if (login) await localConnect(status);
+    await loadModels();
+  } catch (error) { status(error.message); }
+  finally { setBusy(false); }
+}
+get('chatgpt-login').addEventListener('click', () => authAction(true));
+get('chatgpt-models').addEventListener('click', () => authAction(false));
 kind.addEventListener('change', () => {
   resetImport();
+  get('codex-controls').hidden = kind.value !== 'codex';
+  if (kind.value === 'codex') { get('mode-hint').textContent = 'O Codex dirige as cenas; o motor local renderiza o MP4.'; authAction(false); return; }
   get('mode-hint').textContent = kind.value === 'facts'
     ? 'Digite o título exato do artigo em português. O resumo vai para o storyboard editável.'
     : 'Uma história em cinco cenas com imagens geradas em 3D.';

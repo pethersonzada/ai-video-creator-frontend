@@ -160,3 +160,28 @@ Testes do motor e da prévia: `python -m unittest film.test_render`.
   A divisão por número de palavras não representa automaticamente os acontecimentos.
 
 Os fluxos anteriores continuam disponíveis no repositório.
+
+
+## Codex como diretor do vídeo (serviço local)
+
+Esta modalidade reutiliza o OAuth oficial em film/chatgpt_auth.py e o motor 3D do navegador. Não usa API key, Gemini ou credenciais do Codex CLI, e não envia tokens ao navegador. Uso depende de consentimento e elegibilidade. No ChatGPT, mantenha desativado qualquer uso de créditos adicionais: https://chatgpt.com/settings/usage. A lista de modelos não comprova acesso a uma inferência.
+
+1. Instale Python 3.11+, Node.js 22.12+, Codex CLI oficial (npm install -g @openai/codex), Chrome/Edge recente.
+2. Na raiz, instale pip install -r requirements-chatgpt.txt.
+3. Em web, execute npm ci, npm test e npm run build. Volte à raiz.
+4. Execute python -m film.local_video e abra http://127.0.0.1:8765/studio.html.
+5. Escolha Codex · assinatura ChatGPT. Clique Continue with ChatGPT, autorize no navegador oficial e selecione um modelo. Se já autorizado, Atualizar modelos reutiliza a sessão. Também é possível usar python -m film.chatgpt login --consent.
+6. Confirme na interface que desativou créditos adicionais nas configurações do ChatGPT. O serviço não consegue inspecionar nem alterar essa configuração remotamente. Digite o tema e clique Gerar MP4. O Codex recebe as ferramentas engine_contract e submit_storyboard. O contrato informa cenários, objetos, câmera, poses, expressões, sons e trilhas por fala. O servidor executa o validador real em Node e devolve os erros para o agente corrigir. Somente turn/completed com status completed e storyboard válido libera o renderizador existente. O navegador sintetiza voz local, anima, codifica H.264/AAC e disponibiliza o MP4. Mantenha a aba aberta.
+7. O botão Cancelar interrompe a tarefa local ou o render. O serviço aceita uma geração por vez, mantém até 12 registros em memória e não persiste vídeos ou histórico após reinício. Cada geração inicia um novo thread em ambiente temporário. O OAuth renova antes de cada tarefa, com lock e substituição atômica; cada app-server recebe o token atualizado. Se o turno falhar com indicação explícita de token inválido ou expirado, o serviço tenta uma única renovação sincronizada e reinicia o App Server para retomar o thread salvo no mesmo diretório temporário. Outros erros não repetem a inferência automaticamente. A renovação durante a execução precisa de validação real.
+
+Teste real (requer consentimento do usuário, não pode ser substituído por mocks): faça o fluxo acima com um tema novo, verifique no terminal ausência de erros, observe a geração e a renderização na interface, reproduza o vídeo com áudio, baixe o MP4 e confira o uso no ChatGPT. Teste também cancelamento, token expirado, modelo inelegível, franquia esgotada e reinício. Não habilite créditos adicionais. Se o modelo não suportar as ferramentas experimentais do App Server, selecione outro modelo elegível. Verifique a compatibilidade da versão instalada com a documentação do protocolo.
+
+Segurança: apenas 127.0.0.1, checagem Host/Origin, capacidade CSRF, sem CORS, sem logs de tokens, ambiente CODEX_HOME temporário, política read-only/never, shell desabilitado na configuração, ferramentas de domínio limitadas. O sandbox depende do sistema operacional e da versão do Codex; não constitui isolamento forte contra leitura de arquivos por um agente adversarial. Não exponha a porta, nem coloque a integração em servidor multiusuário. Nenhum código gerado pelo modelo é executado pelo motor.
+
+Vercel: continue hospedando somente as modalidades estáticas existentes. O serviço de OAuth e App Server é local; não faça proxy público para ele. A documentação reserva este fluxo a apps locais/open-source e solicita contato para apps pagos ou hospedados remotamente. Não há deploy remoto desta integração.
+
+Referências oficiais:
+- https://developers.openai.com/siwc/token-sharing-open-source
+- https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server
+- https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+- https://github.com/openai/codex/tree/main/codex-rs/app-server
