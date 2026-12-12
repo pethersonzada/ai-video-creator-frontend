@@ -1,5 +1,52 @@
 # AI Video Creator
 
+## Planejamento local com Sign in with ChatGPT
+
+A integração usa o [fluxo oficial para aplicativos locais elegíveis](https://developers.openai.com/siwc/token-sharing-open-source).
+Rode os comandos no seu computador, com navegador disponível. O processador de
+OAuth fica no aplicativo local. A Vercel hospeda somente o estúdio gratuito e
+recebe, opcionalmente, o storyboard importado. O modo local pode usar a franquia
+elegível do ChatGPT. A concessão do escopo comprova permissão para tentar
+planejar. A disponibilidade efetiva só se confirma quando uma chamada termina
+com sucesso. A publicação de uma integração paga ou hospedada remotamente
+exige o processo de aprovação descrito pela OpenAI.
+
+```sh
+python -m pip install -r requirements-chatgpt.txt
+python -m film.chatgpt login
+python -m film.chatgpt models
+python -m film.chatgpt plan --model MODELO_DA_LISTA --theme "Uma cidade no fundo do mar" --out roteiro.json
+```
+
+No estúdio 3D, abra **Editar ou importar storyboard**, selecione o JSON e
+clique em **Gerar MP4**. O JSON contém roteiro e direção, sem credenciais.
+As escolhas dirigem personagem, cenários, objetos, câmera, iluminação,
+gestos, expressões e efeitos do motor procedural. A voz sintetizada pelo
+Piper e a composição do vídeo continuam locais. **Abrir A última luz do
+abismo** carrega um exemplo de 65 segundos que pode ser renderizado sem login.
+
+Use `python -m film.chatgpt status` para ver contas e permissões. Use
+`login --new` para outro workspace, `use IDENTIFICADOR` para escolher uma
+conta e `logout` para remover a sessão ativa. Se a permissão tiver sido
+recusada, `login --consent` pede autorização novamente. Os tokens ficam
+no diretório privado do aplicativo no perfil do usuário, e a renovação
+é serializada. O cliente não configura chave, faturamento ou compra de
+créditos. Confira as permissões e a utilização em
+[Configurações do ChatGPT](https://chatgpt.com/settings/usage). Após um
+limite, use o modo gratuito ou tente novamente com `--retry-limit` depois
+de conferir a conta. Se o plano ou workspace não for elegível, use o
+modo gratuito.
+
+O aplicativo chama Responses diretamente. Ele evita processos de agente,
+comandos de shell e dependência de uma sessão do Codex. O endpoint aceita
+planejamento de texto para o storyboard e o render é feito pelo motor web.
+Os testes de integração usam respostas simuladas para OAuth e a API;
+o login real exige consentimento na instalação do usuário.
+
+```sh
+python -m unittest film.test_chatgpt
+```
+
 ## Estúdio 3D no navegador
 
 Na interface web, abra **Estúdio 3D com exportação MP4**. Digite um tema e
