@@ -1,4 +1,7 @@
 # AI Video Creator
 
-Crie um MP4 vertical com storyboard, narração em português e legendas em um estúdio local.
-Veja o [guia de instalação e renderização](SETUP.md), com o exemplo da Torre de Pisa.
+Gere um vídeo vertical narrado a partir de um tema no estúdio 3D web. A prévia,
+a voz e a exportação de MP4 são processadas no navegador.
+
+O [guia de instalação e renderização](SETUP.md) inclui o estúdio web, o
+renderizador Python offline e o exemplo da Torre de Pisa.

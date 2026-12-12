@@ -1,5 +1,42 @@
 # AI Video Creator
 
+## Estúdio 3D no navegador
+
+Na interface web, abra **Estúdio 3D com exportação MP4**. Digite um tema e
+clique em **Gerar MP4**. O navegador cria as cenas, prepara a voz em português,
+mede cada fala e exporta o vídeo vertical com legendas. A página também
+pré-visualiza as cenas e aceita storyboard JSON editável.
+
+- **Ficção procedural** aceita texto livre e usa seis famílias de cenário
+  (submerso, espacial, floresta, deserto, cidade e laboratório). O tema orienta
+  o ambiente e o título. As sequências e a personagem usam modelos narrativos
+  e visuais reutilizáveis.
+- **Resumo da Wikipédia** consulta a introdução do artigo em português e usa
+  os trechos selecionados como narração. Use o título exato do artigo. A fonte
+  acompanha o storyboard e aparece no vídeo. Revise o roteiro factual antes de publicar.
+- O primeiro render baixa o modelo [Piper Faber](https://huggingface.co/diffusionstudio/piper-voices/tree/main/pt/pt_BR/faber/medium)
+  de cerca de 63 MB. A voz é sintetizada no dispositivo. A geometria 3D é
+  procedural, com juntas de braços e pernas, expressões e cinco ângulos de câmera.
+- Para exportar, use Chrome ou Edge recente com WebGL 2, H.264 via WebCodecs
+  e espaço para o modelo. A opção 720p reduz o custo em dispositivos modestos.
+  AAC usa um codificador WASM se o navegador não disponibilizar o codec.
+- A Vercel serve o site e os arquivos WASM. A renderização usa CPU/GPU e
+  memória do dispositivo, sem função serverless de vídeo e sem API paga.
+
+Para rodar a mesma interface localmente, use Node.js 20.19+ ou 22.12+:
+
+```sh
+cd web
+npm ci
+npm test
+npm run dev
+```
+
+Para produzir o build estático, execute `npm run build` em `web` e publique
+`web/dist`. O projeto Git conectado à Vercel deve usar `web` como diretório raiz.
+O fluxo de Pisa em Python abaixo mantém suas próprias ilustrações e seu formato
+de storyboard.
+
 Python 3.11+, FFmpeg com libass e ffprobe. Em Ubuntu: `sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core`.
 
 ```sh
@@ -46,8 +83,7 @@ A CLI pode salvar quadros com `--preview pasta`. O MP4 sai com H.264, AAC,
 1080 × 1920, 30 FPS e legendas incorporadas. FFprobe inspeciona as trilhas e FFmpeg
 decodifica ambas antes de publicar o arquivo de saída.
 
-A Vercel hospeda a interface web legada. O estúdio novo roda na máquina que tem
-Piper e FFmpeg instalados. O motor atual usa ilustração em perspectiva e câmera 2D,
+O estúdio Python roda na máquina que tem Piper e FFmpeg instalados. O motor atual usa ilustração em perspectiva e câmera 2D,
 com cenas de Pisa específicas ou imagens próprias. A edição visual de personagens,
 animações articuladas, recursos 3D, geração automática por tema e histórico persistente
 ainda estão fora deste fluxo.
@@ -76,5 +112,4 @@ Testes do motor e da prévia: `python -m unittest film.test_render`.
 - `auto_video.py`: o fluxo de imagens via SDXL depende de pesos, GPU e Edge TTS.
   A divisão por número de palavras não representa automaticamente os acontecimentos.
 
-O estúdio local é a entrada para storyboard e exportação com voz offline. Os
-fluxos anteriores continuam disponíveis no repositório.
+Os fluxos anteriores continuam disponíveis no repositório.

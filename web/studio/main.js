@@ -1,0 +1,150 @@
+import './style.css';
+import { fiction, research, sourceURL, validateBoard } from './story.js';
+import { createComposite } from './composite.js';
+
+const get = id => document.getElementById(id);
+const form = get('form');
+const theme = get('theme');
+const kind = get('kind');
+const editor = get('board');
+const player = get('video');
+const download = get('download');
+const preview = get('preview');
+const sceneSelect = get('scene');
+const progress = get('progress');
+const cancel = get('cancel');
+
+let board, composite, imported = false, active, movieURL;
+
+function status(message, amount) {
+  get('status').textContent = message;
+  progress.hidden = amount === undefined;
+  if (amount !== undefined) progress.value = amount;
+}
+
+function clearMovie() {
+  if (!movieURL) return;
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  URL.revokeObjectURL(movieURL);
+  movieURL = undefined;
+  player.hidden = download.hidden = true;
+  download.removeAttribute('href');
+  preview.hidden = false;
+  get('scene-control').hidden = false;
+}
+
+function drawScene() {
+  if (!composite) return;
+  const index = Number(sceneSelect.value);
+  const scene = board.scenes[index];
+  composite.draw(scene.action, .8 + index * 3, .53, scene.lines[0], index === 0);
+}
+
+function setBoard(next) {
+  clearMovie();
+  board = next;
+  editor.value = JSON.stringify(board, null, 2);
+  sceneSelect.replaceChildren(...board.scenes.map((scene, index) => new Option(scene.label, index)));
+  const source = get('source');
+  source.replaceChildren();
+  const url = sourceURL(board);
+  if (url) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = `Fonte: ${board.source.title} · Wikipédia`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    source.append(link);
+  }
+  composite?.dispose();
+  composite = undefined;
+  composite = createComposite(preview, board, 360, 640);
+  drawScene();
+}
+
+function setBusy(busy) {
+  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'scene']) get(id).disabled = busy;
+  get('clear').disabled = busy || !imported;
+  cancel.hidden = !busy;
+}
+
+async function fromTopic(signal) {
+  return kind.value === 'facts' ? research(theme.value, signal) : fiction(theme.value);
+}
+
+async function run(exportMovie) {
+  if (active || (!imported && !form.reportValidity())) return;
+  const controller = new AbortController();
+  active = controller;
+  setBusy(true);
+  try {
+    status('Montando storyboard');
+    if (!imported) {
+      const next = await fromTopic(controller.signal);
+      controller.signal.throwIfAborted();
+      setBoard(next);
+    }
+    controller.signal.throwIfAborted();
+    if (!exportMovie) {
+      status(`Prévia pronta · ${board.scenes.length} cenas`);
+      return;
+    }
+    const { renderMovie } = await import('./export.js');
+    const movie = await renderMovie(board, Number(get('size').value), status, controller.signal);
+    controller.signal.throwIfAborted();
+    clearMovie();
+    movieURL = URL.createObjectURL(movie);
+    player.src = movieURL;
+    download.href = movieURL;
+    download.download = `${board.title.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'video'}.mp4`;
+    player.hidden = download.hidden = false;
+    preview.hidden = get('scene-control').hidden = true;
+    status('MP4 pronto para baixar.');
+  } catch (error) {
+    status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
+  } finally {
+    active = undefined;
+    setBusy(false);
+  }
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  run(true);
+});
+get('plan').addEventListener('click', () => run(false));
+get('use').addEventListener('click', () => {
+  try {
+    setBoard(validateBoard(JSON.parse(editor.value)));
+    imported = true;
+    get('clear').disabled = false;
+    status('Storyboard importado. Gerar MP4 usará essas cenas.');
+  } catch (error) {
+    status(error instanceof SyntaxError ? 'O storyboard não está em JSON válido.' : error.message);
+  }
+});
+const resetImport = () => {
+  imported = false;
+  get('clear').disabled = true;
+};
+get('clear').addEventListener('click', () => {
+  resetImport();
+  run(false);
+});
+theme.addEventListener('input', resetImport);
+kind.addEventListener('change', () => {
+  resetImport();
+  get('mode-hint').textContent = kind.value === 'facts'
+    ? 'Digite o título exato do artigo em português. O resumo vai para o storyboard editável.'
+    : 'Uma história em cinco cenas com imagens geradas em 3D.';
+});
+sceneSelect.addEventListener('change', drawScene);
+cancel.addEventListener('click', () => active?.abort());
+try {
+  setBoard(fiction(theme.value));
+} catch (error) {
+  status(`Prévia 3D indisponível neste navegador. ${error.message}`);
+}

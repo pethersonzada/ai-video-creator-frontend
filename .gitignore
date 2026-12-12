@@ -5,3 +5,5 @@ __pycache__/
 *.mp3
 voices/
 .render-*/
+web/node_modules/
+web/dist/
