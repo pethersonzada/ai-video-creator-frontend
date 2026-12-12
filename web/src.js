@@ -19,7 +19,50 @@ function loop(now){if(running){let t=(now-start)/1000;draw(Math.min(t,length));i
 function begin(record){if(running)return;try{prepare();recording=record;if(record){if(!window.MediaRecorder||!output.captureStream)throw Error('Use Chrome ou Edge para exportar.');const stream=output.captureStream(30);recorder=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm',videoBitsPerSecond:5000000});chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const url=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));const a=document.createElement('a');a.href=url;a.download='historia.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);stream.getTracks().forEach(t=>t.stop());$('record').disabled=false;$('status').textContent='Vídeo exportado (sem áudio).'};recorder.start();$('record').disabled=true}running=true;start=performance.now();$('preview').disabled=true;$('status').textContent=record?'Renderizando vídeo...':'Reproduzindo prévia...'}catch(e){$('status').textContent=e.message}}
 $('preview').onclick=()=>begin(false);$('record').onclick=()=>begin(true);prepare();draw(0);requestAnimationFrame(loop);
 
-$('generate').onclick=async()=>{if(running)return;const b=$('generate');b.disabled=true;$('status').textContent='Gerando roteiro e cenas...';try{const r=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:$('story').value,duration:$('duration').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Falha na geração');plan=d.scenes;$('story').value=plan.map(s=>s.narration).join('\n');prepare();draw(0);$('status').textContent='Roteiro e cenas gerados. Abra a prévia.'}catch(e){$('status').textContent=e.message}finally{b.disabled=false}};
-
 $('importPlan').onclick=()=>{if(running)return;try{const data=JSON.parse($('jsonPlan').value);if(!Array.isArray(data.scenes)||!data.scenes.length||data.scenes.length>20)throw Error('Informe de 1 a 20 cenas.');const next=data.scenes.map(s=>{if(typeof s.narration!=='string'||!s.narration.trim())throw Error('Cena sem narração.');return {narration:s.narration.slice(0,500),setting:['city','forest','space'].includes(s.setting)?s.setting:'city',action:['walk','jump','stop'].includes(s.action)?s.action:'stop',landmark:['tower','tree','planet'].includes(s.landmark)?s.landmark:'tower'}});plan=next;if(Number.isFinite(data.duration))$('duration').value=Math.max(10,Math.min(90,data.duration));$('story').value=plan.map(s=>s.narration).join('\n');prepare();draw(0);$('status').textContent='Plano importado sem API. Abra a prévia ou exporte.'}catch(e){$('status').textContent=e.message}};
 $('story').addEventListener('input',()=>{if(!running)plan=[]});
+
+const apiOrigin='https://137-131-243-114.sslip.io';
+let ownerToken='';
+let storageBusy=false;
+function storageMessage(message){$('storageStatus').textContent=message}
+async function api(path,options={}){
+  const r=await fetch(apiOrigin+path,{...options,cache:'no-store',credentials:'omit',redirect:'error',headers:{...options.headers,Authorization:'Bearer '+ownerToken}});
+  if(!r.ok)throw Error(r.status===401?'Token inválido ou sessão encerrada.':'Armazenamento indisponível (HTTP '+r.status+').');
+  return r.json();
+}
+async function refresh(){
+  const projects=await api('/api/projects');
+  $('savedProjects').replaceChildren(...projects.map(p=>new Option(p.title,String(p.id))));
+}
+async function storageAction(action){if(storageBusy)return;storageBusy=true;try{await action()}catch(e){storageMessage(e.message)}finally{storageBusy=false}}
+$('connectStorage').onclick=()=>storageAction(async()=>{
+  const next=$('ownerToken').value.trim();
+  if(!next)throw Error('Informe o token.');
+  ownerToken=next;$('ownerToken').value='';
+  try{await api('/api/auth/status');await refresh();storageMessage('Armazenamento conectado.')}catch(e){ownerToken='';throw e}
+});
+$('disconnectStorage').onclick=()=>{ownerToken='';$('ownerToken').value='';$('savedProjects').replaceChildren();storageMessage('Armazenamento desconectado.')};
+$('refreshProjects').onclick=()=>storageAction(async()=>{if(!ownerToken)throw Error('Conecte primeiro.');await refresh();storageMessage('Lista atualizada.')});
+$('saveProject').onclick=()=>storageAction(async()=>{
+  if(!ownerToken)throw Error('Conecte primeiro.');
+  if(running)throw Error('Encerre a prévia antes de salvar.');
+  const title=$('projectTitle').value.trim();
+  if(!title)throw Error('Informe o título.');
+  prepare();
+  const scenes=plan.length?plan:parts.map(narration=>({narration,setting:$('style').value,action:'stop',landmark:'tower'}));
+  if(scenes.length>20)throw Error('Use até 20 cenas.');
+  await api('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,storyboard:{scenes,duration:length}})});
+  await refresh();storageMessage('Projeto salvo.');
+});
+$('loadProject').onclick=()=>storageAction(async()=>{
+  if(!ownerToken)throw Error('Conecte primeiro.');
+  if(running)throw Error('Encerre a prévia antes de abrir.');
+  const id=$('savedProjects').value;
+  if(!/^\d+$/.test(id))throw Error('Selecione um projeto.');
+  const data=await api('/api/projects/'+id);
+  $('jsonPlan').value=JSON.stringify(data.storyboard);
+  $('importPlan').click();
+  $('projectTitle').value=data.title;
+  storageMessage('Projeto carregado.');
+});
