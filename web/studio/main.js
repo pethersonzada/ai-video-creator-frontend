@@ -40,7 +40,7 @@ function drawScene() {
   if (!composite) return;
   const index = Number(sceneSelect.value);
   const scene = board.scenes[index];
-  composite.draw(scene.action, .8 + index * 3, .53, scene.lines[0], index === 0);
+  composite.draw(scene.action, .8 + index * 3, .53, scene.lines[0], index === 0, 0, scene.blocking?.[0], .65);
 }
 
 function setBoard(next) {

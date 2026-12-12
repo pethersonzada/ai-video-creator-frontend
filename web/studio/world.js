@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createDirectedWorld } from './directed-world.js';
 import { makeSet } from './sets.js';
 
 const palettes = {
@@ -41,7 +42,7 @@ function joint(parent, x, y, z) {
   return group;
 }
 
-function actor(scene, world, design) {
+export function actor(scene, world, design, articulated = false) {
   const base = joint(scene, 0, 0, 0);
   const suit = paint(design?.suit ?? 0xe48a46), panel = paint(0xffc774), boot = paint(0x1e2e49);
   const seams = paint(0x344960), skin = paint(design?.skin ?? 0xb97657), hair = paint(design?.hair ?? 0x2b243f);
@@ -89,8 +90,16 @@ function actor(scene, world, design) {
     const elbow = joint(shoulder, 0, -.37, 0);
     mesh(elbow, sphere, seams, 0, 0, 0, .105, .105, .104);
     mesh(elbow, sphere, suit, 0, -.125, 0, .094, .176, .09);
-    mesh(elbow, sphere, boot, 0, -.29, 0, .093, .111, .095);
-    arms.push({ shoulder, elbow });
+    const wrist = joint(elbow, 0, -.29, 0);
+    const palm = mesh(wrist, sphere, boot, 0, 0, 0, .093, .089, .090);
+    let finger;
+    if (articulated) {
+      finger = joint(wrist, .015, -.04, 0);
+      mesh(finger, sphere, panel, 0, -.034, 0, .037, .066, .039);
+      for (let digit = 0; digit < 3; digit++)
+        mesh(wrist, sphere, boot, (digit - 1) * .04, -.059, .034, .024, .036, .031);
+    }
+    arms.push({ shoulder, elbow, wrist, palm, finger });
 
     const hip = joint(base, side * .156, 1.04, 0);
     mesh(hip, sphere, suit, 0, -.205, 0, .135, .267, .13);
@@ -219,6 +228,7 @@ const shots = {
 const clamp = T.MathUtils.clamp;
 
 export function createWorld(canvas, board, width, height) {
+  if (board.scenes.some(shot => shot.blocking)) return createDirectedWorld(canvas, board, width, height, actor);
   const type = board.world;
   const p = palettes[type];
   const random = prng(board.title);

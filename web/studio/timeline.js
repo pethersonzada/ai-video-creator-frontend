@@ -1,3 +1,5 @@
+import { SOUNDS, timedSounds } from './blocking.js';
+
 export const FPS = 30;
 export const AUDIO_RATE = 48000;
 const LEAD = .11;
@@ -17,11 +19,11 @@ export function makeTimeline(scenes, durations, fps = FPS, targetSeconds) {
   let index = 0;
   return scenes.map(scene => {
     const start = totalFrames;
-    const cues = scene.lines.map(text => {
+    const cues = scene.lines.map((text, line) => {
       const seconds = durations[index];
       const first = totalFrames;
       totalFrames += frames[index] + Math.floor(spare / frames.length) + Number(index < spare % frames.length);
-      return { text, first, end: totalFrames, index: index++,
+      return { text, first, end: totalFrames, index: index++, blocking: scene.blocking?.[line],
         voiceStart: first / fps + LEAD, voiceEnd: first / fps + LEAD + seconds };
     });
     return { ...scene, first: start, end: totalFrames, cues };
@@ -45,6 +47,7 @@ function score(audio, timeline) {
           .38 * Math.sin(t * 2 * Math.PI * pitch / 2));
       }
     }
+    if (scene.blocking) continue;
     for (let i = 0; i < length; i += 1) {
       const t = i / rate;
       const envelope = Math.min(1, t * 19) * Math.exp(-t * 4.8);
@@ -63,6 +66,19 @@ export function mixAudio(clips, timeline) {
   });
   const channel = audio.getChannelData(0);
   score(channel, timeline);
+  for (const event of timedSounds(timeline)) {
+    const [seconds, pitch] = SOUNDS[event.sound];
+    const start = Math.round(event.frame * AUDIO_RATE / FPS);
+    const length = Math.min(channel.length - start, Math.round(seconds * AUDIO_RATE));
+    const soft = ['current', 'gate', 'wake', 'breath'].includes(event.sound);
+    for (let i = 0; i < length; i++) {
+      const t = i / AUDIO_RATE;
+      const n = Math.sin(i * 12.9898) * Math.sin(i * 78.233);
+      const envelope = Math.min(1, t * (soft ? 20 : 230)) * Math.exp(-3.9 * t / seconds);
+      const ring = Math.sin(t * Math.PI * 2 * (pitch - t * 29)) + .31 * Math.sin(t * pitch * 13.2);
+      channel[start + i] += (soft ? .105 : .22) * envelope * (.74 * ring + .27 * n);
+    }
+  }
   for (const cue of timeline.flatMap(scene => scene.cues)) {
     const samples = clips[cue.index].getChannelData(0);
     const offset = Math.round(cue.voiceStart * AUDIO_RATE);

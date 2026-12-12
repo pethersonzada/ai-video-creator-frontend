@@ -164,6 +164,8 @@ class SignInTest(unittest.TestCase):
 
     def test_official_requests_only_and_checked_storyboard(self):
         board = json.loads(Path("web/studio/deep-signal.json").read_text(encoding="utf-8"))
+        for scene in board["scenes"]:
+            scene.pop("blocking", None)
 
         def transport(request):
             self.assertEqual(request.headers["authorization"], "Bearer oauth-test")

@@ -14,7 +14,7 @@ function lines(ctx, value, maxWidth) {
   return result;
 }
 
-export function createComposite(canvas, board, width, height) {
+export function createComposite(canvas, board, width, height, { overlays = true } = {}) {
   canvas.width = width;
   canvas.height = height;
   const scene = document.createElement('canvas');
@@ -36,11 +36,12 @@ export function createComposite(canvas, board, width, height) {
     ctx.fillText(text, 30, 104, 475);
   };
 
-  function draw(action, time, phase, caption, first, speechProgress) {
-    world.frame(action, time, phase);
+  function draw(action, time, phase, caption, first, speechProgress, blocking, cueProgress) {
+    world.frame(action, time, phase, blocking, cueProgress);
     ctx.drawImage(scene, 0, 0, 540, 960);
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, 540, 960);
+    if (!overlays) return;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = '700 15px system-ui, sans-serif';

@@ -55,7 +55,8 @@ export async function renderMovie(board, width, progress, signal) {
             await yieldToBrowser();
           }
           composite.draw(scene.action, frame / FPS,
-            (frame - scene.first) / (scene.end - scene.first), cue.text, index === 0, (frame / FPS - cue.voiceStart) / (cue.voiceEnd - cue.voiceStart));
+            (frame - scene.first) / (scene.end - scene.first), cue.text, index === 0, (frame / FPS - cue.voiceStart) / (cue.voiceEnd - cue.voiceStart),
+            cue.blocking, (frame - cue.first) / (cue.end - cue.first));
           await video.add(frame / FPS, 1 / FPS);
         }
       }

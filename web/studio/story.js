@@ -1,3 +1,4 @@
+import { validateBlocking } from './blocking.js';
 import { validateCharacter, validateDirection } from './direction.js';
 // Storyboards contain data only. The renderer owns all geometry and materials.
 export const WORLDS = ['ocean', 'space', 'forest', 'desert', 'city', 'lab'];
@@ -150,11 +151,15 @@ export function validateBoard(value) {
           line.split(/\s+/).some(word => word.length > 34)))
       throw Error(`Cena ${index + 1} inválida. Use falas de até 180 caracteres.`);
     const direction = scene.direction === undefined ? undefined : validateDirection(scene.direction, index + 1);
+    const blocking = scene.blocking === undefined ? undefined : validateBlocking(scene.blocking, scene.lines.length, index + 1);
     return { action: scene.action, label: scene.label.trim(), lines: scene.lines.map(line => line.trim()),
-      ...(direction && { direction }) };
+      ...(direction && { direction }), ...(blocking && { blocking }) };
   });
   if (new Set(scenes.map(scene => scene.action)).size !== scenes.length)
     throw Error('Escolha uma ação diferente para cada cena.');
+  const beatIds = scenes.flatMap(scene => (scene.blocking ?? []).map(beat => beat.id));
+  if (beatIds.length && (scenes.some(scene => !scene.blocking) || new Set(beatIds).size !== beatIds.length))
+    throw Error('A direção exige cobertura integral e identificadores de acontecimentos únicos.');
   return { title, world: value.world, kind: value.kind, ...(duration && { duration }),
     ...(character && { character }), ...(value.kind === 'facts' && {
     source: { title: source.title, pageId: source.pageId },
