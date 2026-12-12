@@ -4,7 +4,8 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
@@ -13,7 +14,7 @@ import jwt
 from film.chatgpt import catalog, plan, read_stream
 from film.chatgpt_auth import (
     DYNAMIC, ISSUER, PLAN_SCOPES, RESOURCE, TOKEN,
-    PlanError, Store, access, attempt, note_usage, validate_callback, verify_id,
+    PlanError, Store, access, attempt, browser_authorization, logout, note_usage, validate_callback, verify_id,
 )
 
 
@@ -52,6 +53,46 @@ class SignInTest(unittest.TestCase):
         for query in bad:
             with self.assertRaises(PlanError):
                 validate_callback(query, state, {"client_id": "oaiapp_123"})
+
+    def test_real_loopback_callback_keeps_the_code_out_of_the_redirect(self):
+        with ThreadPoolExecutor(1) as pool:
+            completed = []
+
+            def open_browser(url):
+                args = parse_qs(urlparse(url).query)
+                callback = args["redirect_uri"][0]
+
+                def deliver():
+                    query = urlencode({"state": args["state"][0], "code": "test-code",
+                                       "client_id": "oaiapp_local"})
+                    return httpx.get(f"{callback}?{query}", follow_redirects=True, trust_env=False)
+
+                completed.append(pool.submit(deliver))
+                return True
+
+            with patch("film.chatgpt_auth.webbrowser.open", side_effect=open_browser):
+                code, client, *_ = browser_authorization("urn:uuid:test")
+            response = completed[0].result(timeout=6)
+        self.assertEqual((code, client), ("test-code", "oaiapp_local"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.url.path, "/done")
+        self.assertEqual(response.url.query, b"")
+
+    def test_logout_revokes_and_keeps_the_registration_selected(self):
+        endpoint = ISSUER + "/api/accounts/oauth/revoke"
+
+        def transport(request):
+            if request.method == "GET":
+                return httpx.Response(200, json={"issuer": ISSUER, "revocation_endpoint": endpoint})
+            self.assertEqual(str(request.url), endpoint)
+            self.assertEqual(parse_qs(request.content.decode())["token"], ["rotate"])
+            return httpx.Response(200)
+
+        self.assertTrue(logout(self.store, self.client(transport)))
+        with self.store.change() as state:
+            self.assertEqual(state["active"], "test-account")
+            self.assertEqual(state["accounts"]["test-account"]["client_id"], "oaiapp_test")
+            self.assertNotIn("refresh_token", state["accounts"]["test-account"])
 
     def test_id_token_is_verified_using_provider_keys_and_nonce(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)

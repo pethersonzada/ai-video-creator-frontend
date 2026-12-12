@@ -362,5 +362,4 @@ def logout(store, http):
                 confirmed = False
         for field in CREDENTIAL_FIELDS:
             account.pop(field, None)
-        state["active"] = None
     return confirmed

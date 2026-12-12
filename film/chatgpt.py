@@ -152,7 +152,7 @@ def main():
                     if not saved["accounts"]:
                         print("Nenhuma conta cadastrada.")
                     for label, account in saved["accounts"].items():
-                        active = " (ativa)" if label == saved["active"] else ""
+                        active = " (selecionada)" if label == saved["active"] else ""
                         eligible = PLAN_SCOPES.issubset(account.get("scopes", []))
                         granted = "permissão concedida" if eligible else "sem sessão elegível"
                         if account.get("pause"):
