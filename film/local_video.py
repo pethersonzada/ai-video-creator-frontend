@@ -129,6 +129,8 @@ class Handler(SimpleHTTPRequestHandler):
                 threading.Thread(target=auth_worker, daemon=True).start()
                 return self.reply(202, AUTH.copy())
             if path == "/local-codex/jobs":
+                if data.get("planOnlyConfirmed") is not True:
+                    return self.reply(400, {"error": "Confirme que créditos adicionais estão desativados no ChatGPT."})
                 theme, model = data.get("theme"), data.get("model")
                 if not isinstance(theme, str) or not 3 <= len(theme.strip()) <= 90 or not isinstance(model, str) or not 1 <= len(model) <= 120:
                     return self.reply(400, {"error": "Tema ou modelo inválido."})

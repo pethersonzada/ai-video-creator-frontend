@@ -35,7 +35,7 @@ export async function connect(status) {
 export async function generate(theme, model, status, signal) {
   // Do not abort submission: obtain ID so a concurrent cancel can reach the server.
   signal.throwIfAborted();
-  const {id} = await request('/jobs', {theme, model});
+  const {id} = await request('/jobs', {theme, model, planOnlyConfirmed: true});
   try {
     for (;;) {
       signal.throwIfAborted();
