@@ -305,7 +305,7 @@ def login(store, http, label=None, add=False, consent=False):
     return record["email"] or label, PLAN_SCOPES.issubset(record["scopes"])
 
 
-def access(store, http, retry_limit=False):
+def access(store, http, retry_limit=False, stale_token=None):
     with store.change() as saved:
         label = saved["active"]
         account = saved["accounts"].get(label, {})
@@ -317,7 +317,7 @@ def access(store, http, retry_limit=False):
         if pause and (pause["code"] == "subscription_sharing_user_not_eligible" or
                       not retry_limit and (pause["until"] is None or pause["until"] > time.time())):
             raise PlanError(pause["code"])
-        if account["expires_at"] <= time.time() + 60:
+        if account["expires_at"] <= time.time() + 60 or (stale_token is not None and account["access_token"] == stale_token):
             if not account.get("refresh_token"):
                 raise PlanError("local_signin_required")
             try:

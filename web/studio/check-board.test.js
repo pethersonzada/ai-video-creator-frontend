@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 const fixture = JSON.parse(readFileSync(new URL('./deep-signal.json', import.meta.url)));
 function check(board) {
-  return spawnSync(process.execPath, [new URL('./check-board.js', import.meta.url).pathname],
+  return spawnSync(process.execPath, [fileURLToPath(new URL('./check-board.js', import.meta.url))],
     {input: JSON.stringify(board), encoding:'utf8'});
 }
 test('real engine accepts complete cinematic fixture', () => {

@@ -67,13 +67,14 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
-  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model']) get(id).disabled = busy;
+  for (const id of ['theme', 'kind', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
 }
 
 async function fromTopic(signal) {
   if (kind.value === 'codex') {
+    if (!get('plan-only').checked) throw Error('Confirme a desativação dos créditos adicionais nas configurações de uso do ChatGPT.');
     const model = get('codex-model').value;
     if (!model) throw Error('Conecte o ChatGPT e selecione um modelo.');
     return validateBoard(await codexGenerate(theme.value, model, status, signal));
