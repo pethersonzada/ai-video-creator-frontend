@@ -1,4 +1,6 @@
 import './style.css';
+import './auth.css';
+import {authMarkup,mountAuthScreens} from './auth-screens.js';
 import './refinement.js';
 import {mountProduction} from './production-panel.js';
 import { mountWorkspace } from './workspace.js';
@@ -430,11 +432,12 @@ try{
   document.querySelector('[data-screen=projetos]').append(library);
   const settings=document.createElement('section');
   settings.className='account-settings';settings.hidden=true;
-  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1 tabindex="-1">Minha conta</h1><p class="hint">Entre para abrir projetos salvos e gerenciar seus provedores de IA.</p><div data-google-public><button type="button" class="google-button" data-google-login disabled><img src="./studio-media/google-g.png" width="20" height="20" alt="" referrerpolicy="no-referrer">Continuar com Google</button><p class="hint" data-google-status>Verificando disponibilidade do Google…</p><a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Privacidade</a></div><form data-enroll hidden><p data-enroll-name></p><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha local para recuperação <input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Convite <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta vinculada</button><button type="button" data-enroll-cancel>Cancelar</button></form><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou código inicial de ativação <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><div data-google-private hidden><img data-photo hidden width="48" height="48" referrerpolicy="no-referrer" alt="Foto do perfil"><p data-google-profile></p><form data-google-confirm><label>Confirme sua senha local <input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit" data-google-link>Vincular Google</button></form></div><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><section class="provider-section"><h2>Provedores de IA</h2><p class="hint">As chaves ficam protegidas no servidor e podem ser substituídas nas configurações abaixo.</p><div data-providers></div></section><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
+  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><header class="private-heading"><h1 tabindex="-1">Minha conta</h1><p class="hint">Gerencie sua identidade, provedores e preferências.</p></header>'+authMarkup+'<div data-private hidden><p data-identity></p><div data-google-private hidden><img data-photo hidden width="48" height="48" referrerpolicy="no-referrer" alt="Foto do perfil"><p data-google-profile></p><form data-google-confirm><label>Confirme sua senha local <input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit" data-google-link>Vincular Google</button></form></div><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><section class="provider-section"><h2>Provedores de IA</h2><p class="hint">As chaves ficam protegidas no servidor e podem ser substituídas nas configurações abaixo.</p><div data-providers></div></section><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
   const accountPage = document.querySelector('[data-screen=conta]');
   const poster = document.createElement('figure');
   poster.className = 'account-poster';
   poster.innerHTML = '<img src="./studio-media/estacao.webp" alt="" width="480" height="554"><figcaption><strong>Uma ideia. Muitas cenas.</strong><span>Quadro produzido no próprio estúdio.</span></figcaption>';
+  poster.hidden=true;
   accountPage.append(poster, settings);
   const privateControls = settings.querySelector('[data-private]');
   const providerSection = privateControls.querySelector('.provider-section');
@@ -490,13 +493,16 @@ try{
 
   settings.hidden = false;
   const sel=library.querySelector('select'),msg=library.querySelector('[data-message]');
-  const notice=settings.querySelector('[data-status]'),privateArea=settings.querySelector('[data-private]');
+  const privateNotice=settings.querySelector('[data-status]'),notice={get textContent(){return document.body.dataset.account==='signed-in'?privateNotice.textContent:settings.querySelector('[data-auth-status]').textContent;},set textContent(v){(document.body.dataset.account==='signed-in'?privateNotice:settings.querySelector('[data-auth-status]')).textContent=v;}},privateArea=settings.querySelector('[data-private]');
   const login=settings.querySelector('[data-login]'),signup=settings.querySelector('[data-signup]');
   const registration=settings.querySelector('[data-register]');
   const invite=settings.querySelector('[data-invite]'),code=settings.querySelector('[data-code]');
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
-  mountUpdates({parent:preferences,recovery:settings.querySelector('[data-google-public]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});
+  const auth=mountAuthScreens(settings,{isSignedIn:()=>Boolean(account),isBusy:()=>busy||Boolean(active),onCancelEnroll:()=>{enrollment=null;}});
+  mountUpdates({parent:preferences,recovery:settings.querySelector('[data-auth-recovery]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});
+  client.api('/api/auth/capabilities',undefined,false).then(r=>auth.setCapability(r.emailRegistration)).catch(()=>{});
+  if(nativeApp)nativeApp.addListener('backButton',({canGoBack})=>{if(!account){if(auth.back())return;nativeApp.minimizeApp?.();}else if(canGoBack)history.back();else nativeApp.minimizeApp?.();}).catch(()=>{});
   const projectThumbs=new Map();
   function rememberThumb(id){const c=get('current-thumb');if(!c.hidden)projectThumbs.set(String(id),c.toDataURL('image/webp',.75));}
   const googlePublic=settings.querySelector('[data-google-public]'),googlePrivate=settings.querySelector('[data-google-private]'),googleLogin=settings.querySelector('[data-google-login]'),enroll=settings.querySelector('[data-enroll]'),confirm=settings.querySelector('[data-google-confirm]');
@@ -512,9 +518,8 @@ try{
   client.api('/api/auth/google/status',undefined,false).then(r=>{googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';if(account)profile()}).catch(()=>{settings.querySelector('[data-google-status]').textContent='Google indisponível.'});
   googleLogin.onclick=async()=>{if(busy||active)return;busy=true;try{await startGoogle()}catch(e){notice.textContent=e.message}finally{busy=false}};
   confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});client.accept(result);account=await client.api('/api/auth/status');await client.persist();await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
-  function cancelEnroll(){enrollment=null;enroll.reset();enroll.hidden=true;login.hidden=registration.hidden=googlePublic.hidden=false;}
-  settings.querySelector('[data-enroll-cancel]').onclick=cancelEnroll;
-  enroll.onsubmit=async e=>{e.preventDefault();if(!enrollment||busy)return;busy=true;const data=Object.fromEntries(new FormData(enroll));enroll.reset();try{const result=await client.api('/api/auth/google/enroll',{...data,...enrollment},false);client.accept(result);const info=await client.api('/api/auth/status');cancelEnroll();showAccount(info);notice.textContent='Conta criada.'}catch(e){notice.textContent=e.message}finally{busy=false}};
+  function cancelEnroll(){enrollment=null;auth.reset();}
+  enroll.onsubmit=async e=>{e.preventDefault();if(!enrollment||busy||!auth.validate(enroll))return;busy=true;auth.loading(enroll,true);const data=auth.payload(enroll);try{const result=await client.api('/api/auth/google/enroll',{...data,...enrollment},false);client.accept(result);const info=await client.api('/api/auth/status');cancelEnroll();showAccount(info);notice.textContent='Conta criada.'}catch(e){notice.textContent=e.message}finally{busy=false;auth.loading(enroll,false)}};
   function view(show) { workspace.navigate(show ? 'conta' : 'estudio'); }
   library.querySelector('[data-settings]').onclick = () => view(true);
   settings.querySelector('[data-back]').onclick = () => view(false);
@@ -528,14 +533,12 @@ try{
     workspace.setSession(signedIn);
     settings.dataset.signed = String(signedIn);
     document.querySelector('[data-account-label]').textContent = signedIn ? 'Conta' : 'Entrar';
-    settings.querySelector('h1').textContent = signedIn ? 'Minha conta' : 'Entrar no estúdio';
-    settings.querySelector('h1 + p').textContent = signedIn
-      ? 'Gerencie sua identidade, provedores e preferências.'
-      : 'Entre para abrir projetos salvos e gerenciar seus provedores de IA.';
+    auth.shell.hidden=signedIn;
+    settings.querySelector('.private-heading').hidden=!signedIn;
     for (const action of library.querySelectorAll('[data-load], [data-save], [data-tasks]')) action.hidden = !signedIn;
     library.querySelector('[data-settings]').hidden = signedIn;
   }
-  if(!native)syncAccount(false);
+  if(!native){syncAccount(false);auth.show(location.hash==='#criar-conta'?'register':'login',{focus:false});}
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
@@ -560,14 +563,15 @@ try{
   setInterval(()=>{if(!document.hidden)revalidate()},60000);
   function showAccount(info){
     account=info;
+    for(const f of auth.shell.querySelectorAll('form'))f.reset();
     client.persist().catch(()=>{notice.textContent='Sessão apenas em memória; armazenamento seguro indisponível.';});
-    login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
+    auth.shell.hidden=true;privateArea.hidden=false;
     syncAccount(true);
     productionPanel?.connected(info);
     selectSettings(0);
-    account=info;login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
-    library.querySelector('[data-user]').textContent='Conta: '+info.username;
-    settings.querySelector('[data-identity]').textContent=info.username;
+    account=info;auth.shell.hidden=true;privateArea.hidden=false;
+    library.querySelector('[data-user]').textContent='Conta: '+(info.displayName||info.email||info.username);
+    settings.querySelector('[data-identity]').textContent=info.displayName||info.email||info.username;
     invite.hidden=!info.admin;
     providers.replaceChildren();
     mountProviderPanel(providers,aiRequest,fn=>{disconnectPanel=fn;}).open=true;
@@ -575,13 +579,11 @@ try{
   }
   for(const [form,mode] of [[login,'login'],[signup,'register']]){
     form.onsubmit=async e=>{
-      e.preventDefault();if(busy||active)return;busy=true;
-      const button=form.querySelector('button');button.disabled=true;
-      const data=Object.fromEntries(new FormData(form));
-      form.reset();
+      e.preventDefault();if(busy||active||!auth.validate(form))return;busy=true;auth.loading(form,true);
+      const data=auth.payload(form);
       try{await client.authenticate(mode,data);showAccount(await client.api('/api/auth/status'));notice.textContent='Conta conectada.'}
-      catch(error){if(client.hasSession())await client.logout().catch(()=>{});form.elements.username.value=data.username;notice.textContent=error.message}
-      finally{busy=false;button.disabled=false;}
+      catch(error){if(client.hasSession())await client.logout().catch(()=>{});form.elements.password.value='';if(form.elements.confirm_password)form.elements.confirm_password.value='';notice.textContent=error.message}
+      finally{busy=false;auth.loading(form,false);}
     };
   }
   settings.querySelector('[data-logout]').onclick=async()=>{
@@ -695,18 +697,18 @@ try{
     busy=true;
     try{
       const r=await client.api('/api/auth/google/finish',pending,false);
-      if(r.status==='invite_required'){syncAccount(false);enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado. Informe um convite.';}
+      if(r.status==='invite_required'){syncAccount(false);enrollment={ticket:r.ticket,browser:pending.browser};auth.enroll(r);settings.querySelector('[data-enroll-name]').textContent='Google verificado. Informe um convite.';}
       else{client.accept(r);showAccount(await client.api('/api/auth/status'));notice.textContent='Conta conectada com Google.';}
     }catch(e){if(!account)syncAccount(false);notice.textContent=e.message}finally{busy=false}
   }
   if(native){
     (async()=>{let restored=false,queued=[];
       if(nativeApp)await nativeApp.addListener('appUrlOpen',event=>{if(restored)finishNative(event.url);else if(queued.length<4)queued.push(event.url);});
-      try{const info=await client.restore();if(info)showAccount(info);else syncAccount(false);}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
+      try{const info=await client.restore();if(info)showAccount(info);else{syncAccount(false);auth.show('login',{focus:false});}}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
       restored=true;if(nativeApp){const launch=await nativeApp.getLaunchUrl();for(const url of new Set([launch?.url,...queued]))await finishNative(url);}
     })().catch(()=>{if(!account)syncAccount(false);notice.textContent='Retorno Android indisponível.';});
   }
-  if(googleReturn||googleReturnError){view(true);if(googleReturnError)notice.textContent=googleReturnError;else{busy=true;const pending=googleReturn;googleReturn=null;client.api('/api/auth/google/finish',pending,false).then(r=>{if(r.status==='invite_required'){enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado: '+(r.name||r.email)+'. Informe um convite. Se já tem conta, cancele e vincule pelo login tradicional.'}else{client.accept(r);return client.api('/api/auth/status').then(info=>{showAccount(info);notice.textContent='Conta conectada com Google.'})}}).catch(e=>notice.textContent=e.message).finally(()=>busy=false);}}
+  if(googleReturn||googleReturnError){view(true);if(googleReturnError)notice.textContent=googleReturnError;else{busy=true;const pending=googleReturn;googleReturn=null;client.api('/api/auth/google/finish',pending,false).then(r=>{if(r.status==='invite_required'){enrollment={ticket:r.ticket,browser:pending.browser};auth.enroll(r);settings.querySelector('[data-enroll-name]').textContent='Google verificado: '+(r.name||r.email)+'. Informe um convite. Se já tem conta, cancele e vincule pelo login tradicional.'}else{client.accept(r);return client.api('/api/auth/status').then(info=>{showAccount(info);notice.textContent='Conta conectada com Google.'})}}).catch(e=>notice.textContent=e.message).finally(()=>busy=false);}}
   action('[data-load]',refreshProjects);
   action('[data-save]',async()=>{
     const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));

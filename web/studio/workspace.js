@@ -9,7 +9,7 @@ export function mountWorkspace({ create, projectTab }) {
   function show(focus = true) {
     const hash = location.hash.slice(1);
     const next = allowed(screens.includes(hash)?hash:'inicio');
-    if(ready&&!signedIn&&hash!=='conta')history.replaceState(null,'','#conta');
+    if(ready&&!signedIn&&!['conta','criar-conta','google-convite'].includes(hash))history.replaceState(null,'','#conta');
     for (const panel of panels) panel.hidden = panel.dataset.screen !== next;
     for (const link of document.querySelectorAll('[data-route-link]')) {
       if (link.dataset.routeLink === next) link.setAttribute('aria-current', 'page');
