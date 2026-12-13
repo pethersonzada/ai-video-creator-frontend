@@ -3,6 +3,12 @@ from unittest.mock import patch
 import publish as p
 
 class GateTests(unittest.TestCase):
+    def test_installation_token_formats(self):
+        for token in ("ghs_"+"a"*36,"ghs_123456_eyJhbGciOiJSUzI1NiJ9."+"a-b_"*200+".sig"):
+            self.assertTrue(p.valid_installation_token(token))
+        for token in (None,"ghp_"+"a"*36,"ghs_short","ghs_"+"a"*4093,"ghs_"+"a"*36+"\r\nX-Header: bad","ghs_"+"a"*36+" "):
+            self.assertFalse(p.valid_installation_token(token))
+
     def test_provenance(self):
         r={"head_sha":"a"*40,"head_branch":p.BRANCH,"path":".github/workflows/android-candidate.yml","head_repository":{"full_name":p.REPO}}
         p.provenance(r,"a"*40,".github/workflows/android-candidate.yml")
