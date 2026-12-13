@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "internal-sprint-final": false
+      "internal-sprint-final": false,
+      "feat/multiprovider-zero": false
     }
   },
   "rewrites": [

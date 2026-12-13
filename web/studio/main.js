@@ -1,4 +1,6 @@
 import './style.css';
+import {compileAI,waitJob,mountProviderPanel} from './multi.js';
+let aiRequest;
 import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
@@ -80,12 +82,17 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
-  for (const id of ['theme', 'kind', 'duration', 'voice', 'world-style', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
+  for (const id of ['theme', 'kind', 'multi-mode', 'duration', 'voice', 'world-style', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
 }
 
 async function fromTopic(signal) {
+  if(kind.value==='multi'){
+    if(!aiRequest)throw Error('Backend privado indisponível.');
+    const job=await waitJob(aiRequest,{provider:'multi',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
+    return compileAI(job.result);
+  }
   if(kind.value==='assisted'){
     const result=assisted(theme.value,get('script').value,{duration:Number(get('duration').value)||undefined});
     status(result.known+' de '+result.total+' falas com ação reconhecida; demais usam reação.');
@@ -151,7 +158,7 @@ form.addEventListener('submit', event => {
   run(true);
 });
 get('plan').addEventListener('click', () => { imported=false; run(false); });
-get('phone-pilot').addEventListener('click',()=>{if(active)return;theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;kind.value='assisted';get('assisted-input').hidden=false;get('duration').value='75';setBoard(phonePilot());imported=true;get('clear').disabled=false;status('Piloto de 75 segundos pronto para exportar.');});
+get('phone-pilot').addEventListener('click',()=>{if(active)return;theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;kind.value='assisted';get('assisted-input').hidden=false;get('multi-controls').hidden=true;get('duration').value='75';setBoard(phonePilot());imported=true;get('clear').disabled=false;status('Piloto de 75 segundos pronto para exportar.');});
 get('cinematic').addEventListener('click', () => {
   if (active) return;
   try {
@@ -201,6 +208,7 @@ get('clear').addEventListener('click', () => {
 theme.addEventListener('input', resetImport);
 get('script').addEventListener('input',resetImport);
 get('duration').addEventListener('change',resetImport);
+get('multi-mode').addEventListener('change',resetImport);
 get('world-style').addEventListener('change',resetImport);
 async function loadModels() {
   const result = await localRequest('/models');
@@ -222,7 +230,9 @@ get('chatgpt-models').addEventListener('click', () => authAction(false));
 kind.addEventListener('change', () => {
   resetImport();
   get('codex-controls').hidden = true;
+  get('multi-controls').hidden = kind.value!=='multi';
   get('assisted-input').hidden = kind.value!=='assisted';
+  if(kind.value==='multi'){get('mode-hint').textContent='IA real no backend. Configure o token e os provedores privados antes de gerar.';return;}
   if(kind.value==='assisted'){get('mode-hint').textContent='Importação textual com ações reutilizáveis, sem IA externa.';return;}
   if (kind.value === 'codex') { get('mode-hint').textContent = 'O Codex dirige as cenas; o motor local renderiza o MP4.'; authAction(false); return; }
   get('mode-hint').textContent = kind.value === 'facts'
@@ -275,8 +285,16 @@ if (projectApi) {
       connection.textContent = 'Servidor inacessível por este endereço.';
     });
     const [loadButton, saveButton, openButton, disconnectButton] = library.querySelectorAll('button');
-    let ownerToken='';
-    disconnectButton.onclick=()=>{ownerToken='';token.value='';projects.replaceChildren();message.textContent='Sessão encerrada.';};
+    let ownerToken='',disconnectAI;
+    aiRequest=async(path,body)=>{
+      if(token.value.trim()){ownerToken=token.value.trim();token.value='';}
+      if(!ownerToken)throw Error('Informe o token do proprietário.');
+      const r=await fetch(new URL(path,endpoint),{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+ownerToken,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(!r.ok){let detail;try{detail=(await r.json()).detail}catch{}throw Error(typeof detail==='string'?detail:'Falha no backend (HTTP '+r.status+').');}
+      return r.json();
+    };
+    mountProviderPanel(library,aiRequest,fn=>{disconnectAI=fn;});
+    disconnectButton.onclick=()=>{disconnectAI?.();ownerToken='';token.value='';projects.replaceChildren();message.textContent='Sessão encerrada.';};
     async function requestProject(path, data) {
       const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/projects${path}`, {
         credentials: 'omit',
