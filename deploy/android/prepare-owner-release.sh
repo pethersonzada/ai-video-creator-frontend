@@ -13,6 +13,9 @@ for cmd in gh git java keytool gpg openssl python3 curl unzip sha256sum df; do
 done
 python3 -c 'import sys;assert sys.version_info>=(3,11),"Python 3.11+ necessário"'
 java -version
+java_major="$(java -XshowSettings:properties -version 2>&1 | awk -F' = ' '/java.specification.version =/{print $2;exit}')"
+[[ "$java_major" =~ ^[0-9]+$ && "$java_major" -ge 21 ]] || { echo 'JDK 21 ou superior necessário.';exit 1; }
+export GPG_TTY="$(tty)"
 gh auth status >/dev/null
 available="$(df -Pk "$HOME" | awk 'NR==2{print $4}')"
 [[ "$available" -ge 1572864 ]] || { echo 'Reserve pelo menos 1,5 GiB de espaço livre no HOME.';exit 1; }

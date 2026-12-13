@@ -5,6 +5,7 @@ set -euo pipefail
 umask 077
 [[ -t 0 ]] || { echo 'Execute em terminal interativo confiável.';exit 1; }
 for cmd in java keytool gpg openssl sha256sum;do command -v "$cmd" >/dev/null||{ echo "Instale $cmd antes.";exit 1; };done
+export GPG_TTY="$(tty)"
 dir="$HOME/.avc-android-signing"
 mkdir -m 700 -p "$dir";chmod 700 "$dir"
 key="$dir/avc-owner.p12"
