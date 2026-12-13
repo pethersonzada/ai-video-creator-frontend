@@ -24,7 +24,7 @@ jobs:
         run: |
           test -n "$KAGGLE_API_TOKEN"
           python -m venv /tmp/atelier-kaggle-cli
-          /tmp/atelier-kaggle-cli/bin/pip install 'kaggle==2.2.5'
+          /tmp/atelier-kaggle-cli/bin/pip install 'kaggle==2.2.5' 'six==1.17.0'
           mkdir -p /tmp/atelier-kernel atelier-lab-artifacts
           python - <<'PY'
           import json,os,re
