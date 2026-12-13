@@ -1,0 +1,34 @@
+name: Android release - owner approval
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['deploy/android/approval.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-owner-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.actor == 'pethersonzada' && github.event.head_commit.message == 'PUBLICAR-ANDROID'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Execute fixed restricted publication
+        shell: bash
+        env:
+          KEY: ${{ secrets.AVC_ANDROID_PUBLISH_SSH_KEY }}
+          HOSTS: ${{ secrets.AVC_ANDROID_PUBLISH_KNOWN_HOSTS }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          [[ -n "$KEY" && -n "$HOSTS" && -n "$TOKEN" ]] || { echo 'Restricted Android publication not provisioned.'; exit 1; }
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$KEY" > "$temp/key"
+          printf '%s\n' "$HOSTS" > "$temp/known_hosts"
+          unset KEY HOSTS
+          python3 -c 'import json,os;print(json.dumps(dict(approval_run=int(os.environ["GITHUB_RUN_ID"]),token=os.environ["TOKEN"])))' | ssh -F /dev/null -T -i "$temp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$temp/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 avc-android-publish@137.131.243.114 publish-android
