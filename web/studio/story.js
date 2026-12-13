@@ -1,3 +1,4 @@
+import { compileDirection } from './cinema-script.js';
 import { validateBlocking } from './blocking.js';
 import { validateCharacter, validateDirection } from './direction.js';
 // Storyboards contain data only. The renderer owns all geometry and materials.
@@ -130,6 +131,8 @@ export async function research(topic, signal) {
 
 export function validateBoard(value) {
   if (!value || typeof value !== 'object') throw Error('Storyboard inválido.');
+  if (value.version === 2) return compileDirection(value);
+  if (value.version !== undefined && value.version !== 1) throw Error('Versão de storyboard desconhecida.');
   const title = normalizeTopic(value.title);
   if (!WORLDS.includes(value.world) || !['fiction', 'facts'].includes(value.kind))
     throw Error('Mundo ou tipo de storyboard inválido.');

@@ -19,6 +19,23 @@ const faceRings = [
   [.258,.055],[.251,.147],[.219,.222],[.151,.272],[.078,.298],[0,.308],
 ];
 const skull = lathe(faceRings, 48);
+const carvedFace=skull.clone();
+const carved=carvedFace.attributes.position;
+for(let n=0;n<carved.count;n++){
+  const height=carved.getY(n);
+  const jaw=T.MathUtils.smoothstep(height,-.265,-.19)*(1-T.MathUtils.smoothstep(height,-.12,.015));
+  carved.setX(n,carved.getX(n)*(1-jaw*.13));
+  if(height<-.14)carved.setZ(n,carved.getZ(n)+jaw*.018);
+}
+carvedFace.computeVertexNormals();
+carvedFace.userData.shared=true;
+const eyeLid = new T.Shape();
+eyeLid.moveTo(-1,0);
+eyeLid.bezierCurveTo(-.55,.72,.43,.76,1,.07);
+eyeLid.bezierCurveTo(.55,-.47,-.31,-.62,-1,0);
+const almond = new T.ShapeGeometry(eyeLid,12);
+const cuffs = new T.TorusGeometry(.07,.011,6,16);
+for(const geometry of [almond,cuffs]) geometry.userData.shared=true;
 const cuffRing = new T.TorusGeometry(.293,.024,8,32);
 const glassGeometry = new T.SphereGeometry(1, 32, 20);
 const fabric = (color, extra) => new T.MeshStandardMaterial({ color, roughness: .95, ...extra });
@@ -78,7 +95,7 @@ function hairCap(style) {
 
 // Original 2D artwork. Its curved carrier follows the head in 3D, so paint
 // stays in place through a head turn and is occluded correctly in profile.
-function facePaint(parent, skin, freckled) {
+function facePaint(parent, skin, freckled, profile) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 128;
   const ctx = canvas.getContext('2d');
@@ -105,6 +122,25 @@ function facePaint(parent, skin, freckled) {
       ctx.globalAlpha = 1;
     }
   }
+  if(profile){
+    ctx.lineWidth=2;
+    ctx.strokeStyle=skin.clone().multiplyScalar(.62).getStyle();
+    ctx.globalAlpha=.61;
+    for(const x of [44,208]){
+      ctx.beginPath();
+      ctx.moveTo(x-17,18);
+      ctx.quadraticCurveTo(x,27,x+16,18);
+      ctx.stroke();
+    }
+    if(profile==='keeper'){
+      ctx.globalAlpha=.76;
+      ctx.strokeStyle='#673835';
+      ctx.beginPath();ctx.moveTo(213,35);ctx.lineTo(229,63);ctx.stroke();
+      ctx.lineWidth=1.3;ctx.strokeStyle='#ead1a1';
+      ctx.beginPath();ctx.moveTo(212,34);ctx.lineTo(228,59);ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   const geometry = new T.PlaneGeometry(.457,.154,20,10);
@@ -128,30 +164,31 @@ function badge(parent, trim, thread, right) {
 
 export function createCinemaActor(scene, world, design, illustrated, role) {
   const base = pivot(scene, 0,0,0);
-  const secondary = role === 'brother';
+  const profile = design?.profile;
+  const secondary = profile ? profile==='keeper' : role === 'brother';
   const suited = world === 'ocean' || world === 'space';
   const coatColor = new T.Color(design?.suit ?? 0x76875f);
   const skinColor = new T.Color(design?.skin ?? 0xbd8967);
   const hairColor = new T.Color(design?.hair ?? 0x302b42);
   const skin = fabric(skinColor), insideEar = fabric(skinColor.clone().lerp(new T.Color(0xa34444), .28));
-  const lips = ink(skinColor.clone().lerp(new T.Color(0x382137), .72));
+  const lips = ink(skinColor.clone().lerp(new T.Color(profile?0x251a22:0x382137),profile?.93:.72));
   const coat = fabric(coatColor), sleeve = fabric(coatColor, { vertexColors:true });
   const pantsColor = coatColor.clone().lerp(new T.Color(0x252638), suited ? .24 : .72);
   const pants = fabric(pantsColor, { vertexColors:true });
   const trim = fabric(coatColor.clone().multiplyScalar(.50));
-  const lining = fabric(secondary ? 0xebbd87 : 0xcfaf69);
+  const lining = fabric(profile==='operator' ? 0xc0ad7d : secondary ? 0xd49057 : 0xcfaf69);
   const leather = fabric(0x373049, { vertexColors:true });
   const hair = fabric(hairColor);
   const ridge = fabric(hairColor.clone().multiplyScalar(1.38));
   const lash = ink(hairColor.clone().multiplyScalar(.62));
-  const sclera = fabric(0xffead0);
+  const sclera = fabric(profile?0xd1bb9c:0xffead0);
   const irisInk = ink(secondary ? 0x3f6975 : 0x62463b);
   const pupilInk = ink(0x161624);
   const light = ink(0xfff0d8);
   const hipY = secondary ? 1.03 : 1.015;
 
   place(base, trousers, fabric(pantsColor), 0, 1.08, 0,1,1,.76);
-  place(base, jacket, coat, 0,1.414,0, secondary ? .97 : 1.035,1,.713);
+  place(base, jacket, coat, 0,1.414,0, profile==='keeper' ? 1.13 : secondary ? .97 : 1.035,1,.713);
   place(base, collar, trim, 0,1.751,0,1,1,.80);
   place(base, sphere, skin, 0,1.833,.017,.12,.16,.113);
   brush(base, trim, [[0,1.77,.127],[-.048,1.62,.222],[-.035,1.41,.177],[-.022,1.125,.156]], .009);
@@ -164,14 +201,36 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     brush(base, trim, [[.096,1.377,.171],[.165,1.39,.156],[.215,1.415,.105]], .010);
   }
   badge(base, trim, lining, !secondary);
+  if(profile){
+    const strap=fabric(profile==='operator'?0x2d3236:0x4b3a33);
+    const hardware=fabric(0x977e56,{metalness:.48,roughness:.54});
+    if(profile==='operator'){
+      const sash=place(base,box,strap,-.107,1.46,.220,.076,.48,.026);
+      sash.rotation.z=.37;
+      place(base,box,hardware,-.107,1.45,.239,.064,.056,.017).rotation.z=.37;
+      place(base,box,trim,-.18,1.29,.165,.14,.13,.064).rotation.y=-.41;
+      brush(base,lining,[[.02,1.62,.244],[.10,1.59,.220],[.225,1.562,.151]],.011);
+    }else{
+      for(const side of [-1,1]){
+        place(base,box,trim,side*.155,1.38,.18,.117,.136,.045).rotation.y=side*.35;
+        place(base,box,lining,side*.151,1.454,.203,.10,.018,.016).rotation.y=side*.30;
+      }
+      brush(base,lining,[[-.25,1.29,.078],[-.15,1.25,.148],[0,1.23,.178],[.18,1.265,.14],[.26,1.29,.067]],.018);
+    }
+  }
   if (suited) {
     place(base, sphere, trim, 0,1.46,-.194,.241,.312,.139);
     place(base, box, lining, -.135,1.505,.173,.045,.035,.024);
   }
 
   const head = pivot(base, 0, 2.015, .017);
-  head.scale.set(secondary ? .964 : 1.045, secondary ? 1.058 : 1.01, 1.03);
-  place(head, skull, skin, 0, 0, .021, 1,1,.876);
+  head.scale.set(
+    profile ? (secondary ? .82 : .76) : secondary ? .964 : 1.045,
+    profile ? (secondary ? .94 : .90) : secondary ? 1.058 : 1.01,
+    profile ? .89 : 1.03,
+  );
+  if(profile)head.position.y-=.035;
+  place(head, profile ? carvedFace : skull, skin, 0, 0, .021, 1,1,.876);
   const style = design?.hairStyle ?? 'short';
   place(head, hairCap(style), hair, 0,0,0);
   if (style === 'bun') place(head, sphere, hair, .005,.254,-.225,.147,.144,.131);
@@ -188,29 +247,46 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
       ], .006);
     }
   }
-  if (illustrated) facePaint(head,skinColor,!secondary);
+  if(profile==='operator'){
+    for(let i=0;i<3;i++){
+      const x=-.125+i*.054;
+      brush(head,hair,[[x,.276,.13],[x-.04,.229,.217],[x-.084,.159,.225],[x-.095,.106,.191]],.018-i*.002);
+    }
+  }else if(profile==='keeper'){
+    const gray=fabric(hairColor.clone().lerp(new T.Color(0xa4977b),.55));
+    for(let i=0;i<4;i++){
+      const x=-.175+i*.045;
+      brush(head,gray,[[x,.24,.18],[x+.027,.281,.135],[x+.064,.305,.039],[x+.084,.293,-.05]],.005);
+    }
+  }
+  if (illustrated) facePaint(head,skinColor,!secondary,profile);
 
   const eyes = [], irises = [], eyebrows = [];
   for (const side of [-1,1]) {
     const x = side * .100;
     place(head, sphere, skin, side*.243,-.034,.022,.063,.071,.045).rotation.z = -side * .27;
     place(head, sphere, insideEar, side*.264,-.037,.061,.025,.034,.010);
-    if (secondary && side > 0) place(head, cuffRing, lining, .275,-.091,.052,.059);
+    if (secondary && side > 0 && !profile) place(head, cuffRing, lining, .275,-.091,.052,.059);
     const eye = pivot(head,x,.022,.229);
     eye.rotation.y = side * .24;
-    place(eye, eyeShape, lash, 0,.005,0,.069,.060,.015).rotation.z = side * -.12;
-    place(eye, eyeShape, sclera, 0,-.003,.006,.064,.050,.015).rotation.z = side * -.10;
-    const iris = pivot(eye,.007,-.003,.019);
-    place(iris, eyeShape, irisInk, 0,0,0,.027,.037,.012);
-    place(iris, eyeShape, pupilInk, 0,0,.010,.015,.025,.008);
-    place(iris, eyeShape, light, -.009,.014,.017,.008,.010,.0028);
+    const lashShape=profile ? almond : eyeShape;
+    place(eye,lashShape,lash,0,.005,0,.069,profile?.034:.060,.015).rotation.z=side*(profile?.06:-.12);
+    place(eye,lashShape,sclera,0,-.001,.007,.062,profile?.031:.050,.015).rotation.z=side*(profile?.06:-.10);
+    const iris=pivot(eye,.007,-.003,profile?.010:.019);
+    place(iris,eyeShape,irisInk,0,0,0,profile?.020:.027,profile?.017:.037,.012);
+    place(iris,eyeShape,pupilInk,0,0,.010,profile?.011:.015,profile?.015:.025,.008);
+    place(iris,eyeShape,light,-.007,.009,.017,profile?.004:.008,profile?.004:.010,.0028);
     const brow = pivot(head, x,.118,.235);
     brow.rotation.y = side * .19;
     brush(brow, lash, [[-.047,-.005,-.011],[-.021,.007,.006],[.012,.008,.005],[.047,-.003,-.016]], .009);
     eyes.push(eye); irises.push(iris); eyebrows.push(brow);
   }
-  place(head, sphere, skin, 0,-.04,.257,.058,.040,.053);
-  const mouth = place(head, eyeShape, lips, 0,-.115,.225,.058,.017,.012);
+  if(profile){
+    const bridge=place(head,sphere,skin,0,-.016,.237,.026,.085,.041);
+    bridge.rotation.x=.22;
+    place(head,sphere,skin,0,-.054,.269,secondary?.039:.031,.025,.034);
+  }else place(head, sphere, skin, 0,-.04,.257,.058,.040,.053);
+  const mouth = place(head, eyeShape, lips, 0,-.118,profile?.230:.225,.058,.017,profile?.008:.012);
   const smile = brush(head, lips, [[-.062,-.097,.219],[-.036,-.118,.234],[.008,-.121,.236],[.049,-.104,.223]], .009);
   const teeth = place(head, eyeShape, sclera, .006,-.11,.236,.037,.011,.008);
   if(suited){
@@ -221,13 +297,23 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
 
   const arms = [-1,1].map(side => {
     const arm = makeArm(base, side, sleeve);
-    const glove = suited ? trim : skin;
+    const glove = suited || profile==='keeper' ? trim : skin;
+    if(profile){
+      const cuff=place(arm.wrist,cuffs,lining,0,.033,0);
+      cuff.rotation.x=Math.PI/2;
+      place(arm.wrist,box,trim,0,-.032,-.035,.085,.105,.022);
+    }
     const palm = place(arm.wrist, sphere, glove, 0,-.018,0,.067,.094,.047);
     const finger = pivot(arm.wrist, .015,-.04,0);
     place(finger, sphere, glove, 0,-.054,0,.025,.043,.025);
     place(arm.wrist, sphere, glove, -side*.044,-.017,.024,.031,.051,.026).rotation.z = side*.4;
+    if(profile){
+      for(let i=0;i<3;i++){
+        place(arm.wrist,sphere,glove,side*(i*.031-.03),-.073-i*.003,.016,.017,.042,.022).rotation.z=side*(i-1)*.055;
+      }
+    }
     return { ...arm, palm, finger };
   });
   const legs = [-1,1].map(side => makeLeg(base, side, pants, leather, hipY));
-  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, skinned:true };
+  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, profile, skinned:true };
 }

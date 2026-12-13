@@ -5,5 +5,5 @@ function stamp(seconds){
 }
 export function subtitles(timeline){
  return timeline.flatMap(s=>s.cues).map((c,i)=>
-  (i+1)+'\n'+stamp(c.voiceStart)+' --> '+stamp(c.voiceEnd)+'\n'+c.text+'\n').join('\n');
+  (i+1)+'\n'+stamp(c.voiceStart)+' --> '+stamp(c.voiceEnd)+'\n'+(c.speaker && c.speaker!=='narrator' && c.speakerName ? c.speakerName+(c.blocking?.voice==='radio'?' (rádio)':'')+' — ' : '')+c.text+'\n').join('\n');
 }

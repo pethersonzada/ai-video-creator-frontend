@@ -2,6 +2,7 @@ import {assisted} from './assisted.js';
 import {validateBoard, worldFor, WORLDS} from './story.js';
 
 export function compileAI(result, options={}){
+  if(result?.board?.version===2)return validateBoard(result.board);
   if(!result?.board||!Array.isArray(result.board.beats))throw Error('Resultado de IA inválido.');
   const {title,beats}=result.board;
   const vocabulary=new Set(['ring','answer','listen','door','walk','run','react','meet','greet','endcall']);

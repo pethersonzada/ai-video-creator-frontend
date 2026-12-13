@@ -4,7 +4,7 @@ import * as T from 'three';
 // The camera preserves its authored viewing angle, recenters between actors and
 // moves back only as much as needed to contain both silhouettes.
 export function fitPortraitPair(camera,target,positions,{ medium = false, corridor = false } = {}){
- if(positions.length!==2)return null;
+ if(positions.length<2)return null;
  const points=[];
  for(const position of positions)for(const dx of (medium ? [-.34,.34] : [-.43,.43]))for(const dz of [-.30,.30])for(const y of (medium ? [1.01,2.46] : [.05,2.46])){
   points.push(new T.Vector3(position.x+dx,position.y+y,position.z+dz));
@@ -15,7 +15,7 @@ export function fitPortraitPair(camera,target,positions,{ medium = false, corrid
   const z = Math.max(1.1, Math.abs(offset.z));
   offset.x = T.MathUtils.clamp(offset.x,-z*.25,z*.25);
  }
- target.copy(positions[0]).add(positions[1]).multiplyScalar(.5);target.y+=medium ? 1.83 : 1.20;
+ target.set(0,0,0);for(const position of positions)target.add(position);target.multiplyScalar(1/positions.length);target.y+=medium ? 1.83 : 1.20;
  camera.position.copy(target).add(offset);camera.lookAt(target);camera.updateMatrixWorld(true);
  const tanY=Math.tan(T.MathUtils.degToRad(camera.fov)*.5)/camera.zoom,tanX=tanY*camera.aspect;
  const v=new T.Vector3();let dolly=0;

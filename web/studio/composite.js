@@ -14,11 +14,11 @@ function lines(ctx, value, maxWidth) {
   return result;
 }
 
-export function createComposite(canvas, board, width, height, { overlays = true, economical = false, internalWidth = width, characterStyle, cutoutFactory } = {}) {
+export function createComposite(canvas, board, width, height, { overlays = true, economical = false, internalWidth = width, characterStyle, cutoutFactory, finish } = {}) {
   canvas.width = width;
   canvas.height = height;
   const scene = document.createElement('canvas');
-  const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical,characterStyle,cutoutFactory});
+  const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical,characterStyle,cutoutFactory,finish});
   const ctx = canvas.getContext('2d', { alpha: false });
   const unit = width / 540;
   ctx.scale(unit, unit);
@@ -46,12 +46,31 @@ export function createComposite(canvas, board, width, height, { overlays = true,
     const value={wrapped,font,widths:wrapped.map(line=>Math.min(ctx.measureText(line).width,432)),total:wrapped.join(' ').length,top:748-Math.max(0,wrapped.length-2)*20};
     captionCache.set(caption,value);return value;
   }
-  function draw(action, time, phase, caption, first, speechProgress, blocking, cueProgress) {
-    world.frame(action, time, phase, blocking, cueProgress);
+  function draw(action, time, phase, caption, first, speechProgress, blocking, cueProgress, mouth) {
+    world.frame(action, time, phase, blocking, cueProgress, mouth);
     ctx.drawImage(scene, 0, 0, 540, 960);
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, 540, 960);
+    if(board.version!==2){ctx.fillStyle = vignette;ctx.fillRect(0, 0, 540, 960);}
     if (!overlays) return;
+    if(board.version===2){
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='600 24px system-ui, sans-serif';
+      const speaking=blocking?.speaker && blocking.speaker!=='narrator';
+      const name=speaking ? board.cast.find(person=>person.id===blocking.speaker)?.name : null;
+      const source=blocking?.voice==='radio'?' (rádio)':'';
+      const wrapped=lines(ctx,name?`${name}${source} · ${caption}`:caption,455).slice(0,5);
+      if(speechProgress<0 || speechProgress>1)return;
+      ctx.lineWidth=5;ctx.lineJoin='round';ctx.strokeStyle='#12191df0';
+      ctx.fillStyle=speaking?'#ffe4ae':'#f1eeea';
+      for(const [i,line] of wrapped.entries()){
+        const y=856+(i-wrapped.length/2)*30;
+        ctx.strokeText(line,270,y,480);ctx.fillText(line,270,y,480);
+      }
+      if(first&&time<2.6){
+        ctx.textAlign='left';ctx.font='700 44px system-ui, sans-serif';
+        ctx.fillStyle='#f2d6a1';ctx.strokeText(board.title,31,108,465);ctx.fillText(board.title,31,108,465);
+      }
+      return;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = '700 15px system-ui, sans-serif';

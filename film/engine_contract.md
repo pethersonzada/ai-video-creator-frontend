@@ -1,13 +1,33 @@
-# Contrato do motor 3D
-Entregue JSON puro via submit_storyboard({board: ...}). O motor Three.js existente valida e renderiza, não execute código.
-O tema é ficção em português brasileiro. Crie cinco cenas com ações na ordem arrive, search, reach, reveal, leave, 3 a 5 falas curtas cada, total de aproximadamente 115 palavras em 65 segundos.
-Objeto raiz: title (3–90 caracteres), world (ocean, space, forest, desert, city, lab), kind "fiction", duration 65, character {name, suit, skin, hair, hairStyle:"short" ou "crest"}; cores #RRGGBB, nome até 28 caracteres; scenes.
-Cada cena: {action,label,lines,direction,blocking}. label <=45 caracteres; fala <=180 caracteres e palavras <=34 caracteres.
-direction: {set:street/tunnel/archive/bridge/surface, camera:wide/track/close/rise, expression:calm/worry/focus/surprise/relief, gesture:automatic/point/brace/signal, light:"#RRGGBB", effect:dust/bubbles/sparks/current, sound:ping/metal/surge/calm, props:[{type:beacon/gate/transmitter/buoy/debris/pillar,x:-6..6,z:-15..2,scale:0.3..3}]} (até 8 objetos).
-blocking: um beat por fala, IDs únicos com letras minúsculas e hífens, 2–45 caracteres. Cada beat possui action (descrição <=180 caracteres), stage (street,tunnel,archive,bridge,dock,chamber), camera {position, target, lens:26..62}, cast (0–2 atores), props (opcional), events (0–16).
-Trilhas são [[0,valor],[1,valor]], até 24 pontos com tempo estritamente crescente entre 0 e 1. Vetores [x,y,z], componentes entre -80 e 80. x lateral, y altura, z profundidade. Câmera aponta para ator/objeto em quadro vertical.
-cast: {id:"iris" ou "brother", pose:swim/brace/kneel/reach/stand/float/pull, mood:calm/worry/focus/surprise/relief/fear, position:trilha vetor,yaw:trilha número -30..30}. Opcionais tilt/head (trilha vetor), left/right {shape:fist/finger/grip, position:trilha vetor, object:ID de prop opcional}.
-props: [{id:beacon/radio/gate/button/network/buoy/hatch/beam/handhold,position:trilha vetor,spin:trilha número opcional}]. Opcionais button/gate/power como trilha número 0..1.
-events: [{at:0..1,sound:ping/knock/answer/current/gate/click/wake/splash/latch/breath,effect:current/contact/signal/bubbles/sparks (opcional),position:[x,y,z] (obrigatório com effect)}].
-Exemplo de beat: {"id":"first-signal","action":"Personagem vê a luz","stage":"street","camera":{"position":[[0,[2,2,5]],[1,[1,2,4]]],"target":[[0,[0,1,0]]],"lens":39},"cast":[{"id":"iris","position":[[0,[0,0,0]],[1,[0,0,-0.5]]],"yaw":[[0,0],[1,1]],"pose":"reach","mood":"surprise"}],"props":[{"id":"beacon","position":[[0,[1,0,-1]]]}],"events":[{"at":0.5,"sound":"ping","effect":"signal","position":[1,1,-1]}]}.
-Use ações visuais específicas, variados enquadramentos, trajetórias coerentes, reações e objetos que contem a história. Não prometa geometria fora do catálogo; não use URLs, comandos, scripts ou arquivos. O motor é procedural e usa estes recursos existentes.
+# Contrato de direção do motor 3D v2
+
+Chame `submit_storyboard({board: …})` com JSON puro. Crie um curta original em português brasileiro. O gancho estabelece uma pergunta, cada plano altera a informação ou o conflito, o clímax depende de uma ação e o plano final mostra a consequência. Procure alternar plano geral, detalhe e reação. Escreva falas curtas que caibam na duração. Para 30–40 s, 55–85 palavras costumam permitir pausas. O compilador e o navegador alocam a duração a partir da voz real.
+
+## Estrutura
+
+- Raiz `{version:2, kind:"fiction", title, genre, duration, world?, cast, scenes}`. Título de 3–90 caracteres. Gênero `suspense|drama|adventure`. Duração inteira de 15–90 s. Mundo `city|forest|desert|ocean|space|lab`, padrão `city`.
+- Até quatro identidades no elenco `cast`. Cada pessoa tem `{id,name,profile,suit,skin,hair,hairStyle}`. Identificadores de 2–24 caracteres com letras minúsculas, dígitos e hífens, começando por letra. Nome até 28 caracteres, cores `#RRGGBB`, perfis `operator|keeper|courier`, cabelo `short|crest|bob|bun|curly`. Figurino e rosto persistem sob a mesma identidade.
+- Duas a cinco cenas `{label,stage,shots}`, título até 45 caracteres. Cada cena tem 1–5 planos. Palcos `relay-yard|relay-control|street|tunnel|archive|bridge|dock|chamber|room|hall|forest-path|desert-ruins|lunar-ridge|lab-workbench|reef-dock`. A entrada e sala da repetidora formam um par coerente. Os palcos têm x lateral, y vertical, z de profundidade. Prefira manter os personagens perto de x entre -2 e 2.
+- Plano `{intent,line,light,actors,camera,speaker?,voice?,props?,sounds?,gate?}`. `intent` descreve a ação visível ou a função do plano em até 145 caracteres. `line` até 175 caracteres e palavras de até 34. Luz `work|emergency|blackout|signal`. `lightTo` opcional define a luz de destino e `lightAt` a fração do plano em que a transição começa (maior que 0 e menor que 0.92). Omissão de `speaker` indica narrador. Diálogo presencial aponta para um ator do plano. `voice:"radio"` permite um locutor do elenco fora de quadro e exige um objeto `radio` no plano.
+- Ator `{id,at?,to?,yaw?,pose,mood,look?,gesture?,left?,right?}`. `at` e `to` são vetores `[x,y,z]` com componentes de -18 a 18. Dentro de uma cena, ao omitir `at`, o ator continua a partir da última marca do plano anterior em que aparece no elenco consecutivo. `yaw` opcional, em radianos de -π a π. Pose `stand|listen|reach|walk|run|brace|kneel|pull|swim|float`. Emoção `calm|worry|focus|surprise|relief|fear`. Olhar pode apontar para outro ator ou objeto presente. Gesto opcional `wave|point|talk|flinch`.
+- Até oito objetos distintos `{id,at,to?,display?}`. IDs `beacon|radio|gate|button|network|buoy|hatch|beam|handhold|phone|roomdoor|table|fuse|fusebox`. Objetos com `to` seguem a trajetória entre as marcas. `spin:[início,fim]` é opcional, em radianos de -π a π. `phone` aceita `incoming|self|connected|sister|off`. `gate:[início,fim]` aceita dois números de 0–1 para indicar o estado de abertura.
+- Contato `left` ou `right` recebe `{prop,shape,during?}`. `prop` é o ID de um objeto presente, `shape` é `grip|finger|fist` e `during` é uma janela ordenada de 0 a 1, padrão `[.2,.77]`. O braço segue o objeto nessa janela. Posicione a pega entre 0,3 e 0,65 m do ombro e use a mão que está do lado do objeto. Centro aproximado da mão com o corpo neutro: y≈1,1 m. Altura do ombro: 1,69 m. A interação pode combinar deslocamento de objeto e gesto, por exemplo retirar um fusível enquanto outro ator reage.
+- Câmera `{format,subject,side?,push?,offset?,ensemble?}`. Formato `wide|medium|close|detail`. `detail` aponta para objeto; os outros apontam para membro do elenco. `side` de -1 a 1, `push` de -.35 a .35. `offset` opcional é o deslocamento explícito relativo ao alvo, de magnitude .55–9 m. `ensemble:true` em plano geral ou médio enquadra os atores presentes. Evite cortar o rosto involuntariamente ou filmar através de paredes.
+- Até oito sons por plano `{at,sound}`. `at` é fração de 0–1 do plano. Catálogo `ring|steps|slam|ping|knock|answer|current|gate|click|wake|splash|latch|breath|trip|spark|relay|wind`. Sincronize os sons com o contato, o corte ou a mudança de luz.
+
+Exemplo de plano em que Joana, identificada como `joana` no elenco, recebe uma mensagem da própria voz:
+
+```json
+{
+  "intent": "O rádio adianta a ordem que Joana ainda vai dar",
+  "line": "Anselmo, larga o fusível. Agora.",
+  "speaker": "joana",
+  "voice": "radio",
+  "light": "signal",
+  "actors": [{"id":"joana","at":[-0.48,0,0],"pose":"listen","mood":"worry","look":"radio"}],
+  "props": [{"id":"radio","at":[-0.12,1.37,0.38]}],
+  "camera": {"format":"detail","subject":"radio","offset":[0.74,0.29,0.89],"push":0.19},
+  "sounds": [{"at":0.05,"sound":"click"}]
+}
+```
+
+Use números com zero antes do decimal no JSON entregue. `web/studio/cinema-o-aviso.json` é um exemplo completo. O contrato não contém código nem caminhos de assets. O motor compila planos para o rig existente, e o validador do estúdio ignora qualquer trilha derivada fornecida ao importar V2. A entrada legada continua disponível para storyboards anteriores.

@@ -3,14 +3,14 @@
 export const SOUNDS = {
   ring: [.65, 740], steps: [.43, 115], slam: [.36, 85], ping: [.28, 680], knock: [.21, 155], answer: [.26, 105], current: [1.35, 63],
   gate: [.85, 78], click: [.12, 420], wake: [1.2, 145], splash: [.46, 98],
-  latch: [.29, 245], breath: [.66, 118],
+  latch: [.29, 245], breath: [.66, 118], trip: [.60, 51], spark: [.34, 930], relay: [.78, 164], wind: [1.8, 58],
 };
-export const STAGES = ['street', 'tunnel', 'archive', 'bridge', 'dock', 'chamber', 'room', 'hall', 'forest-path', 'desert-ruins', 'lunar-ridge', 'lab-workbench', 'reef-dock'];
+export const STAGES = ['street', 'tunnel', 'archive', 'bridge', 'dock', 'chamber', 'room', 'hall', 'forest-path', 'desert-ruins', 'lunar-ridge', 'lab-workbench', 'reef-dock', 'relay-yard', 'relay-control'];
 export const PERFORMERS = ['iris', 'brother'];
-export const PROPS = ['beacon', 'radio', 'gate', 'button', 'network', 'buoy', 'hatch', 'beam', 'handhold', 'phone', 'roomdoor', 'table'];
-const poses = ['swim', 'brace', 'kneel', 'reach', 'stand', 'float', 'pull', 'walk', 'run', 'listen'];
+export const PROPS = ['beacon', 'radio', 'gate', 'button', 'network', 'buoy', 'hatch', 'beam', 'handhold', 'phone', 'roomdoor', 'table', 'fuse', 'fusebox'];
+export const POSES = ['swim', 'brace', 'kneel', 'reach', 'stand', 'float', 'pull', 'walk', 'run', 'listen'];
 const displays = ['incoming','self','connected','sister','off'];
-const moods = ['calm', 'worry', 'focus', 'surprise', 'relief', 'fear'];
+export const MOODS = ['calm', 'worry', 'focus', 'surprise', 'relief', 'fear'];
 const fx = ['current', 'contact', 'signal', 'bubbles', 'sparks'];
 const vector = value => Array.isArray(value) && value.length === 3 &&
   value.every(n => Number.isFinite(n) && Math.abs(n) <= 80);
@@ -39,7 +39,7 @@ function track(keys, test) {
       (i ? key[0] > keys[i - 1][0] : key[0] === 0) && test(key[1]));
 }
 
-export function validateBlocking(beats, lineCount, sceneIndex) {
+export function validateBlocking(beats, lineCount, sceneIndex, {identities} = {}) {
   if (!Array.isArray(beats) || beats.length !== lineCount)
     throw Error(`Cena ${sceneIndex}: forneça um acontecimento visual por fala.`);
   return beats.map((beat, i) => {
@@ -50,20 +50,22 @@ export function validateBlocking(beats, lineCount, sceneIndex) {
         !track(beat.camera?.target, vector) || !Number.isFinite(beat.camera?.lens) ||
         beat.camera.lens < 26 || beat.camera.lens > 62 ||
         (beat.camera.framing !== undefined && !['full','medium'].includes(beat.camera.framing)) ||
-        !Array.isArray(beat.cast) || beat.cast.length > 2 ||
+        !Array.isArray(beat.cast) || beat.cast.length > (identities ? 4 : 2) ||
         new Set(beat.cast.map(actor => actor?.id)).size !== beat.cast.length ||
         !Array.isArray(beat.events) || beat.events.length > 16) fail();
     for (const actor of beat.cast) {
-      if (!PERFORMERS.includes(actor?.id) || !poses.includes(actor.pose) || !moods.includes(actor.mood) ||
+      if (!(identities ? identities.has(actor?.id) : PERFORMERS.includes(actor?.id)) || !POSES.includes(actor.pose) || !MOODS.includes(actor.mood) ||
           !track(actor.position, vector) || !track(actor.yaw, finite) ||
-          (actor.gesture !== undefined && !['wave','point'].includes(actor.gesture)) ||
+          (actor.gesture !== undefined && !(identities ? ['wave','point','talk','flinch'] : ['wave','point']).includes(actor.gesture)) ||
           (actor.tilt !== undefined && !track(actor.tilt, vector)) ||
           (actor.head !== undefined && !track(actor.head, vector)) ||
-          (actor.poses !== undefined && !track(actor.poses, value => poses.includes(value)))) fail();
+          (actor.poses !== undefined && !track(actor.poses, value => POSES.includes(value)))) fail();
       for (const hand of [actor.left, actor.right]) {
         if (hand !== undefined && (!track(hand.position, vector) ||
             !['fist', 'finger', 'grip'].includes(hand.shape) ||
             (hand.object !== undefined && !PROPS.includes(hand.object)) ||
+            (hand.hold !== undefined && (!identities || !Array.isArray(hand.hold) || hand.hold.length!==2 ||
+              !hand.hold.every(unit) || hand.hold[0]>=hand.hold[1])) ||
             (hand.contact !== undefined && (hand.object !== 'roomdoor' ||
               !Array.isArray(hand.contact) || hand.contact.length !== 2 ||
               !hand.contact.every(unit) || hand.contact[0] >= hand.contact[1])))) fail();
