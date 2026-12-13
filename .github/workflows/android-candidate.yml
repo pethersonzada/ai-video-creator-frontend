@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: android-candidate-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   apk:
+    concurrency:
+      group: android-candidate-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -29,21 +29,32 @@ jobs:
           npm test
           bash android-source/prepare.sh
           cd android
-          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest assembleRelease
       - name: Verify APK and certificate
         run: |
           mkdir -p android-artifacts
           cp web/android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/ai-video-creator-test.apk
           cp web/package-lock.json android-artifacts/android-package-lock.json
+          cp web/android/app/build/outputs/apk/release/app-release-unsigned.apk android-artifacts/ai-video-creator-unsigned.apk
           mkdir -p android-instrumentation
           cp web/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk android-instrumentation/
           cd android-artifacts
-          sha256sum ai-video-creator-test.apk > SHA256SUMS
+          sha256sum ai-video-creator-test.apk ai-video-creator-unsigned.apk > SHA256SUMS
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs ai-video-creator-test.apk > signing.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ai-video-creator-test.apk > manifest.txt
           unzip -l ai-video-creator-test.apk | grep 'assets/public/studio.html'
           unzip -p ai-video-creator-test.apk assets/public/studio.html | grep -q 'data-account="checking"'
           printf '%s\n' "${GITHUB_SHA}" > revision.txt
+      - name: Exercise owner signing without owner credentials
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          export AVC_STORE_PASSWORD=ci-fixture-only-password
+          keytool -genkeypair -keystore "$tmp/proof.p12" -storetype PKCS12 -alias avc-owner -keyalg RSA -keysize 3072 -validity 10 -dname 'CN=CI signing proof only' -storepass:env AVC_STORE_PASSWORD -keypass:env AVC_STORE_PASSWORD
+          bash web/android-source/sign-candidate.sh android-artifacts/ai-video-creator-unsigned.apk "$tmp/proof.p12" "$tmp/signed"
+          cp "$tmp/signed/signing.txt" android-artifacts/signing-procedure-test.txt
+          printf '%s\n' 'PASS: owner-signing procedure with disposable CI-only certificate; no owner key used.' > android-artifacts/signing-procedure-status.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-private-candidate
@@ -55,6 +66,9 @@ jobs:
           path: android-instrumentation/
           retention-days: 7
   emulator:
+    concurrency:
+      group: android-candidate-emulator-${{ github.ref }}
+      cancel-in-progress: true
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 30
