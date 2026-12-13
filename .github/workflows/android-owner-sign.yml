@@ -1,5 +1,8 @@
 name: Android owner-signed candidate (manual approval)
 on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['release/android-sign-request.json']
   workflow_dispatch:
     inputs:
       channel:
@@ -28,6 +31,15 @@ jobs:
           [[ "$VITE_API_URL" == https://* ]]
           [[ "${GITHUB_REF}" == refs/heads/feat/cinema-engine-v2 ]]
           [[ "$AVC_VERSION_BASE" =~ ^[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 - <<'PY'
+            import json,os
+            r=json.load(open('release/android-sign-request.json'))
+            assert set(r)=={'channel','changelog','requestId'} and r['channel'] in ('stable','experimental') and isinstance(r['changelog'],str) and 1<=len(r['changelog'])<=4000 and isinstance(r['requestId'],str) and r['requestId']
+            # JSON encoding keeps values on a single line; no shell or workflow command injection.
+            with open(os.environ['GITHUB_ENV'],'a') as f:f.write('AVC_RELEASE_REQUEST='+json.dumps(r,ensure_ascii=True,separators=(',',':'))+'\n')
+            PY
+          fi
           echo "AVC_VERSION_CODE=$((AVC_VERSION_BASE + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Install SDK
         run: bash web/android-source/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
@@ -54,6 +66,10 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s' "$AVC_KEYSTORE_B64" | base64 -d > "$key"
           bash web/android-source/sign-candidate.sh web/android/app/build/outputs/apk/release/app-release-unsigned.apk "$key" signed-artifacts
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            AVC_CHANNEL="$(python3 -c 'import os,json;print(json.loads(os.environ["AVC_RELEASE_REQUEST"])["channel"])')"
+            AVC_CHANGELOG="$(python3 -c 'import os,json;print(json.loads(os.environ["AVC_RELEASE_REQUEST"])["changelog"])')"
+          fi
           python3 web/android-source/make-update-manifest.py signed-artifacts/ai-video-creator.apk "$key" signed-artifacts --channel "$AVC_CHANNEL" --changelog "$AVC_CHANGELOG"
           (cd signed-artifacts; sha256sum manifest.json manifest-readable.json >> SHA256SUMS)
           printf '%s\n' "$GITHUB_SHA" > signed-artifacts/revision.txt
