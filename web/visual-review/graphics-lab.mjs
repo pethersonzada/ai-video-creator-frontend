@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-const root=fileURLToPath(new URL('../../',import.meta.url));
+const root=fileURLToPath(new URL('../',import.meta.url));
 const mode=process.env.GRAPHICS_MODE||'swiftshader';
 if(!['swiftshader','nvidia','webgpu'].includes(mode))throw Error('Unknown mode');
 const out=process.env.GRAPHICS_OUT||path.join(root,'../graphics-lab-output');
