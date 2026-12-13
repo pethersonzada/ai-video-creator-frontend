@@ -9,6 +9,7 @@ export default defineConfig({
         legacy: fileURLToPath(new URL('./index.html', import.meta.url)),
         studio: fileURLToPath(new URL('./studio.html', import.meta.url)),
         oauth: fileURLToPath(new URL('./oauth-google.html', import.meta.url)),
+        androidReturn: fileURLToPath(new URL('./android-oauth-return.html', import.meta.url)),
         privacy: fileURLToPath(new URL('./privacidade.html', import.meta.url)),
       },
     },

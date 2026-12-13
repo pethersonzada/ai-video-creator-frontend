@@ -509,10 +509,10 @@ try{
   async function startGoogle(password){const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));if(native){if(!vault)throw Error('Autenticação Android indisponível.');await vault.openOAuth({url:result.url,state:result.state,browser});}else redirectGoogle(result,browser);}
   client.api('/api/auth/google/status',undefined,false).then(r=>{googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';if(account)profile()}).catch(()=>{settings.querySelector('[data-google-status]').textContent='Google indisponível.'});
   googleLogin.onclick=async()=>{if(busy||active)return;busy=true;try{await startGoogle()}catch(e){notice.textContent=e.message}finally{busy=false}};
-  confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});account=client.accept(result);await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
+  confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});client.accept(result);account=await client.api('/api/auth/status');await client.persist();await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
   function cancelEnroll(){enrollment=null;enroll.reset();enroll.hidden=true;login.hidden=registration.hidden=googlePublic.hidden=false;}
   settings.querySelector('[data-enroll-cancel]').onclick=cancelEnroll;
-  enroll.onsubmit=async e=>{e.preventDefault();if(!enrollment||busy)return;busy=true;const data=Object.fromEntries(new FormData(enroll));enroll.reset();try{const result=await client.api('/api/auth/google/enroll',{...data,...enrollment},false);cancelEnroll();showAccount(client.accept(result));notice.textContent='Conta criada.'}catch(e){notice.textContent=e.message}finally{busy=false}};
+  enroll.onsubmit=async e=>{e.preventDefault();if(!enrollment||busy)return;busy=true;const data=Object.fromEntries(new FormData(enroll));enroll.reset();try{const result=await client.api('/api/auth/google/enroll',{...data,...enrollment},false);client.accept(result);const info=await client.api('/api/auth/status');cancelEnroll();showAccount(info);notice.textContent='Conta criada.'}catch(e){notice.textContent=e.message}finally{busy=false}};
   function view(show) { workspace.navigate(show ? 'conta' : 'estudio'); }
   library.querySelector('[data-settings]').onclick = () => view(true);
   settings.querySelector('[data-back]').onclick = () => view(false);
@@ -578,7 +578,7 @@ try{
       const data=Object.fromEntries(new FormData(form));
       form.reset();
       try{await client.authenticate(mode,data);showAccount(await client.api('/api/auth/status'));notice.textContent='Conta conectada.'}
-      catch(error){form.elements.username.value=data.username;notice.textContent=error.message}
+      catch(error){if(client.hasSession())await client.logout().catch(()=>{});form.elements.username.value=data.username;notice.textContent=error.message}
       finally{busy=false;button.disabled=false;}
     };
   }

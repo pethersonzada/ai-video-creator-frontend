@@ -6,5 +6,5 @@ if(u.searchParams.has('error')||!state||!code||state.length>128||code.length>409
 else if(sessionStorage.getItem('avc-google-transaction-v1')){
  const query=new URLSearchParams({avc_oauth:'1',state,code});location.replace('./studio.html?'+query);
 }else{
- const link=document.getElementById('return');link.href='com.petherson.avc://oauth/return?'+new URLSearchParams({state,code});link.hidden=false;msg.textContent='Se você iniciou o login no Android, retorne ao aplicativo. Caso contrário, reinicie o login.';
+ const link=document.getElementById('return');link.href='https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?'+new URLSearchParams({state,code});link.hidden=false;msg.textContent='Se você iniciou o login no Android, retorne ao aplicativo. Caso contrário, reinicie o login.';
 }

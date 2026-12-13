@@ -2,7 +2,7 @@ name: Android private candidate APK
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['web/android-source/**','web/capacitor.config.json','web/studio/**','web/studio.html','web/oauth-google.html','web/index.html','.github/workflows/android-candidate.yml']
+    paths: ['web/android-oauth-return.html','web/android-source/**','web/capacitor.config.json','web/studio/**','web/studio.html','web/oauth-google.html','web/index.html','.github/workflows/android-candidate.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -86,7 +86,7 @@ jobs:
           adb pull /sdcard/window.xml emulator-login.xml
           grep -q 'Entrar no estúdio' emulator-login.xml
           ! grep -q 'Qual é a sua próxima história' emulator-login.xml
-          adb shell am start -a android.intent.action.VIEW -d 'com.petherson.avc://oauth/return?state=invalid&code=invalid' com.petherson.avc
+          adb shell am start -a android.intent.action.VIEW -d 'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid\&code=invalid' com.petherson.avc
           sleep 4
           adb shell uiautomator dump /sdcard/window.xml
           adb pull /sdcard/window.xml emulator-invalid-return.xml

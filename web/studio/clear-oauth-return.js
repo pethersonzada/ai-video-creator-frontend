@@ -1,0 +1,1 @@
+history.replaceState(null,'','/android-oauth-return.html');

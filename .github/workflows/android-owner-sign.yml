@@ -1,0 +1,50 @@
+name: Android owner-signed candidate (manual approval)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: android-signing
+    env:
+      VITE_API_URL: ${{ vars.AVC_ANDROID_API_URL }}
+      AVC_VERSION_CODE: ${{ vars.AVC_VERSION_CODE || '1000' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require approved HTTPS backend
+        run: |
+          [[ "$VITE_API_URL" == https://* ]]
+          [[ "${GITHUB_REF}" == refs/heads/feat/cinema-engine-v2 ]]
+      - name: Install SDK
+        run: bash web/android-source/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Build release without signing secrets
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          bash android-source/prepare.sh
+          cd android
+          ./gradlew --no-daemon assembleRelease
+      - name: Sign using protected environment
+        env:
+          AVC_KEYSTORE_B64: ${{ secrets.AVC_KEYSTORE_B64 }}
+          AVC_STORE_PASSWORD: ${{ secrets.AVC_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$AVC_KEYSTORE_B64"
+          test -n "$AVC_STORE_PASSWORD"
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$AVC_KEYSTORE_B64" | base64 -d > "$key"
+          bash web/android-source/sign-candidate.sh web/android/app/build/outputs/apk/release/app-release-unsigned.apk "$key" signed-artifacts
+          printf '%s\n' "$GITHUB_SHA" > signed-artifacts/revision.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-owner-signed-candidate
+          path: signed-artifacts/
+          retention-days: 14
