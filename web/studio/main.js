@@ -6,6 +6,7 @@ import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
+import {mountUpdates} from './updates.js';
 import {saveVideoToGallery} from './native-media.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
@@ -495,6 +496,7 @@ try{
   const invite=settings.querySelector('[data-invite]'),code=settings.querySelector('[data-code]');
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
+  mountUpdates({parent:preferences,recovery:settings.querySelector('[data-google-public]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});
   const projectThumbs=new Map();
   function rememberThumb(id){const c=get('current-thumb');if(!c.hidden)projectThumbs.set(String(id),c.toDataURL('image/webp',.75));}
   const googlePublic=settings.querySelector('[data-google-public]'),googlePrivate=settings.querySelector('[data-google-private]'),googleLogin=settings.querySelector('[data-google-login]'),enroll=settings.querySelector('[data-enroll]'),confirm=settings.querySelector('[data-google-confirm]');

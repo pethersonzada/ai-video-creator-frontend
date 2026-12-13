@@ -258,5 +258,5 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     finally{if(gen===epoch)sync(false);}
   }
   sync(false);
-  return {reset,recordMovie,connected:connect};
+  return {reset,recordMovie,connected:connect,isBusy:()=>Boolean(controller)};
 }

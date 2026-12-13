@@ -54,6 +54,9 @@ jobs:
           export AVC_STORE_PASSWORD=ci-fixture-only-password
           keytool -genkeypair -keystore "$tmp/proof.p12" -storetype PKCS12 -alias avc-owner -keyalg RSA -keysize 3072 -validity 10 -dname 'CN=CI signing proof only' -storepass:env AVC_STORE_PASSWORD -keypass:env AVC_STORE_PASSWORD
           bash web/android-source/sign-candidate.sh android-artifacts/ai-video-creator-unsigned.apk "$tmp/proof.p12" "$tmp/signed"
+          python3 web/android-source/make-update-manifest.py "$tmp/signed/ai-video-creator.apk" "$tmp/proof.p12" "$tmp/signed" --changelog 'CI fixture only, never publish'
+          cp "$tmp/signed/manifest.json" android-artifacts/fixture-manifest.json
+          cp "$tmp/signed/manifest-readable.json" android-artifacts/fixture-manifest-readable.json
           cp "$tmp/signed/signing.txt" android-artifacts/signing-procedure-test.txt
           printf '%s\n' 'PASS: owner-signing procedure with disposable CI-only certificate; no owner key used.' > android-artifacts/signing-procedure-status.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

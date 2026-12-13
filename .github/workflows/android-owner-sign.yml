@@ -1,6 +1,14 @@
 name: Android owner-signed candidate (manual approval)
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [experimental, stable]
+        default: experimental
+      changelog:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -35,6 +43,8 @@ jobs:
         env:
           AVC_KEYSTORE_B64: ${{ secrets.AVC_KEYSTORE_B64 }}
           AVC_STORE_PASSWORD: ${{ secrets.AVC_STORE_PASSWORD }}
+          AVC_CHANNEL: ${{ inputs.channel }}
+          AVC_CHANGELOG: ${{ inputs.changelog }}
         run: |
           set -euo pipefail
           umask 077
@@ -44,6 +54,8 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s' "$AVC_KEYSTORE_B64" | base64 -d > "$key"
           bash web/android-source/sign-candidate.sh web/android/app/build/outputs/apk/release/app-release-unsigned.apk "$key" signed-artifacts
+          python3 web/android-source/make-update-manifest.py signed-artifacts/ai-video-creator.apk "$key" signed-artifacts --channel "$AVC_CHANNEL" --changelog "$AVC_CHANGELOG"
+          (cd signed-artifacts; sha256sum manifest.json manifest-readable.json >> SHA256SUMS)
           printf '%s\n' "$GITHUB_SHA" > signed-artifacts/revision.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
