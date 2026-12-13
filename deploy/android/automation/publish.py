@@ -93,11 +93,16 @@ def public_json(path):
     with get(ORIGIN+path) as r:return json.loads(r.read(65536))
 def metadata(p):
     return json.loads(base64.b64decode(json.loads(p.read_bytes())["payload"],validate=True))
+def valid_installation_token(token):
+    # GitHub installation tokens are opaque; allow the current ghs_ JWT alphabet.
+    # The API validates authenticity and scope. Never log or decode the credential.
+    return isinstance(token,str) and re.fullmatch(r"ghs_[A-Za-z0-9_.-]{16,4092}",token) is not None
+
 def main():
     require(os.geteuid()!=0 and pwd.getpwuid(os.geteuid()).pw_name=="avc-android-publish","Dedicated publisher required")
     raw=sys.stdin.buffer.read(8193);require(len(raw)<=8192,"Oversize request")
     req=json.loads(raw);require(set(req)=={"approval_run","token"} and type(req["approval_run"]) is int and req["approval_run"]>0,"Invalid request")
-    token=req.pop("token");require(isinstance(token,str) and re.fullmatch(r"[A-Za-z0-9_]{20,512}",token),"Invalid token")
+    token=req.pop("token");require(valid_installation_token(token),"Invalid token")
     approval,art=verify_approval(req,token)
     syslog.syslog(syslog.LOG_INFO,"Approved run "+str(approval["run_id"])+" commit "+approval["commit"])
     with pathlib.Path("/srv/.avc-android-publish.lock").open("a") as lock:
