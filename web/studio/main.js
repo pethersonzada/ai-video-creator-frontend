@@ -595,7 +595,7 @@ try{
         // Render at most four actual first frames, from boards already returned by the API.
         // No persistent browser storage, extra network requests, or synthetic placeholder images.
         if(index<4 && project.storyboard?.scenes?.length){
-          const schedule=window.requestIdleCallback||((fn)=>setTimeout(fn,100));
+          const schedule=window.requestIdleCallback ? window.requestIdleCallback.bind(window) : ((fn)=>setTimeout(fn,100));
           schedule(()=>{
             if(!glyph.isConnected||owner!==account||active||document.body.dataset.account!=='signed-in')return;
             let renderer;

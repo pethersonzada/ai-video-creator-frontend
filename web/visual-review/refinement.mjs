@@ -45,7 +45,8 @@ try {
     };
     try {
       await page.goto(base+'#inicio');
-      await page.locator('.avc-home-header').waitFor();
+      await page.locator('.avc-home-header').waitFor({timeout:10000});
+      assert.deepEqual(failures,[], 'interface initialization must not throw');
       await page.locator('#current-thumb:not([hidden])').waitFor({timeout:30000});
       sampleBoard=JSON.parse(await page.locator('#board').inputValue());
       await snap('inicio');await last('inicio');
