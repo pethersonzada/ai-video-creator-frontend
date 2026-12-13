@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:390,height:844}});
-let saved=null,oauth=null,finishes=0,logins=0,engineRequests=0;
+let saved=null,oauth=null,finishes=0,logins=0,engineRequests=0,captureAllowed=false,captureProtected=true;
 // Intentionally make WebGL unavailable. Authentication must not initialize or fetch the engine.
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 await page.exposeFunction('fixtureSave',v=>{saved=v;});
 await page.exposeFunction('fixtureRead',()=>saved);
 await page.exposeFunction('fixtureClear',()=>{saved=null;});
+await page.exposeFunction('fixtureCapture',v=>{if(typeof v.allowed==='boolean')captureAllowed=v.allowed;if(typeof v.sensitive==='boolean')captureProtected=!captureAllowed||v.sensitive;return {allowed:captureAllowed,protected:captureProtected};});
 await page.exposeFunction('fixtureOpen',v=>{oauth=v;});
 await page.exposeFunction('fixtureTake',state=>{if(oauth?.state!==state)return null;const out={browser:oauth.browser};oauth=null;return out;});
 await page.route('**/assets/composite-*.js',route=>{engineRequests++;return route.abort();});
@@ -19,6 +20,7 @@ await page.addInitScript(()=>{
   HTMLCanvasElement.prototype.getContext=function(type,...args){window.__avcCanvasCalls.push(type);if(String(type).startsWith('webgl'))return null;return getContext.call(this,type,...args);};
   window.Capacitor={isNativePlatform:()=>true,Plugins:{
     AvcNative:{
+      screenCapture:v=>window.fixtureCapture(v),
       readSession:()=>window.fixtureRead(),saveSession:v=>window.fixtureSave(v),clearSession:()=>window.fixtureClear(),clearStoredSession:()=>window.fixtureClear(),
       appLinks:async()=>({stateObservable:true,verified:true}),openOAuth:v=>window.fixtureOpen(v),takeOAuth:({state})=>window.fixtureTake(state)
     },
@@ -45,7 +47,7 @@ await page.route('**/api/**',async route=>{
  else if(path.endsWith('/google/finish')){finishes++;const data=req.postDataJSON();assert.equal(data.state,state);assert.equal(data.code,'fixture-code');assert.equal(typeof data.browser,'string');json={token:'fixture-session',username:'fixture',admin:false};}
  else if(path.endsWith('/google/profile'))json={linked:false};
  else if(path.endsWith('/production/capabilities'))json={contract:'cinema-production-v1',maxParts:8,targets:['auto','groq','openrouter'],budgetUsd:0};
- else if(path.endsWith('/ai/providers'))json={providers:[],ratings:[]};
+ else if(path.endsWith('/ai/providers'))json={providers:[{id:'groq',allowed_models:['fixture-model'],models:[],enabled:false,free_attested:false}],ratings:[]};
  else if(path.endsWith('/projects')||path.endsWith('/jobs')||path.endsWith('/production/series')||path.endsWith('/production/ideas'))json=[];
  await route.fulfill({status,json,headers});
 });
@@ -59,6 +61,17 @@ try{
  await assertCold();
  report.tests.push('private startup despite optional native bridge failures and unavailable WebGL; no canvas or engine request');
  const login=page.locator('[data-login]');
+ const loginCapture=page.locator('[data-auth-recovery] [data-screen-capture]');
+ await loginCapture.waitFor();await loginCapture.check();
+ await page.waitForFunction(()=>document.querySelector('[data-login] input[name=password]').readOnly && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled);
+ assert.equal(captureAllowed,true);assert.equal(captureProtected,false);
+ await login.locator('[name=password]').click();
+ await page.waitForFunction(()=>!document.querySelector('[data-login] input[name=password]').readOnly);
+ assert.equal(captureProtected,true);
+ await loginCapture.uncheck();
+ await page.waitForFunction(()=>!document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled);
+ assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
+
  await login.locator('[name=username]').fill('pessoa@example.test');
  await login.locator('[name=password]').fill('invalid-password-123');
  await login.locator('button[type=submit]').click();
@@ -70,6 +83,29 @@ try{
  for(let i=0;i<20&&!saved;i++)await new Promise(r=>setTimeout(r,100));
  assert.equal(saved?.token,'fixture-session');assert.equal(logins,2);await assertCold();
  report.tests.push('traditional login rejected invalid credentials and persisted valid token through mock vault');
+ await page.locator('[data-route-link=conta]').click();
+ await page.locator('.avc-settings-nav').getByRole('button',{name:/Preferências/}).click();
+ const privateCapture=page.locator('[data-avc-settings=preferences] [data-screen-capture]');
+ await privateCapture.check();
+ await page.waitForFunction(()=>!document.querySelector('[data-avc-settings=preferences] [data-screen-capture]').disabled);
+ assert.equal(captureAllowed,true);assert.equal(captureProtected,false);
+ await page.getByRole('button',{name:'Todas as configurações'}).click();
+ await page.locator('.avc-settings-nav').getByRole('button',{name:/Provedores/}).click();
+ const integration=page.locator('.avc-integration').filter({hasText:'Groq'});
+ await integration.locator('summary').click();
+ const apiKey=page.getByLabel('Chave de API de groq');
+ await apiKey.waitFor();
+ assert.equal(await apiKey.getAttribute('readonly'),'');
+ await apiKey.click();
+ await page.waitForFunction(()=>!document.querySelector('input[aria-label="Chave de API de groq"]').readOnly);
+ assert.equal(captureProtected,true);
+ await page.getByRole('button',{name:'Todas as configurações'}).click();
+ await page.locator('.avc-settings-nav').getByRole('button',{name:/Preferências/}).click();
+ await privateCapture.uncheck();
+ await page.waitForFunction(()=>!document.querySelector('[data-avc-settings=preferences] [data-screen-capture]').disabled);
+ assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
+ report.tests.push('capture controls on login and account, credential and BYOK editing protected before input');
+
  await page.reload();await page.locator('body[data-account=signed-in]').waitFor();assert.equal(logins,2);
  report.tests.push('session restored after reload without password');
  await page.locator('[data-route-link=conta]').click();
