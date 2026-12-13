@@ -196,15 +196,19 @@ try{
       if(profile.kind==='close'||profile.kind==='fallback')board.scenes=[only(board.scenes[2],2,3)];
       if(profile.kind==='queue')board.scenes=[only(board.scenes[2],2,3)];
       let registry;
+      const frameProgress=[];
       const began=performance.now();
       const video=await renderMovie(board,profile.width,()=>{},new AbortController().signal,{
         requireKokoro:profile.kind!=='fallback',serialVideo:profile.serial,finish:{dof:.45,bloom:.30},
         onTimeline:timeline=>{registry=timeline;},
+        maxFrames:2700,onFrames:(accepted,total)=>frameProgress.push({accepted,total}),
       });
+      const total=registry.at(-1).end;
+      if(frameProgress[0]?.accepted!==0||frameProgress.at(-1)?.accepted!==total||frameProgress.some((row,i)=>row.total!==total||(i&&row.accepted<=frameProgress[i-1].accepted)))throw Error('Progresso do worker inválido.');
       const url=URL.createObjectURL(video);
       const link=document.createElement('a');
       link.href=url;link.download=profile.name+'.mp4';link.click();
-      return {durationMs:performance.now()-began,size:video.size,srt:subtitles(registry),
+      return {durationMs:performance.now()-began,size:video.size,frameProgress,srt:subtitles(registry),
         cues:registry.flatMap(scene=>scene.cues).filter(cue=>cue.text).map(({text,voiceStart,voiceEnd,speakerName})=>({text,voiceStart,voiceEnd,speakerName}))};
     },profile).catch(async error=>{await page.close();await download.catch(()=>{});throw error;});
     await (await download).saveAs(path.join(output,profile.name+'.mp4'));

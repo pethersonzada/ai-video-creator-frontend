@@ -7,6 +7,7 @@ import { makeTimeline, mixAudio, FPS, AUDIO_RATE } from './timeline.js';
 
 import { analyseSpeech, mouthAt, timedMouthAt } from './cinema-visemes.js';
 import {BR_VOICES, planSpeech, PIPER_RETRAINED} from './voice-plan.js';
+import {localProfile,assertFrameBudget,validateAdapterSpeech} from './render-resources.js';
 
 const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -58,6 +59,7 @@ async function narrate(board, progress, signal, options) {
       let bytes;
       if(worker){
         const result=await worker.predict({...line,voiceId},signal);
+        if(worker===options.voiceAdapter)validateAdapterSpeech(result,voiceId);
         const {encodeWave}=await import('./voice-kokoro.js');
         bytes=encodeWave(result.pcm,result.rate);
         timing=result.timing;
@@ -74,6 +76,11 @@ async function narrate(board, progress, signal, options) {
     }
     return clips;
   };
+  // Explicit trusted adapter supplied by a worker host, never from the storyboard.
+  if(options.voiceAdapter){
+    try{return await render(options.voiceAdapter);}
+    finally{await options.voiceAdapter.close?.();}
+  }
   const kokoro=BR_VOICES.includes(plan[0].voiceId);
   if(!kokoro&&plan[0].voiceId!==PIPER_RETRAINED)return render(null);
   const {startKokoro}=await import('./voice-kokoro.js');
@@ -94,6 +101,7 @@ async function narrate(board, progress, signal, options) {
 }
 
 export async function renderMovie(board, width, progress, signal, options={}) {
+  const profile=localProfile(width,options.resourceProfile);
   const height = width * 16 / 9;
   const videoOptions = { width, height, frameRate: FPS, bitrate: width === 1080 ? 7600000 : 3800000 };
   if (!(await canEncodeVideo('avc', videoOptions)))
@@ -111,6 +119,7 @@ export async function renderMovie(board, width, progress, signal, options={}) {
   const timeline=makeTimeline(board.scenes,clips.map(clip=>clip.duration),FPS,board.timing==='audio'?undefined:board.duration,
     {extend:board.version===2});
   const totalFrames=timeline.at(-1).end;
+  assertFrameBudget(totalFrames,options.maxFrames);
   const articulation=timeline.flatMap(scene=>scene.cues).map(cue=>{
     if(board.version===2)cue.speakerName=board.cast.find(person=>person.id===cue.speaker)?.name;
     if(!cue.speaker||cue.speaker==='narrator'||cue.blocking?.voice==='radio')return null;
@@ -122,8 +131,8 @@ export async function renderMovie(board, width, progress, signal, options={}) {
   const canvas=document.createElement('canvas');
   // Full 720/1080 output and 30 unique frames/s; economy rasterizes 3D at 480
   // with full-resolution captions. High profile retains native 3D and shadow map.
-  const internalWidth=width===720?480:width;
-  const composite=createComposite(canvas,board,width,height,{economical:width===720,internalWidth,finish:options.finish});
+  const internalWidth=profile.internalWidth;
+  const composite=createComposite(canvas,board,width,height,{economical:profile.economical,internalWidth,finish:options.finish});
   let dir, name, fileHandle, target;
   try{
     if(navigator.storage?.getDirectory){
@@ -143,12 +152,15 @@ export async function renderMovie(board, width, progress, signal, options={}) {
   const queueDepth=options.serialVideo?1:width===1080?2:3;
   const pending=[];
   let encodeError;
-  let drawMs=0,captureMs=0,backpressureMs=0,completed=0;
+  let drawMs=0,captureMs=0,backpressureMs=0,completed=0,accepted=0;
+  options.onFrames?.(0,totalFrames);
   const drain=async()=>{
     const start=performance.now();
     await pending.shift();
     backpressureMs+=performance.now()-start;
     if(encodeError)throw encodeError;
+    accepted++;
+    if(accepted===totalFrames||accepted%30===0)options.onFrames?.(accepted,totalFrames);
   };
   try {
     const video = new CanvasSource(canvas, { codec: 'avc', bitrate: videoOptions.bitrate, keyFrameInterval: 2, onEncoderConfig: config=>console.info('EXPORT_ENCODER',JSON.stringify(config)) });
@@ -195,6 +207,7 @@ export async function renderMovie(board, width, progress, signal, options={}) {
     progress('Finalizando MP4', 1);
     video.close();
     await output.finalize();
+    signal.throwIfAborted();
     if(fileHandle){
       const file=await fileHandle.getFile();
       // Snapshot to a standalone Blob before releasing the OPFS entry.
