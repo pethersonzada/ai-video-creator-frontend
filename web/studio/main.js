@@ -8,6 +8,7 @@ import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
 import {mountUpdates} from './updates.js';
+import {mountScreenCapture} from './screen-capture.js';
 import {saveVideoToGallery} from './native-media.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
@@ -517,6 +518,7 @@ try{
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
   const auth=mountAuthScreens(settings,{isSignedIn:()=>Boolean(account),isBusy:()=>busy||Boolean(active),onCancelEnroll:()=>{enrollment=null;}});
+  mountScreenCapture(settings,preferences);
   // Release CI binds the secure WebView, updater resume and authentication checks to this revision.
   // Optional updater failures must never block password authentication.
   try{mountUpdates({parent:preferences,recovery:settings.querySelector('[data-auth-recovery]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});}catch(error){console.warn('AVC updater initialization:',error?.name||'Error');settings.querySelector('[data-auth-recovery]').textContent='Atualizador indisponível nesta sessão.';}
