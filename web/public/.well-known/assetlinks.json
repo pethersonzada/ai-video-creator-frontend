@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.petherson.avc",
+      "sha256_cert_fingerprints": [
+        "4D:19:23:7B:B2:63:14:7A:7D:25:2C:B0:D8:E6:4E:0C:28:DD:62:1D:1F:89:9E:29:B2:31:57:26:90:10:16:A2"
+      ]
+    }
+  }
+]
