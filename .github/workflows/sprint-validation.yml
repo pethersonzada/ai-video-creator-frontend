@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ['web/**', '.github/workflows/sprint-validation.yml']
   push:
-    branches: [internal-sprint-final]
+    branches: [legacy-sprint-validation]
 permissions:
   contents: read
 concurrency:

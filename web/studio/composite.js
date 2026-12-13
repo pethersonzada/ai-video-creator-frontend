@@ -14,11 +14,11 @@ function lines(ctx, value, maxWidth) {
   return result;
 }
 
-export function createComposite(canvas, board, width, height, { overlays = true } = {}) {
+export function createComposite(canvas, board, width, height, { overlays = true, economical = false, internalWidth = width } = {}) {
   canvas.width = width;
   canvas.height = height;
   const scene = document.createElement('canvas');
-  const world = createWorld(scene, board, width, height);
+  const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical});
   const ctx = canvas.getContext('2d', { alpha: false });
   const unit = width / 540;
   ctx.scale(unit, unit);
@@ -36,6 +36,16 @@ export function createComposite(canvas, board, width, height, { overlays = true 
     ctx.fillText(text, 30, 104, 475);
   };
 
+  const captionCache=new Map();
+  const cinematic=Boolean(board.character||board.duration);
+  function layout(caption){
+    if(captionCache.has(caption))return captionCache.get(caption);
+    ctx.font='700 26px system-ui, sans-serif';
+    let wrapped=lines(ctx,caption,432),font=ctx.font;
+    if(wrapped.length>4){ctx.font='700 22px system-ui, sans-serif';font=ctx.font;wrapped=lines(ctx,caption,432);}
+    const value={wrapped,font,widths:wrapped.map(line=>Math.min(ctx.measureText(line).width,432)),total:wrapped.join(' ').length,top:748-Math.max(0,wrapped.length-2)*20};
+    captionCache.set(caption,value);return value;
+  }
   function draw(action, time, phase, caption, first, speechProgress, blocking, cueProgress) {
     world.frame(action, time, phase, blocking, cueProgress);
     ctx.drawImage(scene, 0, 0, 540, 960);
@@ -50,7 +60,7 @@ export function createComposite(canvas, board, width, height, { overlays = true 
     ctx.fillRect(30, 74, 22, 3);
     ctx.fillText(label, 65, 65);
     ctx.fillStyle = '#fff3dd';
-    const cinematic = Boolean(board.character || board.duration);
+
     if (first && (!cinematic || time < 3)) {
       let size = 42;
       ctx.font = `800 ${size}px system-ui, sans-serif`;
@@ -67,27 +77,22 @@ export function createComposite(canvas, board, width, height, { overlays = true 
     }
 
     ctx.textAlign = 'center';
-    ctx.font = '700 26px system-ui, sans-serif';
-    let wrapped = lines(ctx, caption, 432);
-    if (wrapped.length > 4) {
-      ctx.font = '700 22px system-ui, sans-serif';
-      wrapped = lines(ctx, caption, 432);
-    }
-    const top = 748 - Math.max(0, wrapped.length - 2) * 20;
+    const {wrapped,font,widths,total,top}=layout(caption);
+    ctx.font=font;
     ctx.fillStyle = '#111b2aef';
     ctx.beginPath();
     ctx.roundRect(35, top - 12, 470, wrapped.length * 32 + 24, 15);
     ctx.fill();
     ctx.fillStyle = '#fff8eb';
     let spoken = 0;
-    const total = wrapped.join(' ').length;
+
     wrapped.forEach((line, index) => {
       const y = top + index * 32;
       ctx.fillText(line, 270, y, 432);
       if (cinematic && speechProgress >= 0) {
         const count = Math.max(0, Math.min(line.length, Math.floor(speechProgress * total) - spoken));
         if (count) {
-          const width = Math.min(ctx.measureText(line).width, 432);
+          const width = widths[index];
           ctx.save();
           ctx.beginPath();
           ctx.rect(270 - width / 2, y, width * count / line.length, 32);
@@ -105,5 +110,5 @@ export function createComposite(canvas, board, width, height, { overlays = true 
       ctx.fillText(`Wikipédia · curid=${board.source.pageId} · CC BY-SA`, 270, 873, 467);
     }
   }
-  return { draw, dispose: world.dispose };
+  return { draw, stats:world.stats??(()=>({})), dispose: world.dispose };
 }

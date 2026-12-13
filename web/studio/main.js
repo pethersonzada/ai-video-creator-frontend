@@ -122,6 +122,8 @@ async function run(exportMovie) {
       return;
     }
     const { renderMovie } = await import('./export.js');
+    // Release preview WebGL context before allocating the export context.
+    composite?.dispose();composite=undefined;
     let srt;
     const movie = await renderMovie(board, Number(get('size').value), status, controller.signal,{voiceId:get('voice').value,onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
@@ -140,6 +142,7 @@ async function run(exportMovie) {
   } finally {
     active = undefined;
     setBusy(false);
+    if(!composite&&board){try{composite=createComposite(preview,board,360,640,{economical:true});drawScene();}catch(error){console.warn('Preview recovery:',error.message);}}
   }
 }
 
@@ -255,6 +258,18 @@ if (projectApi) {
       <button type="button">Abrir projeto</button>
       <button type="button">Desconectar</button>
       <p role="status"></p>
+      <fieldset>
+        <legend>Geração por IA</legend>
+        <label>Modo <select data-mode>
+          <option value="auto">Automática</option><option value="economy">Econômica</option>
+          <option value="quality">Qualidade</option>
+        </select></label>
+        <label><input type="checkbox" data-ai-export> Renderizar MP4 ao concluir</label>
+        <button type="button" data-ai-models>Consultar provedores</button>
+        <button type="button" data-ai-run>Gerar com IA</button>
+        <button type="button" data-ai-cancel disabled>Cancelar geração</button>
+        <output data-ai-status aria-live="polite"></output>
+      </fieldset>
       <p data-connection role="status">Verificando conexão com o servidor…</p>`;
     form.after(library);
     const token = library.querySelector('input');
@@ -274,8 +289,8 @@ if (projectApi) {
     const [loadButton, saveButton, openButton, disconnectButton] = library.querySelectorAll('button');
     let ownerToken='';
     disconnectButton.onclick=()=>{ownerToken='';token.value='';projects.replaceChildren();message.textContent='Sessão encerrada.';};
-    async function requestProject(path, data) {
-      const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/projects${path}`, {
+    async function requestProject(path, data, resource = 'projects') {
+      const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/${resource}${path}`, {
         credentials: 'omit',
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
@@ -285,7 +300,8 @@ if (projectApi) {
       });
       if (!response.ok) {
         if (response.status === 401) throw new Error('Token do proprietário inválido.');
-        throw new Error(`Falha ao acessar projetos (HTTP ${response.status}).`);
+        const failure = await response.json().catch(() => ({}));
+        throw new Error(typeof failure.detail === 'string' ? failure.detail : `Falha na API (HTTP ${response.status}).`);
       }
       return response.json();
     }
@@ -314,6 +330,65 @@ if (projectApi) {
         }
       });
     }
+    const aiStatus = library.querySelector('[data-ai-status]');
+    const aiRun = library.querySelector('[data-ai-run]');
+    const aiCancel = library.querySelector('[data-ai-cancel]');
+    let currentJob;
+    onProjectAction(library.querySelector('[data-ai-models]'), async () => {
+      const { models } = await requestProject('', undefined, 'providers');
+      aiStatus.textContent = models.length ? models.map(model =>
+        `${model.provider}/${model.model} · ${model.calls}/${model.dailyLimit} chamadas · ${model.tokens} tokens${model.coolingDown ? ' · em pausa' : ''}`
+      ).join(' | ') : 'Nenhum modelo habilitado no servidor.';
+    });
+    onProjectAction(aiRun, async () => {
+      if (aiRun.disabled || currentJob) return;
+      aiRun.disabled = true;
+      const session = ownerToken;
+      try {
+        const mode = library.querySelector('[data-mode]').value;
+        const job = await requestProject('', { theme: theme.value.trim(), mode }, 'jobs');
+        currentJob = job.id;
+        aiCancel.disabled = false;
+        aiStatus.textContent = 'Tarefa na fila.';
+        for (let tick = 0; tick < 400 && ownerToken === session; tick++) {
+          const result = await requestProject('/' + job.id, undefined, 'jobs');
+          if (ownerToken !== session) break;
+          if (result.state === 'done') {
+            if (active) throw new Error('Aguarde a exportação atual para abrir o novo storyboard.');
+            setBoard(validateBoard(result.storyboard));
+            imported = true;
+            get('clear').disabled = false;
+            aiStatus.textContent = 'Storyboard pronto para renderizar.';
+            if (library.querySelector('[data-ai-export]').checked) {
+              aiCancel.disabled = true;
+              await run(true);
+            }
+            return;
+          }
+          if (result.state === 'failed' || result.state === 'cancelled') {
+            aiStatus.textContent = result.state === 'failed' ? 'A geração não produziu um storyboard válido.' : 'Geração cancelada.';
+            return;
+          }
+          aiStatus.textContent = result.state === 'queued' ? 'Tarefa na fila.' : `Gerando · ${result.stage} etapa(s) concluída(s).`;
+          await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+        if (ownerToken === session) aiStatus.textContent = `Acompanhe a tarefa ${job.id} no servidor.`;
+      } finally {
+        currentJob = undefined;
+        aiRun.disabled = false;
+        aiCancel.disabled = true;
+      }
+    });
+    aiCancel.addEventListener('click', async () => {
+      if (!currentJob || !ownerToken) return;
+      aiCancel.disabled = true;
+      try {
+        await requestProject('/' + currentJob + '/cancel', {}, 'jobs');
+      } catch (error) {
+        aiStatus.textContent = error.message;
+        aiCancel.disabled = false;
+      }
+    });
     onProjectAction(loadButton, refreshProjects);
     onProjectAction(saveButton, async () => {
       const storyboard = validateBoard(JSON.parse(editor.value || JSON.stringify(board)));

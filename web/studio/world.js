@@ -233,12 +233,12 @@ const shots = {
 };
 const clamp = T.MathUtils.clamp;
 
-export function createWorld(canvas, board, width, height) {
-  if (board.scenes.some(shot => shot.blocking)) return createDirectedWorld(canvas, board, width, height, actor);
+export function createWorld(canvas, board, width, height, options={}) {
+  if (board.scenes.some(shot => shot.blocking)) return createDirectedWorld(canvas, board, width, height, actor, options);
   const type = board.world;
   const p = palettes[type];
   const random = prng(board.title);
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: !options.economical, alpha: false, preserveDrawingBuffer: false, powerPreference:'high-performance' });
   renderer.setSize(width, height, false);
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
