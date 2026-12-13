@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.content.pm.verify.domain.DomainVerificationManager;
+import android.content.pm.verify.domain.DomainVerificationUserState;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -70,7 +72,14 @@ public class AvcNative extends Plugin {
     @PluginMethod public void clearSession(PluginCall call){
         if(prefs().edit().remove("session").remove("oauth").commit())call.resolve();else call.reject("Falha ao apagar sessão");
     }
+    @PluginMethod public void clearStoredSession(PluginCall call){if(prefs().edit().remove("session").commit())call.resolve();else call.reject("Falha ao apagar sessão");}
+    private boolean linksVerified(){
+        if(Build.VERSION.SDK_INT<31)return true; // no public domain verification state API before Android 12
+        try{DomainVerificationManager m=getContext().getSystemService(DomainVerificationManager.class);DomainVerificationUserState s=m.getDomainVerificationUserState(getContext().getPackageName());return s!=null&&s.isLinkHandlingAllowed()&&Integer.valueOf(DomainVerificationUserState.DOMAIN_STATE_VERIFIED).equals(s.getHostToStateMap().get("ai-video-creator-pearl.vercel.app"));}catch(Exception e){return false;}
+    }
+    @PluginMethod public void appLinks(PluginCall call){JSObject out=new JSObject();out.put("verified",linksVerified());out.put("stateObservable",Build.VERSION.SDK_INT>=31);call.resolve(out);}
     @PluginMethod public void openOAuth(PluginCall call){
+        if(!linksVerified()){call.reject("Domínio Google ainda não associado a este certificado Android. Use senha até a associação ser publicada e verificada.");return;}
         try{
             String state=call.getString("state"),browser=call.getString("browser"),url=call.getString("url");
             Uri u=Uri.parse(url);

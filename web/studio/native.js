@@ -8,7 +8,7 @@ export async function nativeReturn(href){
   const u=new URL(href);
   if(!isAndroidReturn(u))return null;
   const state=u.searchParams.get('state'),code=u.searchParams.get('code');
-  if(!state||!code||state.length>128||code.length>4096)return null;
+  if(u.searchParams.getAll('state').length!==1||u.searchParams.getAll('code').length!==1||!state||!code||!/^[A-Za-z0-9_-]{43,128}$/.test(state)||code.length>4096||u.searchParams.has('error'))return null;
   const saved=await vault.takeOAuth({state});
   if(!saved?.browser)return null;
   return {state,code,browser:saved.browser};

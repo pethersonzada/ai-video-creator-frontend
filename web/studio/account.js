@@ -17,7 +17,7 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
     if(!r.ok){
       let detail;
       try{detail=(await r.json()).detail}catch{}
-      if(authenticated&&r.status===401){session=null;revision++;await vault?.clearSession().catch(()=>{});}
+      if(authenticated&&r.status===401){session=null;revision++;await (vault?.clearStoredSession?vault.clearStoredSession():vault?.clearSession())?.catch(()=>{});}
       throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
     }
     const data=await r.json();
@@ -43,6 +43,6 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
     finally{session=null;revision++;await vault?.clearSession().catch(()=>{});}
   }
   async function persist(){if(vault&&session)await vault.saveSession({token:session});}
-  async function restore(){if(!vault)return null;const stored=await vault.readSession();if(typeof stored?.token!=='string'||!stored.token)return null;session=stored.token;revision++;try{return await request('/api/auth/status')}catch(e){session=null;revision++;await vault.clearSession().catch(()=>{});throw e;}}
+  async function restore(){if(!vault)return null;const stored=await vault.readSession();if(typeof stored?.token!=='string'||!stored.token)return null;session=stored.token;revision++;try{return await request('/api/auth/status')}catch(e){session=null;revision++;await (vault.clearStoredSession?vault.clearStoredSession():vault.clearSession()).catch(()=>{});throw e;}}
   return {api:request,authenticate,accept,logout,persist,restore,hasSession:()=>Boolean(session)};
 }

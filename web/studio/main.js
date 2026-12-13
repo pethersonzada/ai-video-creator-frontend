@@ -508,7 +508,7 @@ try{
       settings.querySelector('[data-google-link]').textContent=linked?'Desvincular Google':'Vincular Google';
     }catch(e){notice.textContent=e.message}
   }
-  async function startGoogle(password){const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));if(native){if(!vault)throw Error('Autenticação Android indisponível.');await vault.openOAuth({url:result.url,state:result.state,browser});}else redirectGoogle(result,browser);}
+  async function startGoogle(password){if(native&&vault?.appLinks){const link=await vault.appLinks();if(link.stateObservable&&!link.verified)throw Error('Login Google indisponível: associação App Links pendente. Entre com sua senha.');}const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));if(native){if(!vault)throw Error('Autenticação Android indisponível.');await vault.openOAuth({url:result.url,state:result.state,browser});}else redirectGoogle(result,browser);}
   client.api('/api/auth/google/status',undefined,false).then(r=>{googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';if(account)profile()}).catch(()=>{settings.querySelector('[data-google-status]').textContent='Google indisponível.'});
   googleLogin.onclick=async()=>{if(busy||active)return;busy=true;try{await startGoogle()}catch(e){notice.textContent=e.message}finally{busy=false}};
   confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});client.accept(result);account=await client.api('/api/auth/status');await client.persist();await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
@@ -685,7 +685,10 @@ try{
     if(!rows.length)list.textContent='Nenhuma tarefa.';
   });
   async function finishNative(href){
-    if(!href||busy)return;
+    if(!href)return;
+    // Queue early cold-start and foreground callbacks; do not discard during session restore.
+    for(let i=0;busy&&i<50;i++)await new Promise(r=>setTimeout(r,100));
+    if(busy){notice.textContent='Finalize a operação e reinicie o login Google.';return;}
     let pending;
     try{pending=await nativeReturn(href)}catch{return;}
     if(!pending)return;
@@ -697,8 +700,10 @@ try{
     }catch(e){if(!account)syncAccount(false);notice.textContent=e.message}finally{busy=false}
   }
   if(native){
-    (async()=>{try{const info=await client.restore();if(info)showAccount(info);else syncAccount(false);}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
-      if(nativeApp){await nativeApp.addListener('appUrlOpen',event=>finishNative(event.url));const launch=await nativeApp.getLaunchUrl();await finishNative(launch?.url);}
+    (async()=>{let restored=false,queued=[];
+      if(nativeApp)await nativeApp.addListener('appUrlOpen',event=>{if(restored)finishNative(event.url);else if(queued.length<4)queued.push(event.url);});
+      try{const info=await client.restore();if(info)showAccount(info);else syncAccount(false);}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
+      restored=true;if(nativeApp){const launch=await nativeApp.getLaunchUrl();for(const url of new Set([launch?.url,...queued]))await finishNative(url);}
     })().catch(()=>{if(!account)syncAccount(false);notice.textContent='Retorno Android indisponível.';});
   }
   if(googleReturn||googleReturnError){view(true);if(googleReturnError)notice.textContent=googleReturnError;else{busy=true;const pending=googleReturn;googleReturn=null;client.api('/api/auth/google/finish',pending,false).then(r=>{if(r.status==='invite_required'){enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado: '+(r.name||r.email)+'. Informe um convite. Se já tem conta, cancele e vincule pelo login tradicional.'}else{client.accept(r);return client.api('/api/auth/status').then(info=>{showAccount(info);notice.textContent='Conta conectada com Google.'})}}).catch(e=>notice.textContent=e.message).finally(()=>busy=false);}}
