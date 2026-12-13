@@ -1,10 +1,11 @@
-name: Cinema V2 — environments and character direction
+name: Cinema V2 — characters, acting and audiovisual validation
 on:
   push:
     branches: [feat/cinema-engine-v2]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: cinema-v2-${{ github.ref }}
   cancel-in-progress: true
@@ -28,25 +29,32 @@ jobs:
           npx playwright install --with-deps chromium
           google-chrome --version || npx playwright install --with-deps chrome
           if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; fi
-      - name: Render actual V2 scene frames
+      - name: Render six worlds and compare acting rigs
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/cinema-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
           node studio/cinema-review.mjs
+          node studio/cinema-acting-review.mjs
           node studio/cinema-export.mjs
-          ffprobe -v error -show_streams -show_format -of json ../cinema-artifacts/cinema-v2-forest.mp4 > ../cinema-artifacts/ffprobe.json
-          python3 - <<'PY'
-          import json
-          d=json.load(open('../cinema-artifacts/ffprobe.json'))
-          v=next(s for s in d['streams'] if s['codec_type']=='video')
-          a=next(s for s in d['streams'] if s['codec_type']=='audio')
-          assert (v['width'],v['height'],v['codec_name'],a['codec_name'],v['r_frame_rate'])==(720,1280,'h264','aac','30/1')
-          assert 1 < float(d['format']['duration']) < 20
-          PY
-          ffmpeg -v error -xerror -i ../cinema-artifacts/cinema-v2-forest.mp4 -map 0:v:0 -map 0:a:0 -f null -
+          node studio/cinema-media-validation.mjs
+      - name: Assemble before and after comparisons
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd ../cinema-artifacts
+          for shot in 0 1 2 3; do
+            ffmpeg -v error -i acting-legacy-$shot.png -i acting-skinned-$shot.png -i acting-cutout-$shot.png -i acting-hybrid-$shot.png \
+              -filter_complex hstack=inputs=4 -frames:v 1 -update 1 comparison-$shot.png
+          done
+          ffmpeg -v error -i cinema-v2-forest.mp4 -vf 'fps=1,scale=180:320,tile=6x2:padding=2' -frames:v 1 -update 1 film-contact-sheet.png
+          baseline=$(mktemp -d)
+          if gh run download 49111618509 --repo "${GITHUB_REPOSITORY}" --name cinema-v2-lookdev-real-frames --dir "$baseline"; then
+            ffmpeg -v error -i "$baseline/forest-high-2.png" -i forest-high-2.png -filter_complex hstack -frames:v 1 -update 1 published-baseline-pair.png
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: cinema-v2-lookdev-real-frames
+          name: cinema-v2-acting-and-export
           path: cinema-artifacts/
           retention-days: 14
