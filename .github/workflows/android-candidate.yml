@@ -2,7 +2,7 @@ name: Android private candidate APK
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['web/android-oauth-return.html','web/android-source/**','web/capacitor.config.json','web/studio/**','web/studio.html','web/oauth-google.html','web/index.html','.github/workflows/android-candidate.yml']
+    paths: ['web/android-oauth-return.html','web/android-source/**','deploy/android/ci/**','web/capacitor.config.json','web/studio/**','web/studio.html','web/oauth-google.html','web/index.html','.github/workflows/android-candidate.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -105,6 +105,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Supervisor regression tests
+        timeout-minutes: 1
+        run: python3 -m unittest discover -s deploy/android/ci -p 'test_supervisor.py' -v
       - name: Host resources and KVM access
         timeout-minutes: 2
         run: |
