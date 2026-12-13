@@ -253,7 +253,7 @@ export function makeInkActor(p,architecture){
       const handMix=reach?impulse.grip:gesture?impulse.action:0;
       const endpoint=gesture?(targetLocal??[.45,1.35]):natural;
       const destination=natural.map((n,i)=>n+(endpoint[i]-n)*handMix);
-      const solved=armIK(shoulder,destination,.38,.37,arm.side===1?-1:1);
+      const solved=armIK(shoulder,destination,.38,.37,arm.side);
       align(arm.upper,shoulder,solved.elbow);align(arm.lower,solved.elbow,solved.end);
       arm.palm.position.x=solved.end[0];arm.palm.position.y=solved.end[1];arm.palm.rotation.z=(gesture?-.93:.23)*arm.side*handMix;
       const map=reach&&arm.side===1&&handMix>.75?arm.closedMap:arm.openMap;
