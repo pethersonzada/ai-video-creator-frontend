@@ -1,0 +1,27 @@
+# Voz V2 e O aviso
+
+A exportação de um storyboard V2 usa o Kokoro-82M, ONNX quantizado de aproximadamente 93 MB. A inferência roda em um Worker com ONNX Runtime Web, WASM e uma thread. O primeiro uso baixa pesos, tokenizer e o vetor somente das vozes presentes. Os bytes são cacheados no navegador e conferidos contra a revisão fixada. O texto do roteiro permanece no navegador durante a síntese. Em falha, toda a sessão de voz V2 recomeça com o Piper Faber retreinado de 2026, evitando trocar timbre no meio de uma fala. A seleção manual do Studio oferece o Piper novo e as vozes legadas.
+
+## Comparação
+
+O texto comum foi “Às três da manhã, Joana ouviu a própria voz no rádio. Anselmo, larga o fusível! Então, a luz apagou. De onde veio o aviso?”. O navegador gerou WAVs para Faber legado, Dora, Alex, Santa e Faber 2026. A bancada nativa gerou também Supertonic 3 F1 e M1 com oito passos e sementes fixadas. Os WAVs são amostras reais e mantêm o mesmo texto e ritmo nominal. Os tempos medidos não equivalem a desempenho em celular físico.
+
+Na transcrição local do trecho com Whisper base, Dora preservou a frase e trocou “Anselmo” por “Enselmo”. Alex preservou o nome, com erro em “larga o”. Santa teve erros em torno de “fusível”. O Faber antigo também errou “Anselmo”. O Supertonic M1 recuperou o trecho com menos trocas que os demais. Em CPU nativa, a síntese aquecida levou cerca de 0,60 s no Faber antigo, 4,1–4,7 s no Kokoro e 5,1–5,6 s no Supertonic 3. As amostras ficaram em 7,1–7,4 s no Faber/Kokoro e 11,1 s no Supertonic. O pico RSS por processo na bancada variou entre 325 MiB, 466–531 MiB e 557 MiB, respectivamente. Isto inclui o runtime e os pesos carregados e não é uma medida de heap do navegador. Transcrição indica inteligibilidade pontual. Naturalidade, expressividade e interpretação exigem escuta humana comparativa.
+
+O Kokoro foi escolhido para o Studio pelo conjunto de vozes brasileiras, tamanho do pacote, inferência WASM comprovada e acesso à duração dos tokens no decodificador. Para esta prova, Santa é o narrador, Dora é Joana e Alex é Anselmo. O arquivo de direção especifica os três timbres. Uma futura validação deve verificar pronúncia em textos maiores e no aparelho alvo. Em frames da referência audiovisual, a leitura depende de silhueta, luz e ação claras. A montagem V2 aplica esse critério à repetidora, usando tomadas próprias.
+
+## Direção e sincronismo
+
+O contrato V2 acrescenta `narratorVoice`, `cast[].voiceId`, `timing: "audio"`, `shots[].silence` e `shots[].voiceDirection`. A direção aceita intenção, velocidade suportada, pausa em milissegundos entre frases e uma variante ortográfica para pronúncia. A legenda mantém a fala escrita. Intenções como medo e urgência são instruções de texto e ritmo. Kokoro não oferece um controle próprio de emoção. O Piper de contingência usa length scale e os mesmos intervalos. Cenas estendem a duração pelo áudio sintetizado, com blocos de silêncio explícito, sem acelerar para atingir um alvo fixo.
+
+O grafo Kokoro já gera durações inteiras usadas para distribuir os tokens pelo decodificador. A aplicação expõe o tensor no grafo em memória e exige duração acumulada igual ao PCM, com 600 amostras por passo a 24 kHz. As classes identificam fechamentos bilabiais, labiodentais, vogais abertas e arredondadas. O envelope PCM modula a amplitude. São tempos do sintetizador, sem alinhamento forçado de uma gravação externa. No Piper a boca continua guiada por PCM. Narração e transmissões fora do quadro não acionam a boca do elenco.
+
+Há três blocos narrativos e onze planos em O aviso V2. A retirada do fusível e o apagão permanecem em quadro. A reação muda de antecipação para ação e recuperação, com movimento de cabeça, mãos e pulsos. A mandíbula usa um morph target sobre o mesmo rig. Os passos de Foley derivam das transições de apoio. A trilha procedural original entra depois da apresentação, cresce até a retirada do fusível e cede espaço ao silêncio. A mixagem V2 é estéreo, com ambiente por locação, ducking por envelope, medição K-weight e teto de pico estimado em -2 dB. O CI mede loudness e pico do AAC decodificado. Os projetos anteriores mantêm o mix legado.
+
+## Integração BYOK e desempenho
+
+A fila envia `contract: "cinema-v2"` com a requisição. O backend experimental aceita o contrato opt-in em Groq e OpenRouter e guarda o formato no JSON da fila. A cache inclui a versão e mantém o escopo por conta. A validação rejeita campos extras, pessoas, objetos e fontes de voz inválidos. O Studio compila e valida as mesmas relações antes de renderizar. O backend compatível está em branch separada a partir da release BYOK. No backend publicado, a chave adicional é ignorada e o Studio continua aceitando o contrato anterior. Os testes usam transportes simulados e não acessam contas ou cobram requisições.
+
+O exportador mede a espera por backpressure e compara o mesmo plano com fila serial e fila limitada a três quadros em 720p ou dois em 1080p. A captura é síncrona. MediaBunny mantém a ordem e o limite de escrita. O intervalo assíncrono continua incluindo GPU, codificação e mux. O MP4 continua incremental via OPFS e a versão legada permanece disponível. A prova completa é 720p, com um plano de fala em 1080p. A validação separa teste de emulação móvel e avaliação em aparelho físico. Ainda faltam revisão de atuação em planos muito próximos, validação presencial em celular e escuta artística independente.
+
+Os relatórios de FFmpeg, WAVs, MP4, SRT, medidas do browser e amostras temporais estão nos artefatos do workflow da branch experimental.

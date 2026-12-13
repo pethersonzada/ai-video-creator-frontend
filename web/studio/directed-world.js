@@ -8,7 +8,7 @@ import { buildRelayStage, RELAY_LOOKS } from './cinema-relay.js';
 import { createCinemaFinish } from './cinema-finish.js';
 import { createCinemaActor } from './cinema-character.js';
 import { ARM, aimLimb } from './cinema-skin.js';
-import { strideAt, plantedFoot, groundLeg, poseWeights, lookToward } from './cinema-acting.js';
+import { actingBeat, strideAt, plantedFoot, groundLeg, poseWeights, lookToward } from './cinema-acting.js';
 
 const box = new T.BoxGeometry();
 const ball = new T.SphereGeometry(1, 14, 10);
@@ -293,6 +293,17 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
   }
   const speaking=Boolean(speech);
   const acting=rig.profile;
+  const gesture=track.gesture;
+  const identity=rig.profile==='keeper'?.79:1;
+  const body=actingBeat(u,gesture,identity);
+  const reaction=gesture==='flinch';
+  if(acting){
+    const movement=gesture ? body.action : body.action*.24;
+    rig.head.rotation.x+=(reaction?.17:-.12)*body.anticipation+(reaction?-.16:.105)*movement
+      -.068*body.settle+Math.sin(time*2.4+phase)*.018;
+    rig.head.rotation.z+=(reaction?.10:.066)*movement-.043*body.settle;
+    rig.head.rotation.y+=Math.sin(u*pi)*.048*Math.sin(phase*4);
+  }
   rig.head.rotation.z+=face.headTilt;
   const {from, to:pose, blend} = poseWeights(track,u);
   const [hipAngle, kneeAngle, armAngle] = bodyPoses[pose].map(
@@ -305,7 +316,14 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
   const kick = stride ? Math.sin(stride.distance / stride.gait.stride * pi * 2) * stride.strength :
     swimming ? Math.sin(u * 13.5) * .37 : locomotion && !rig.skinned ?
       Math.sin(time * (pose==='run'?14:8)) * (pose==='run'?.64:.35) : 0;
-  if (stride) rig.base.position.y -= stride.strength * (.085 - Math.abs(kick) * .026);
+  if (stride){
+    const gaitPhase=stride.distance/stride.gait.stride*pi*2;
+    rig.base.position.y-=stride.strength*(.078-Math.abs(kick)*.043);
+    if(acting){
+      rig.base.rotation.z+=Math.sin(gaitPhase)*.036*stride.strength;
+      rig.head.rotation.z-=Math.sin(gaitPhase-.28)*.025*stride.strength;
+    }
+  }
   else if (locomotion && !rig.skinned) rig.base.position.y += Math.abs(kick)*.07;
   let eyeTurn=0;
   if (rig.skinned && gaze && !track.head){
@@ -332,10 +350,12 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
     arm.wrist.rotation.set(0, 0, 0);
     arm.finger.visible = false;
     const hand = index ? track.right : track.left;
+    let gripAmount=0;
     if (hand?.hold) {
       const [start,end]=hand.hold;
       const weight=T.MathUtils.smoothstep(u,Math.max(0,start-.16),start)*
         (1-T.MathUtils.smoothstep(u,end,Math.min(1,end+.15)));
+      gripAmount=weight;
       if(weight>0){
         const shoulder=arm.shoulder.quaternion.clone(), elbow=arm.elbow.quaternion.clone();
         reach(rig,arm,hand,handTarget(hand,new T.Vector3()),side);
@@ -351,16 +371,18 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
         arm.shoulder.quaternion.slerp(shoulder,1-release);
         arm.elbow.quaternion.slerp(elbow,1-release);
         arm.wrist.rotation.z *= release;
+        gripAmount=release;
       }
-    } else if (hand) reach(rig, arm, hand, handTarget(hand,new T.Vector3()), side);
-    else if(acting && (track.gesture==='talk'||track.gesture==='flinch')){
-      const motion=T.MathUtils.smoothstep(u,.06,.28)*(1-T.MathUtils.smoothstep(u,.72,.96));
-      const recoil=track.gesture==='flinch';
-      arm.shoulder.rotation.x-=(recoil?.61:.28)*motion;
-      arm.shoulder.rotation.z+=side*(recoil?.26:.076)*motion;
-      arm.elbow.rotation.x-=(recoil?.51:(index===1?.55:.15))*motion;
-      arm.wrist.rotation.y+=side*.25*motion;
-      if(index===1)rig.head.rotation.x+=(recoil?-.15:Math.sin(time*3.8)*.045)*motion;
+    } else if(hand){reach(rig,arm,hand,handTarget(hand,new T.Vector3()),side);gripAmount=1;}
+    else if(acting&&(gesture==='talk'||reaction)){
+      const emphasis=speech?Math.min(1,speech.open*.65+speech.width*.28):.14;
+      const motion=body.action*(reaction?1:.61+emphasis*.34);
+      const lead=index===(rig.profile==='keeper'?0:1)?1:.40;
+      arm.shoulder.rotation.x+=body.anticipation*.16-(reaction?.74:.46)*motion*lead;
+      arm.shoulder.rotation.z+=side*((reaction?.30:.18)*motion+body.settle*.07);
+      arm.elbow.rotation.x-=((reaction?.62:.52)*motion+body.settle*.09)*lead;
+      arm.wrist.rotation.y+=side*(body.settle*.37-motion*.29);
+      arm.wrist.rotation.x+=motion*.21-body.anticipation*.13;
     }
     else if (index === 1 && track.gesture) {
       const envelope = T.MathUtils.smoothstep(u,.10,.35) * (1 - T.MathUtils.smoothstep(u,.73,.97));
@@ -371,15 +393,40 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
       arm.wrist.rotation.z = waving ? Math.sin(u * pi * 11) * .40 * envelope : 0;
       arm.finger.visible = !waving && envelope > .65;
     }
+    for(const [digitIndex,{digit,tip}] of (arm.digits??[]).entries()){
+      const close=hand?.shape==='finger'&&digitIndex===1?0:gripAmount;
+      const rest=.16+digitIndex*.065+Math.sin(time*2.1+index+digitIndex*.24)*.04;
+      digit.rotation.x=rest+close*.79;
+      tip.rotation.x=.12+close*.72;
+    }
     const angles={worry:-.35,fear:-.48,focus:.30,surprise:-.12,relief:-.07};
     const browHeight={surprise:.161,fear:.141,worry:.127,focus:.110,relief:.115};
     rig.eyebrows[index].rotation.z=side*T.MathUtils.lerp(angles[track.previousMood]??angles[track.mood]??0,angles[track.mood]??0,transition);
     rig.eyebrows[index].position.y=T.MathUtils.lerp(browHeight[track.previousMood]??(track.previousMood ? .118 : (browHeight[track.mood]??.118)),browHeight[track.mood]??.118,transition);
     rig.eyes[index].scale.y=face.eye;
+    if(acting){
+      rig.eyebrows[index].rotation.z+=side*(reaction?-.29:.12)*body.action;
+      rig.eyebrows[index].position.y+=body.anticipation*.012+body.action*(reaction?.025:.012)*(index?.72:1);
+    }
     if(rig.irises?.[index]){rig.irises[index].position.x=.007+face.gazeX+eyeTurn*.010;rig.irises[index].position.y=-.003+face.gazeY;}
   }
   rig.mouth.scale.y=speaking ? .007+speech.open*.038 : acting ? face.mouthY*.47 : face.mouthY;
   rig.mouth.scale.x=speaking ? .047*speech.width : acting ? face.mouthX*.82 : face.mouthX;
+  if(rig.lipEdge){
+    const mouth=rig.mouth, open=speaking?speech.open*(1-(speech.seal??0)):.10+face.mouthY*3;
+    const rounded=speech?.round??0;
+    mouth.scale.x=(speaking?.051*speech.width:.045)*(1-rounded*.26);
+    mouth.scale.y=.004+open*.054;
+    mouth.position.y=-.120-open*.024;
+    rig.headSkin.morphTargetInfluences[0]=open*.83;
+    rig.lipEdge.scale.set(mouth.scale.x*1.11,mouth.scale.y+.007,1);
+    rig.lipEdge.position.y=mouth.position.y;
+    rig.teeth.visible=speaking&&open>.13&&(speech.teeth??0)>.2;
+    rig.teeth.position.y=mouth.position.y+mouth.scale.y*.42;
+    rig.teeth.scale.set(mouth.scale.x*.72,.004+(speech?.teeth??0)*.004,.005);
+    rig.smile.visible=!speaking&&track.mood==='relief';
+    return;
+  }
   if (rig.smile) {
     const smiling = track.mood === 'relief' && !speaking;
     rig.smile.visible = smiling;
@@ -606,8 +653,8 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
       const blend=beat.lightTo?T.MathUtils.smoothstep(u,beat.lightAt,beat.lightAt+.08):0;
       const level=(id,table,standard)=>table[id]??standard;
       const mix=(table,standard)=>T.MathUtils.lerp(level(light,table,standard),level(next,table,standard),blend);
-      key.intensity=look.keyPower*mix({blackout:.46,emergency:.86},1);
-      hemi.intensity=look.ambient*mix({blackout:.72,emergency:.94},1.07);
+      key.intensity=look.keyPower*mix({blackout:.56,emergency:.86},1);
+      hemi.intensity=look.ambient*mix({blackout:.78,emergency:.94},1.07);
       rim.intensity=look.rimPower*mix({blackout:.88},1);
       const colors={blackout:0xe5583e,emergency:0xe5583e,signal:0x67c7ea};
       hot.color.copy(warmLight.setHex(colors[light]??look.accent).lerp(alternateLight.setHex(colors[next]??look.accent),blend));

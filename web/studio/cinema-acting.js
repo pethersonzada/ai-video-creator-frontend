@@ -83,3 +83,30 @@ export function lookToward(position, target, yaw) {
   const angle = Math.atan2(target[0] - position.x, target[2] - position.z) - yaw;
   return T.MathUtils.clamp(Math.atan2(Math.sin(angle), Math.cos(angle)), -.62, .62);
 }
+
+export function footfallFractions(track) {
+  if(!['walk','run'].includes(track.pose)||track.position.length<2)return [];
+  const {total}=measuredPath(track.position);
+  const {stride}=track.pose==='run'?run:walk;
+  const steps=[];
+  for(let distance=stride/2;distance<total-.09;distance+=stride/2){
+    let lo=0,hi=1;
+    for(let i=0;i<16;i++){
+      const mid=(lo+hi)/2;
+      if(strideAt(track.position,mid,track.pose).distance<distance)lo=mid;
+      else hi=mid;
+    }
+    if(hi>.07&&hi<.95)steps.push(hi);
+  }
+  return steps;
+}
+
+// The beat uses a compressed anticipation and longer overlapping recovery.
+export function actingBeat(u,gesture,weight=1) {
+  const smooth=T.MathUtils.smoothstep;
+  const attack=gesture==='flinch' ? .30 : .44;
+  const anticipation=smooth(u,.02,.15)*(1-smooth(u,.18,attack));
+  const action=smooth(u,.17,attack)*(1-smooth(u,.55,.84));
+  const settle=smooth(u,.46,.62)*(1-smooth(u,.77,1));
+  return {anticipation:anticipation*weight,action:action*weight,settle:settle*weight};
+}

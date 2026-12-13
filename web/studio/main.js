@@ -241,7 +241,7 @@ function setBusy(busy) {
 async function fromTopic(signal) {
   if(kind.value==='multi'){
     if(!aiRequest)throw Error('Backend privado indisponível.');
-    const job=await waitJob(aiRequest,{provider:'multi',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
+    const job=await waitJob(aiRequest,{provider:'multi',contract:'cinema-v2',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
     return compileAI(job.result,{world:get('world-style').value,theme:theme.value});
   }
   if(kind.value==='assisted'){
@@ -397,7 +397,7 @@ get('cue').addEventListener('change',drawScene);
 get('phase').addEventListener('input',drawScene);
 get('cover').onclick=()=>{if(!board)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
-get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:'Piper '+get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':'Piper Faber · dataset CC0 (model card)'},null,2)],{type:'application/json'}),'publicacao.json');
+get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':get('voice').value==='piper-faber-2026'?'Piper Faber · Hi-Fi TTS, Cori Samuel, reader 92 · CC BY 4.0 · https://www.openslr.org/109/':get('voice').value==='pt_BR-faber-medium'?'Piper Faber histórico · gravações CC0, base Lessac':'Kokoro-82M · Apache-2.0 · https://huggingface.co/hexgrad/Kokoro-82M (Studio V2; contingência Piper Faber 2026, Hi-Fi TTS reader 92, CC BY 4.0)'},null,2)],{type:'application/json'}),'publicacao.json');
 cancel.addEventListener('click', () => active?.abort());
 try {
   get('script').value=PHONE_SCRIPT;

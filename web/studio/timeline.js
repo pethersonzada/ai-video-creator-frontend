@@ -5,15 +5,16 @@ export const AUDIO_RATE = 48000;
 const LEAD = .11;
 const TAIL = .23;
 
-export function makeTimeline(scenes, durations, fps = FPS, targetSeconds) {
+export function makeTimeline(scenes, durations, fps = FPS, targetSeconds, {extend=false}={}) {
   if (durations.length !== scenes.reduce((total, scene) => total + scene.lines.length, 0))
     throw Error('Quantidade de áudios diferente da quantidade de falas.');
   const frames = durations.map(seconds => {
     if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Duração da voz inválida.');
     return Math.ceil((LEAD + seconds + TAIL) * fps);
   });
-  const spare = targetSeconds === undefined ? 0 : Math.round(targetSeconds * fps) -
+  let spare = targetSeconds === undefined ? 0 : Math.round(targetSeconds * fps) -
     frames.reduce((total, length) => total + length, 0);
+  if(extend)spare=Math.max(0,spare);
   if (spare < 0) throw Error('A narração excede a duração. Encurte as falas ou aumente a duração.');
   let totalFrames = 0;
   let index = 0;

@@ -13,5 +13,5 @@ export default defineConfig({
       },
     },
   },
-  optimizeDeps: { exclude: ['onnxruntime-web/wasm'] },
+  optimizeDeps: { include: ['@diffusionstudio/piper-wasm/build/piper_phonemize.js'], exclude: ['onnxruntime-web/wasm'] },
 });

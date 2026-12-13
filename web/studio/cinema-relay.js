@@ -157,6 +157,6 @@ export function buildRelayStage(root,stage) {
 }
 
 export const RELAY_LOOKS = {
-  'relay-yard': {sky:0x345763,key:0xb7d7eb,rim:0x67b5da,fill:0xa5b7c1,ground:0x32272a,accent:0xffae66,exposure:1.16,keyPower:1.90,rimPower:2.35,ambient:1.34,fogNear:4.6,fogFar:31},
-  'relay-control': {sky:0x172c31,key:0xffd2a1,rim:0x559daf,fill:0xa6c1bb,ground:0x483130,accent:0xff9959,exposure:1.13,keyPower:2.2,rimPower:2.45,ambient:1.23,fogNear:4.2,fogFar:16},
+  'relay-yard': {sky:0x406475,key:0xefd9bc,rim:0x76c6e3,fill:0xaac8da,ground:0x4e3f37,accent:0xffb772,exposure:1.28,keyPower:2.10,rimPower:2.45,ambient:1.49,fogNear:5.1,fogFar:31},
+  'relay-control': {sky:0x254249,key:0xffdbaf,rim:0x72b8cd,fill:0xb9d6d0,ground:0x573d36,accent:0xffa66b,exposure:1.26,keyPower:2.28,rimPower:2.49,ambient:1.38,fogNear:4.8,fogFar:17},
 };

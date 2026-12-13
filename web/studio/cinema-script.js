@@ -1,3 +1,4 @@
+import {BR_VOICES, validateVoiceDirection} from './voice-plan.js';
 import { STAGES, PROPS, POSES, MOODS, SOUNDS, validateBlocking } from './blocking.js';
 import { validateCharacter } from './direction.js';
 
@@ -60,10 +61,12 @@ export function compileDirection(value) {
   insist(text(value.title,90) && value.title.trim().length>=3 && Number.isInteger(value.duration) &&
     value.duration>=15 && value.duration<=90,'título ou duração');
   insist(Array.isArray(value.cast) && value.cast.length>=1 && value.cast.length<=4,'elenco');
+  insist(value.narratorVoice===undefined||BR_VOICES.includes(value.narratorVoice),'voz do narrador');
+  insist(value.timing===undefined||value.timing==='audio','duração pela voz');
   const roster = value.cast.map(person=>{
     insist(person && safeId(person.id) && !PROPS.includes(person.id) && person.id!=='narrator' &&
-      PROFILES.includes(person.profile),'identidade ou figurino');
-    return { id:person.id,profile:person.profile,...validateCharacter(person) };
+      PROFILES.includes(person.profile) && (person.voiceId===undefined||BR_VOICES.includes(person.voiceId)),'identidade, figurino ou voz');
+    return { id:person.id,profile:person.profile,...validateCharacter(person),voiceId:person.voiceId };
   });
   const identities = new Set(roster.map(person=>person.id));
   insist(identities.size===roster.length,'identidades repetidas');
@@ -76,7 +79,8 @@ export function compileDirection(value) {
     const cleanShots = [], blocking = [];
     for (const [number,shot] of shots.entries()) {
       const where = `${chapter}, plano ${number+1}`;
-      insist(shot && text(shot.intent,145) && text(shot.line,175) && shot.line.split(/\s+/).every(w=>w.length<=34) &&
+      const quiet=shot?.line===''&&Number.isFinite(shot.silence)&&shot.silence>=.35&&shot.silence<=4;
+      insist(shot && text(shot.intent,145) && (quiet||shot.silence===undefined&&text(shot.line,175)&&shot.line.split(/\s+/).every(w=>w.length<=34)) &&
         LIGHTS.includes(shot.light) && (shot.lightTo===undefined&&shot.lightAt===undefined||LIGHTS.includes(shot.lightTo)&&unit(shot.lightAt)&&shot.lightAt>0&&shot.lightAt<.92) && Array.isArray(shot.actors) && shot.actors.length<=roster.length,where);
       const rawProps = shot.props ?? [];
       insist(Array.isArray(rawProps) && rawProps.length<=8 && new Set(rawProps.map(p=>p?.id)).size===rawProps.length,where+' / objetos');
@@ -106,6 +110,7 @@ export function compileDirection(value) {
       const speaker = shot.speaker ?? 'narrator';
       const voice = shot.voice ?? 'direct';
       insist(voice==='direct'||voice==='radio'&&speaker!=='narrator'&&props.some(p=>p.id==='radio'),where+' / fonte da voz');
+      insist(!quiet||speaker==='narrator'&&voice==='direct',where+' / silêncio');
       insist(speaker==='narrator'||cast.some(p=>p.id===speaker)||voice==='radio'&&identities.has(speaker),where+' / locutor presente');
       for (const actor of cast) {
         const raw = shot.actors.find(p=>p.id===actor.id);
@@ -136,7 +141,7 @@ export function compileDirection(value) {
         return {id,pose,mood,at,to,yaw,look,gesture,left:contact(p.left),right:contact(p.right)};
       });
       const {format,subject,side,push,offset,ensemble}=shot.camera;
-      cleanShots.push({intent:shot.intent,line:shot.line.trim(),light:shot.light,lightTo:shot.lightTo,lightAt:shot.lightAt,speaker,voice,actors,
+      cleanShots.push({intent:shot.intent,line:shot.line.trim(),silence:shot.silence,voiceDirection:validateVoiceDirection(shot.voiceDirection),light:shot.light,lightTo:shot.lightTo,lightAt:shot.lightAt,speaker,voice,actors,
         camera:{format,subject,side,push,offset,ensemble:ensemble===true},
         props:rawProps.map(({id,at,to,display,spin})=>({id,at,to,spin,display:id==='phone'?display:undefined})),
         sounds:beat.events,gate});
@@ -145,5 +150,5 @@ export function compileDirection(value) {
     return {label:label.trim(),stage,action:LABELS[index],shots:cleanShots,
       lines:cleanShots.map(s=>s.line),blocking,direction:{sound:stage==='relay-yard'?'calm':'metal'}};
   });
-  return {version:2,kind:'fiction',world,genre:value.genre,title:value.title.trim(),duration:value.duration,cast:roster,scenes};
+  return {version:2,kind:'fiction',world,genre:value.genre,title:value.title.trim(),duration:value.duration,timing:value.timing,narratorVoice:value.narratorVoice,cast:roster,scenes};
 }

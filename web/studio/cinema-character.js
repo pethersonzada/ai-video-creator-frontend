@@ -21,14 +21,32 @@ const faceRings = [
 const skull = lathe(faceRings, 48);
 const carvedFace=skull.clone();
 const carved=carvedFace.attributes.position;
+const jawTravel=new Float32Array(carved.count*3);
 for(let n=0;n<carved.count;n++){
   const height=carved.getY(n);
   const jaw=T.MathUtils.smoothstep(height,-.265,-.19)*(1-T.MathUtils.smoothstep(height,-.12,.015));
   carved.setX(n,carved.getX(n)*(1-jaw*.13));
   if(height<-.14)carved.setZ(n,carved.getZ(n)+jaw*.018);
+  const x=carved.getX(n), z=carved.getZ(n);
+  const bridge=Math.exp(-(x*x/.0021+(height+.026)**2/.0037))*T.MathUtils.smoothstep(z,.14,.23);
+  const tip=Math.exp(-(x*x/.0016+(height+.063)**2/.0011))*T.MathUtils.smoothstep(z,.16,.22);
+  carved.setZ(n,z+.043*bridge+.039*tip);
+  const lower=(1-T.MathUtils.smoothstep(height,-.21,-.085))*T.MathUtils.smoothstep(z,-.14,.19);
+  jawTravel[n*3+1]=-lower*.055;
+  jawTravel[n*3+2]=-lower*.023;
 }
 carvedFace.computeVertexNormals();
+carvedFace.morphTargetsRelative=true;
+carvedFace.morphAttributes.position=[new T.Float32BufferAttribute(jawTravel,3)];
 carvedFace.userData.shared=true;
+const lipsContour=new T.Shape();
+lipsContour.moveTo(-1,0);
+lipsContour.bezierCurveTo(-.52,.33,-.16,.63,0,.49);
+lipsContour.bezierCurveTo(.21,.65,.59,.34,1,0);
+lipsContour.bezierCurveTo(.60,-.51,.22,-.87,0,-.83);
+lipsContour.bezierCurveTo(-.32,-.78,-.74,-.44,-1,0);
+const lipsShape=new T.ShapeGeometry(lipsContour,14);
+lipsShape.userData.shared=true;
 const eyeLid = new T.Shape();
 eyeLid.moveTo(-1,0);
 eyeLid.bezierCurveTo(-.55,.72,.43,.76,1,.07);
@@ -171,7 +189,9 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
   const skinColor = new T.Color(design?.skin ?? 0xbd8967);
   const hairColor = new T.Color(design?.hair ?? 0x302b42);
   const skin = fabric(skinColor), insideEar = fabric(skinColor.clone().lerp(new T.Color(0xa34444), .28));
-  const lips = ink(skinColor.clone().lerp(new T.Color(profile?0x251a22:0x382137),profile?.93:.72));
+  const lips = ink(skinColor.clone().lerp(new T.Color(0x382137),.72));
+  const lipSkin=fabric(skinColor.clone().lerp(new T.Color(0x773938),.51),{roughness:.92});
+  const cavity=ink(0x261720);
   const coat = fabric(coatColor), sleeve = fabric(coatColor, { vertexColors:true });
   const pantsColor = coatColor.clone().lerp(new T.Color(0x252638), suited ? .24 : .72);
   const pants = fabric(pantsColor, { vertexColors:true });
@@ -230,7 +250,7 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     profile ? .89 : 1.03,
   );
   if(profile)head.position.y-=.035;
-  place(head, profile ? carvedFace : skull, skin, 0, 0, .021, 1,1,.876);
+  const headSkin=place(head, profile ? carvedFace : skull, skin, 0, 0, .021, 1,1,.876);
   const style = design?.hairStyle ?? 'short';
   place(head, hairCap(style), hair, 0,0,0);
   if (style === 'bun') place(head, sphere, hair, .005,.254,-.225,.147,.144,.131);
@@ -281,14 +301,11 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     brush(brow, lash, [[-.047,-.005,-.011],[-.021,.007,.006],[.012,.008,.005],[.047,-.003,-.016]], .009);
     eyes.push(eye); irises.push(iris); eyebrows.push(brow);
   }
-  if(profile){
-    const bridge=place(head,sphere,skin,0,-.016,.237,.026,.085,.041);
-    bridge.rotation.x=.22;
-    place(head,sphere,skin,0,-.054,.269,secondary?.039:.031,.025,.034);
-  }else place(head, sphere, skin, 0,-.04,.257,.058,.040,.053);
-  const mouth = place(head, eyeShape, lips, 0,-.118,profile?.230:.225,.058,.017,profile?.008:.012);
+  if(!profile) place(head, sphere, skin, 0,-.04,.257,.058,.040,.053);
+  const mouth = place(head, profile?lipsShape:eyeShape, profile?cavity:lips, 0,-.121,profile?.238:.225,.058,.017,profile?.008:.012);
   const smile = brush(head, lips, [[-.062,-.097,.219],[-.036,-.118,.234],[.008,-.121,.236],[.049,-.104,.223]], .009);
-  const teeth = place(head, eyeShape, sclera, .006,-.11,.236,.037,.011,.008);
+  const teeth = place(head, eyeShape, sclera, .006,-.11,profile?.240:.236,.037,.011,.008);
+  const lipEdge=profile?place(head,lipsShape,lipSkin,0,-.123,.236,.058,.018,1):null;
   if(suited){
     const glass = new T.MeshPhysicalMaterial({ color:0xa3e9fa, roughness:.23, transparent:true, opacity:.13, depthWrite:false });
     place(head,glassGeometry,glass,0,.038,.032,.352,.364,.343);
@@ -307,13 +324,22 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     const finger = pivot(arm.wrist, .015,-.04,0);
     place(finger, sphere, glove, 0,-.054,0,.025,.043,.025);
     place(arm.wrist, sphere, glove, -side*.044,-.017,.024,.031,.051,.026).rotation.z = side*.4;
+    const digits=[];
     if(profile){
-      for(let i=0;i<3;i++){
-        place(arm.wrist,sphere,glove,side*(i*.031-.03),-.073-i*.003,.016,.017,.042,.022).rotation.z=side*(i-1)*.055;
+      palm.scale.y=.065;
+      for(let i=0;i<4;i++){
+        const x=side*(i*.026-.038);
+        const digit=pivot(arm.wrist,x,-.061,.016);
+        digit.rotation.z=side*(i-1.4)*.08;
+        const length=[.039,.046,.043,.031][i];
+        place(digit,sphere,glove,0,-length*.41,0,.015,length*.62,.017);
+        const tip=pivot(digit,0,-length*.82,0);
+        place(tip,sphere,glove,0,-length*.37,0,.013,length*.56,.015);
+        digits.push({digit,tip});
       }
     }
-    return { ...arm, palm, finger };
+    return { ...arm, palm, finger,digits };
   });
   const legs = [-1,1].map(side => makeLeg(base, side, pants, leather, hipY));
-  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, profile, skinned:true };
+  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, headSkin,lipEdge,profile, skinned:true };
 }
