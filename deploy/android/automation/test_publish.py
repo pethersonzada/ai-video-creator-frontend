@@ -57,4 +57,46 @@ class GateTests(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):p.verify_approval({"approval_run":200},"fixture")
 
+
+    def test_candidate27_independent_recovery_requires_all_exact_evidence(self):
+        cfg=p.RECOVERY27
+        approval={"run_id":cfg["source_run"],"commit":cfg["source_commit"],"decision":"PUBLICAR-ANDROID"}
+        build={"conclusion":"failure"}
+        jobs=[{"name":"apk","conclusion":"success"},{"name":"emulator","conclusion":"failure","steps":[{"name":"Install Android emulator SDK","conclusion":"failure"}]}]
+        original=cfg["artifacts"][0]
+        art={"id":original["id"],"digest":"sha256:"+original["sha256"]}
+        steps=["Confirm owner budget approval and unchanged test source","Host dependencies, resources and KVM preflight","Install Android emulator SDK","Verify installed Android SDK","Retrieve original signed-test and unsigned APK artifacts","Execute unchanged mandatory emulator suite on candidate 27"]
+        phase_names=["artifact_integrity","A_infrastructure","B_application","C_update","D_audiovisual"]
+        for variant in ("valid","wrong_candidate","wrong_zip","wrong_workflow","wrong_owner","failed_run","missing_step","wrong_input_digest","failed_phase","no_boot","tampered_zip","wrong_report_commit"):
+            with self.subTest(variant=variant),tempfile.TemporaryDirectory() as d:
+                prov={"source_run":cfg["source_run"],"source_commit":cfg["source_commit"],"recheck_run":str(cfg["run"]),"recheck_commit":cfg["commit"],"artifacts":json.loads(json.dumps(cfg["artifacts"])),"publication_authorized":False}
+                report={"commit":cfg["source_commit"],"status":"passed","api":35,"abi":"x86_64","data_partition_mb":3072,"host":{"kvm":True},"phases":{n:{"status":"passed"} for n in phase_names},"attempts":[{"status":"booted"}]}
+                if variant=="wrong_input_digest":prov["artifacts"][1]["sha256"]="0"*64
+                if variant=="failed_phase":report["phases"]["C_update"]["status"]="failed"
+                if variant=="no_boot":report["attempts"]=[]
+                if variant=="wrong_report_commit":report["commit"]="0"*40
+                buf=io.BytesIO()
+                with zipfile.ZipFile(buf,"w") as z:
+                    z.writestr("recheck-provenance.json",json.dumps(prov))
+                    z.writestr("report.json",json.dumps(report))
+                raw=buf.getvalue()
+                evidence={"id":900,"name":"android-27-recheck-evidence","expired":False,"size_in_bytes":len(raw),"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),"workflow_run":{"id":cfg["run"],"head_sha":cfg["commit"]}}
+                def mock_api(path,token):
+                    for a in cfg["artifacts"]:
+                        if path=="/actions/artifacts/"+str(a["id"]):
+                            return {"id":a["id"],"name":a["name"],"expired":False,"size_in_bytes":100,"digest":"sha256:"+a["sha256"],"workflow_run":{"id":cfg["source_run"],"head_sha":cfg["source_commit"]}}
+                    if path=="/actions/runs/"+str(cfg["run"]):
+                        return {"id":cfg["run"],"head_sha":cfg["commit"] if variant!="wrong_workflow" else "0"*40,"head_branch":cfg["branch"],"head_repository":{"full_name":p.REPO},"path":cfg["path"],"event":"push","actor":{"login":p.OWNER if variant!="wrong_owner" else "other"},"triggering_actor":{"login":p.OWNER},"status":"completed","conclusion":"failure" if variant=="failed_run" else "success","run_attempt":1}
+                    if path.endswith("/jobs?per_page=100"):
+                        return {"jobs":[{"name":"emulator-recheck","conclusion":"success","steps":[{"name":n,"conclusion":"success"} for n in (steps[:-1] if variant=="missing_step" else steps)]}]}
+                    if path.endswith("/artifacts?per_page=100"):return {"artifacts":[evidence]}
+                    if path=="/actions/artifacts/900":return evidence
+                    raise AssertionError(path)
+                request=dict(approval,commit="0"*40) if variant=="wrong_candidate" else approval
+                candidate=dict(art,digest="sha256:"+"0"*64) if variant=="wrong_zip" else art
+                with patch.object(p,"STATE",pathlib.Path(d)),patch.object(p,"api",side_effect=mock_api),patch.object(p,"get",return_value=io.BytesIO(raw+b"tamper" if variant=="tampered_zip" else raw)),patch.object(p.syslog,"syslog"):
+                    if variant=="valid":p.verify_recovery27(request,build,jobs,candidate,"fixture")
+                    else:
+                        with self.assertRaises(RuntimeError):p.verify_recovery27(request,build,jobs,candidate,"fixture")
+
 if __name__=="__main__":unittest.main()
