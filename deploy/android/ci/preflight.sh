@@ -4,7 +4,7 @@ set -Eeuo pipefail
 mkdir -p emulator-evidence
 exec > >(tee emulator-evidence/preflight.log) 2>&1
 trap 'rc=$?; printf "PRECHECK FAILED rc=%s line=%s command=%s\n" "$rc" "$LINENO" "$BASH_COMMAND" >&2; exit "$rc"' ERR
-required=(bash sudo apt-get python3 curl unzip sha256sum git timeout ldd df free lscpu uname id tee grep awk sed mkdir chmod chgrp)
+required=(bash sudo apt-get python3 curl unzip sha256sum git timeout ldd df free lscpu uname id tee grep awk sed mkdir chmod chgrp head env yes mv gh)
 for tool in "${required[@]}"; do
   command -v "$tool" >/dev/null || { printf 'Missing base runner dependency: %s\n' "$tool" >&2; exit 1; }
 done
@@ -12,7 +12,7 @@ test "$(uname -m)" = x86_64
 test -c /dev/kvm
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod 660 /dev/kvm
-test -r /dev/kvm && test -w /dev/kvm
+[[ -r /dev/kvm && -w /dev/kvm ]]
 packages=()
 if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then packages+=(ffmpeg); fi
 if [[ -n "${JAVA_HOME_21_X64:-}" && -x "$JAVA_HOME_21_X64/bin/java" ]]; then
