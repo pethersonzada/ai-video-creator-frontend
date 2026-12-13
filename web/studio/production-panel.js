@@ -2,8 +2,8 @@ import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from '.
 import {waitJob} from './multi.js';
 import {makeSeriesZip,MAX_SESSION_MEDIA} from './production-zip.js';
 const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
-function select(parent,label,choices,value){const wrapper=el('label',label,parent),s=el('select',undefined,wrapper);s.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));s.value=value;return s;}
-function area(parent,label,max,rows=3){const l=el('label',label,parent),t=el('textarea',undefined,l);t.maxLength=max;t.rows=rows;return t;}
+function select(parent,label,choices,value){const wrapper=el('label',label,parent),s=el('select',undefined,wrapper);s.setAttribute('aria-label',label);s.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));s.value=value;return s;}
+function area(parent,label,max,rows=3){const l=el('label',label,parent),t=el('textarea',undefined,l);t.setAttribute('aria-label',label);t.maxLength=max;t.rows=rows;return t;}
 function button(parent,label,fn){const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;}
 export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navigate,validateBoard,exportMovie,downloadFile}){
   const host=document.querySelector('.home-copy'),panel=el('details',undefined,host);
