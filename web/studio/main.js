@@ -264,6 +264,7 @@ if (projectApi) {
           <option value="auto">Automática</option><option value="economy">Econômica</option>
           <option value="quality">Qualidade</option>
         </select></label>
+        <label><input type="checkbox" data-ai-export> Renderizar MP4 ao concluir</label>
         <button type="button" data-ai-models>Consultar provedores</button>
         <button type="button" data-ai-run>Gerar com IA</button>
         <button type="button" data-ai-cancel disabled>Cancelar geração</button>
@@ -353,8 +354,15 @@ if (projectApi) {
           const result = await requestProject('/' + job.id, undefined, 'jobs');
           if (ownerToken !== session) break;
           if (result.state === 'done') {
-            useStoryboard(JSON.stringify(result.storyboard));
+            if (active) throw new Error('Aguarde a exportação atual para abrir o novo storyboard.');
+            setBoard(validateBoard(result.storyboard));
+            imported = true;
+            get('clear').disabled = false;
             aiStatus.textContent = 'Storyboard pronto para renderizar.';
+            if (library.querySelector('[data-ai-export]').checked) {
+              aiCancel.disabled = true;
+              await run(true);
+            }
             return;
           }
           if (result.state === 'failed' || result.state === 'cancelled') {
