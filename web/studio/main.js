@@ -1,4 +1,5 @@
 import './style.css';
+import { mountWorkspace } from './workspace.js';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
@@ -46,6 +47,70 @@ function clearMovie() {
   get('scene-control').hidden = false;
 }
 
+const workspace = mountWorkspace({
+  create(topic) {
+    if (active) return false;
+    theme.value = topic;
+    const canUseAI = document.body.dataset.account === 'signed-in';
+    kind.value = canUseAI ? 'multi' : 'fiction';
+    kind.dispatchEvent(new Event('change'));
+    status('Ideia pronta. Gere o roteiro para atualizar a prévia.');
+    return true;
+  },
+  projectTab() {
+    if (document.body.dataset.account === 'signed-in') document.querySelector('[data-load]')?.click();
+  },
+});
+
+const sequence = get('sequence');
+function updateSequence() {
+  for (const button of sequence.children) button.setAttribute('aria-pressed', String(button.value === sceneSelect.value));
+}
+const previewPlay = get('preview-play');
+let previewStarted, previewFrame;
+function stopPreview() {
+  cancelAnimationFrame(previewFrame);
+  previewStarted = undefined;
+  previewPlay.textContent = 'Reproduzir ação';
+  previewPlay.setAttribute('aria-pressed', 'false');
+}
+previewPlay.onclick = () => {
+  if (previewStarted !== undefined) return stopPreview();
+  if (!composite || active) return;
+  previewStarted = performance.now();
+  previewPlay.textContent = 'Pausar ação';
+  previewPlay.setAttribute('aria-pressed', 'true');
+  const tick = now => {
+    if (active || !composite || document.querySelector('.studio').hidden) return stopPreview();
+    get('phase').value = String(Math.min(100, Math.max(0, (now - previewStarted) / 25)));
+    drawScene();
+    if (Number(get('phase').value) >= 100) stopPreview();
+    else previewFrame = requestAnimationFrame(tick);
+  };
+  previewFrame = requestAnimationFrame(tick);
+};
+function populateSequence() {
+  sequence.replaceChildren(...board.scenes.map((scene, index) => {
+    const button = document.createElement('button');
+    const number = document.createElement('span');
+    const title = document.createElement('strong');
+    const count = document.createElement('small');
+    button.type = 'button';
+    button.value = String(index);
+    number.textContent = String(index + 1).padStart(2, '0');
+    title.textContent = scene.label;
+    count.textContent = scene.lines.length + (scene.lines.length === 1 ? ' fala' : ' falas');
+    button.append(number, title, count);
+    button.onclick = () => {
+      if (active) return;
+      sceneSelect.value = button.value;
+      updateCues();
+    };
+    return button;
+  }));
+  updateSequence();
+}
+
 function drawScene() {
   if (!composite) return;
   const index = Number(sceneSelect.value);
@@ -56,15 +121,20 @@ function drawScene() {
 }
 
 function updateCues(){
+  stopPreview();
   const scene=board.scenes[Number(sceneSelect.value)];
   get('cue').replaceChildren(...scene.lines.map((line,i)=>new Option((i+1)+'. '+line.slice(0,70),i)));
+  updateSequence();
   drawScene();
 }
 function setBoard(next) {
   clearMovie();
   board = next;
   editor.value = JSON.stringify(board, null, 2);
+  get('studio-title').textContent = board.title;
+  document.querySelector('[data-current-project]').textContent = board.title;
   sceneSelect.replaceChildren(...board.scenes.map((scene, index) => new Option(scene.label, index)));
+  populateSequence();
   const source = get('source');
   source.replaceChildren();
   const url = sourceURL(board);
@@ -86,6 +156,9 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
+  if (busy) stopPreview();
+  previewPlay.disabled = busy;
+  for (const button of sequence.children) button.disabled = busy;
   for (const id of ['theme', 'kind', 'multi-mode', 'duration', 'voice', 'world-style', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
@@ -129,6 +202,7 @@ async function run(exportMovie) {
     }
     controller.signal.throwIfAborted();
     if (!exportMovie) {
+      workspace.studioView('preview');
       status(`Prévia pronta · ${board.scenes.length} cenas`);
       return;
     }
@@ -265,13 +339,68 @@ try{
   const client=createAccountClient(endpoint);
   const library=document.createElement('section');
   library.id='project-panel';
-  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-tasks>Minhas tarefas</button><div data-task-list></div><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><p role="status" data-message></p>';
-  document.querySelector('.controls').append(library);
+  library.innerHTML='<h1 tabindex="-1">Meus projetos</h1><div class="project-items" data-project-list></div><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-tasks>Minhas tarefas</button><div data-task-list></div><button type="button" data-save>Salvar storyboard</button><select aria-label="Projeto salvo" hidden></select><button type="button" data-open hidden>Abrir projeto</button><p role="status" data-message></p>';
+  document.querySelector('[data-screen=projetos]').append(library);
   const settings=document.createElement('section');
   settings.className='account-settings';settings.hidden=true;
-  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1 tabindex="-1">Minha conta</h1><p class="hint">Entre para abrir projetos salvos e gerenciar seus provedores de IA.</p><div data-google-public><button type="button" class="google-button" data-google-login disabled><img src="https://developers.google.com/static/identity/images/g-logo.png" width="20" height="20" alt="" referrerpolicy="no-referrer">Continuar com Google</button><p class="hint" data-google-status>Verificando disponibilidade do Google…</p><a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Privacidade</a></div><form data-enroll hidden><p data-enroll-name></p><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha local para recuperação <input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Convite <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta vinculada</button><button type="button" data-enroll-cancel>Cancelar</button></form><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou código inicial de ativação <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><div data-google-private hidden><img data-photo hidden width="48" height="48" referrerpolicy="no-referrer" alt="Foto do perfil"><p data-google-profile></p><form data-google-confirm><label>Confirme sua senha local <input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit" data-google-link>Vincular Google</button></form></div><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><section class="provider-section"><h2>Provedores de IA</h2><p class="hint">As chaves ficam protegidas no servidor e podem ser substituídas nas configurações abaixo.</p><div data-providers></div></section><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
-  document.querySelector('main').append(settings);
-  const controls=document.querySelector('.controls'),stage=document.querySelector('.stage');
+  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1 tabindex="-1">Minha conta</h1><p class="hint">Entre para abrir projetos salvos e gerenciar seus provedores de IA.</p><div data-google-public><button type="button" class="google-button" data-google-login disabled><img src="./studio-media/google-g.png" width="20" height="20" alt="" referrerpolicy="no-referrer">Continuar com Google</button><p class="hint" data-google-status>Verificando disponibilidade do Google…</p><a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Privacidade</a></div><form data-enroll hidden><p data-enroll-name></p><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha local para recuperação <input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Convite <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta vinculada</button><button type="button" data-enroll-cancel>Cancelar</button></form><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou código inicial de ativação <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><div data-google-private hidden><img data-photo hidden width="48" height="48" referrerpolicy="no-referrer" alt="Foto do perfil"><p data-google-profile></p><form data-google-confirm><label>Confirme sua senha local <input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit" data-google-link>Vincular Google</button></form></div><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><section class="provider-section"><h2>Provedores de IA</h2><p class="hint">As chaves ficam protegidas no servidor e podem ser substituídas nas configurações abaixo.</p><div data-providers></div></section><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
+  const accountPage = document.querySelector('[data-screen=conta]');
+  const poster = document.createElement('figure');
+  poster.className = 'account-poster';
+  poster.innerHTML = '<img src="./studio-media/estacao.webp" alt="" width="480" height="554"><figcaption>Prévia produzida no estúdio</figcaption>';
+  accountPage.append(poster, settings);
+  const privateControls = settings.querySelector('[data-private]');
+  const providerSection = privateControls.querySelector('.provider-section');
+  const usageSection = privateControls.querySelector('details');
+  const settingsNav = document.createElement('nav');
+  settingsNav.className = 'settings-nav';
+  settingsNav.setAttribute('aria-label', 'Configurações da conta');
+  privateControls.prepend(settingsNav);
+  const identityControls = [...privateControls.children].filter(node =>
+    ![settingsNav, providerSection, usageSection].includes(node));
+  const preferences = document.createElement('section');
+  preferences.className = 'preferences-section';
+  const preferencesTitle = document.createElement('h2');
+  preferencesTitle.textContent = 'Preferências do estúdio';
+  preferences.append(preferencesTitle);
+  const preferenceFields = [
+    ['duration', 'Duração'], ['voice', 'Voz'], ['world-style', 'Ambiente'], ['size', 'Resolução MP4'],
+  ].map(([id, label]) => {
+    const source = get(id);
+    const wrapper = document.createElement('label');
+    const field = source.cloneNode(true);
+    field.removeAttribute('id');
+    wrapper.append(label, field);
+    field.onchange = () => {
+      if (active) { field.value = source.value; return; }
+      source.value = field.value;
+      source.dispatchEvent(new Event('change'));
+    };
+    preferences.append(wrapper);
+    return [source, field];
+  });
+  privateControls.append(preferences);
+  const settingsGroups = [identityControls, [providerSection], [usageSection], [preferences]];
+  const settingsButtons = ['Perfil e segurança','Provedores','Consumo','Preferências'].map((label, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = () => selectSettings(index);
+    settingsNav.append(button);
+    return button;
+  });
+  function selectSettings(index) {
+    settingsGroups.forEach((group, slot) => {
+      if (slot !== 0) for (const node of group) node.hidden = slot !== index;
+    });
+    privateControls.dataset.settingsTab = String(index);
+    settingsButtons.forEach((button, slot) => button.setAttribute('aria-pressed', String(slot === index)));
+    if (index === 2) usageSection.open = true;
+    if (index === 3) for (const [source, field] of preferenceFields) field.value = source.value;
+  }
+  selectSettings(0);
+
+  settings.hidden = false;
   const sel=library.querySelector('select'),msg=library.querySelector('[data-message]');
   const notice=settings.querySelector('[data-status]'),privateArea=settings.querySelector('[data-private]');
   const login=settings.querySelector('[data-login]'),signup=settings.querySelector('[data-signup]');
@@ -295,12 +424,31 @@ try{
   function cancelEnroll(){enrollment=null;enroll.reset();enroll.hidden=true;login.hidden=registration.hidden=googlePublic.hidden=false;}
   settings.querySelector('[data-enroll-cancel]').onclick=cancelEnroll;
   enroll.onsubmit=async e=>{e.preventDefault();if(!enrollment||busy)return;busy=true;const data=Object.fromEntries(new FormData(enroll));enroll.reset();try{const result=await client.api('/api/auth/google/enroll',{...data,...enrollment},false);cancelEnroll();showAccount(client.accept(result));notice.textContent='Conta criada.'}catch(e){notice.textContent=e.message}finally{busy=false}};
-  function view(show){if(active||busy)return;settings.hidden=!show;controls.hidden=stage.hidden=show;document.querySelector('.topbar nav').hidden=show;if(show){settings.querySelector('h1').focus();window.scrollTo(0,0);}else{library.querySelector('[data-settings]').focus();}}
-  library.querySelector('[data-settings]').onclick=()=>view(true);
-  settings.querySelector('[data-back]').onclick=()=>view(false);
+  function view(show) { workspace.navigate(show ? 'conta' : 'estudio'); }
+  library.querySelector('[data-settings]').onclick = () => view(true);
+  settings.querySelector('[data-back]').onclick = () => view(false);
+  document.querySelector('[data-save-current]').onclick = () => {
+    if (active || busy) return;
+    if (!account) return view(true);
+    library.querySelector('[data-save]').click();
+    workspace.navigate('projetos');
+  };
+  function syncAccount(signedIn) {
+    document.body.dataset.account = signedIn ? 'signed-in' : 'signed-out';
+    settings.dataset.signed = String(signedIn);
+    document.querySelector('[data-account-label]').textContent = signedIn ? 'Conta' : 'Entrar';
+    settings.querySelector('h1').textContent = signedIn ? 'Minha conta' : 'Entrar no estúdio';
+    settings.querySelector('h1 + p').textContent = signedIn
+      ? 'Gerencie sua identidade, provedores e preferências.'
+      : 'Entre para abrir projetos salvos e gerenciar seus provedores de IA.';
+    for (const action of library.querySelectorAll('[data-load], [data-save], [data-tasks]')) action.hidden = !signedIn;
+    library.querySelector('[data-settings]').hidden = signedIn;
+  }
+  syncAccount(false);
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';
-    sel.replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
+    sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
+    syncAccount(false);
     privateArea.hidden=true;googlePrivate.hidden=true;linked=false;confirm.reset();settings.querySelector('[data-photo]').removeAttribute('src');settings.querySelector('[data-google-profile]').textContent='';cancelEnroll();
     library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
     // Prevent the next account on the same device from inheriting a private board or export.
@@ -313,6 +461,8 @@ try{
     catch(e){if(account&&!client.hasSession()){resetPrivate();notice.textContent='Sessão expirada. Entre novamente.';}throw e;}
   };
   function showAccount(info){
+    syncAccount(true);
+    selectSettings(0);
     account=info;login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     library.querySelector('[data-user]').textContent='Conta: '+info.username;
     settings.querySelector('[data-identity]').textContent='Sessão de '+info.username;
@@ -353,7 +503,29 @@ try{
   async function refreshProjects(){
     const entries=await aiRequest('/api/projects');
     sel.replaceChildren(...entries.map(p=>new Option(p.title,p.id)));
-    msg.textContent=entries.length?'Projetos carregados.':'Nenhum projeto salvo.';
+    const list = library.querySelector('[data-project-list]');
+    list.replaceChildren(...entries.map(project => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'project-item';
+      const glyph = document.createElement('span');
+      glyph.className = 'project-glyph';
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.textContent = '▧';
+      const label = document.createElement('span');
+      const title = document.createElement('strong');
+      title.textContent = project.title;
+      label.append(title);
+      if (project.storyboard?.duration) {
+        const duration = document.createElement('small');
+        duration.textContent = project.storyboard.duration + ' s';
+        label.append(duration);
+      }
+      button.append(glyph, label);
+      button.onclick = () => { sel.value = project.id; library.querySelector('[data-open]').click(); };
+      return button;
+    }));
+    msg.textContent=entries.length?'':'Nenhum projeto salvo. Abra o estúdio e salve seu primeiro roteiro.';
   }
   function action(selector,fn){library.querySelector(selector).onclick=async()=>{
     if(active||busy)return;busy=true;
@@ -373,7 +545,7 @@ try{
           if(job.result?.board)setBoard(compileAI(job.result));
           else if(job.provider==='assisted')setBoard(validateBoard(job.result));
           else throw Error('Esta tarefa é um teste de provedor, não um storyboard.');
-          imported=true;get('clear').disabled=false;msg.textContent='Resultado recuperado. Pronto para renderizar.';
+          imported=true;get('clear').disabled=false;msg.textContent='Resultado recuperado. Pronto para renderizar.';workspace.navigate('estudio');
         }catch(e){msg.textContent=e.message}finally{busy=false}};
         item.append(button);
       }else if(['queued','running'].includes(row.status)){
@@ -395,6 +567,7 @@ try{
     if(!sel.value)return;
     const project=await aiRequest('/api/projects/'+encodeURIComponent(sel.value));
     setBoard(validateBoard(project.storyboard));imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
+    workspace.navigate('estudio');
   });
 }catch(error){status(error.message);}
 

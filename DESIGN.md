@@ -1,27 +1,28 @@
-# Direção visual do estúdio
+# AI Video Creator
 
-O monitor é o elemento dominante. Grafite quente na área de trabalho,
-preto no monitor, âmbar para ação primária e foco. O vídeo fornece a cor
-principal. A tipografia usa uma única pilha local, com títulos compactos.
-Bordas finas separam áreas operacionais. Controles têm altura de 44 px.
+A sala de edição tem dois materiais. O espaço de criação usa papel mineral
+claro e texto em tinta. A cabine de vídeo usa preto azulado. Vermelho coral
+marca ações de criação e o foco. A cor dos filmes vem dos próprios quadros.
 
-No desktop, monitor e navegação de cena ocupam a esquerda; roteiro,
-ajustes e projetos ficam à direita. No celular, navegação por âncoras leva
-diretamente à prévia, ao roteiro e à exportação. A visualização preserva
-9:16 e respeita a altura da tela. Conta toma o espaço do estúdio enquanto
-está aberta, com foco no título e retorno ao botão de abertura.
+Manrope local organiza ideia, título de projeto e comandos. Use 48–72 px
+para a entrada, 22–32 px para títulos operacionais e 14–16 px para controles.
+Os tokens vivem em `web/studio/style.css`. Bordas organizam divisões; elevação
+fica reservada para superfícies que contêm trabalho em curso.
 
-Progresso, conclusão e erros usam os estados reais do aplicativo.
-Ajustes avançados usam disclosure nativo. Links e botões têm foco visível.
-Movimento fica restrito ao feedback breve de controles e é removido para
-quem prefere movimento reduzido.
+Início, estúdio, projetos e conta são destinos com histórico. Conta,
+provedores e consumo são contextos separados dentro da sessão. Uma chave
+de API só é digitada na área de provedor. A sessão continua em memória.
 
-## Antes e depois
+No desktop, o monitor e a sequência ficam à esquerda do inspetor. No
+celular, as abas Prévia e Roteiro alternam painéis preservando estado,
+com ações de exportação junto do monitor e navegação inferior.
 
-A revisão inicial achou problemas de hierarquia: prévia e exportação
-ficavam separadas por formulários longos em telas pequenas. Na nova
-estrutura, a navegação aponta para os três destinos principais e os
-ajustes de áudio, duração, publicação e storyboard ficam recolhidos.
-A exportação permanece ligada ao formulário de roteiro. Conta e provedor
-são apresentados separadamente do monitor, com o fluxo de autenticação
-preexistente.
+Os pôsteres Abismo e Estação são quadros exportados do próprio projeto.
+A sequência usa ações, rótulos e número de falas do storyboard ativo.
+Projetos que não têm imagem persistida usam um ícone de filme.
+
+Hover altera o estado do controle em 140 ms. O único movimento contínuo é
+a prévia iniciada explicitamente. Movimento reduzido suprime transições.
+
+Fonte Manrope sob SIL OFL, distribuída junto com a licença. O ícone do
+botão de autenticação é o ativo oficial do Google, servido localmente.
