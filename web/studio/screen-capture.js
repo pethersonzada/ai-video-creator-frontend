@@ -10,7 +10,7 @@ export function mountScreenCapture(settings,preferences){
   const code=settings.querySelector('[data-code]');
   let allowed=false,guard=true,locked=false,busy=false,initialized=false,message='';
   const controls=[];
-  for(const host of [settings.querySelector('[data-auth-recovery]'),preferences]){
+  for(const host of [settings.querySelector('[data-auth-capture]'),preferences]){
     const box=document.createElement('div');box.className='screen-capture-preference';
     const label=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.style.width='auto';toggle.disabled=true;toggle.dataset.screenCapture='';label.append(toggle,' Permitir capturas de tela');
     const status=document.createElement('p');status.setAttribute('role','status');
