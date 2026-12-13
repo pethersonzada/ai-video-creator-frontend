@@ -19,3 +19,17 @@
 @media(max-width:760px){.avc-refined main{padding-bottom:calc(var(--avc-nav-height) + 24px)}html:has(body.avc-refined){scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom))}.avc-refined .rail{padding-block:4px max(4px,env(safe-area-inset-bottom));height:auto}.avc-refined .rail nav{margin:0;gap:2px}.avc-refined .rail nav a{min-height:56px}.avc-refined .avc-home-header{margin-bottom:20px}.avc-refined .account-settings[data-signed=true]{padding:0}.avc-refined .account-settings[data-signed=false]{padding:0;max-width:none}.avc-refined:not([data-account=signed-in]) .account-poster{display:none!important}.avc-refined .account-settings [data-private]{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:24px}.avc-refined .avc-settings-nav{gap:0}.avc-refined .avc-settings-nav button{border-radius:0;border-bottom:1px solid var(--avc-border);padding:14px 0;min-height:68px}.avc-refined .avc-settings-section h2{font-size:1.45rem}.avc-refined .avc-settings-content{width:100%}.avc-refined .avc-integration-summary{gap:9px}.avc-integration-action{display:none}.avc-refined .avc-library-tools{grid-template-columns:minmax(0,1fr)}.avc-refined .project-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.avc-refined .project-item strong{font-size:.86rem}.avc-refined .avc-library-head{align-items:flex-start}.avc-refined .avc-library-head h1{font-size:1.65rem}.avc-refined .avc-library-head .avc-primary-link{font-size:.75rem;padding:8px 10px}.avc-refined .avc-setting-row{gap:10px}.avc-refined .avc-setting-row button{flex:none;max-width:45%;white-space:normal}.avc-refined .composer-options{gap:6px}.avc-refined input,.avc-refined textarea,.avc-refined select{font-size:16px}.avc-refined .composer-options select{font-size:.8rem}.avc-refined.avc-keyboard-open .rail{visibility:hidden;pointer-events:none}}
 @media(max-width:350px){.avc-refined .avc-library-head{flex-wrap:wrap}.avc-refined .preferences-section{grid-template-columns:1fr}.avc-refined .avc-setting-row{align-items:flex-start;flex-direction:column}.avc-refined .avc-setting-row button{max-width:100%}}
 @media(prefers-reduced-motion:reduce){.avc-refined button,.avc-refined a{transition:none}}
+
+/* Visual review follow-up: keep comparison tools out of the integration list; keep contextual feedback within reach. */
+.avc-refined .avc-benchmark{margin-top:12px;border-top:1px solid var(--avc-border)}
+.avc-refined .avc-benchmark summary{font-size:.83rem;color:var(--avc-muted)}
+.avc-refined .avc-benchmark select{margin-bottom:8px}
+.avc-refined .avc-back:hover:not(:disabled){background:transparent;color:var(--avc-ink)}
+.avc-refined .account-settings[data-signed=true]>[data-status]:empty{display:none}
+.avc-refined .account-settings[data-signed=true]>[data-status]{margin-left:calc(210px + clamp(24px,5vw,72px))}
+.avc-refined .avc-integration-summary{border-radius:8px}
+.avc-refined .project-item .project-glyph img{object-fit:cover}
+.avc-refined .avc-profile-info [data-identity]{overflow-wrap:anywhere}
+.avc-refined .avc-integration fieldset [type=checkbox]{width:20px;height:20px;flex:none}
+.avc-refined .avc-scene-body .avc-action-description{margin:4px 0 7px}
+@media(max-width:760px){.avc-refined .account-settings[data-signed=true]>[data-status]{margin-left:0}.avc-refined [data-providers] div:has(>.avc-integration[open])>.avc-integration:not([open]){display:none}.avc-refined .avc-integration[open]>.avc-integration-summary{border-bottom:1px solid var(--avc-border);border-radius:0;margin-bottom:10px}.avc-refined .avc-back{justify-self:start;min-height:44px}}

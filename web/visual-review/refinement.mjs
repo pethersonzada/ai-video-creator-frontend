@@ -12,7 +12,7 @@ try {
     const mobile=width<=760;
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
     const failures=[];
-    let projectError=false;
+    let projectError=false, sampleBoard;
     page.on('pageerror',error=>failures.push(error.message));
     await page.route('**/api/**',async route=>{
       const p=new URL(route.request().url()).pathname;
@@ -20,7 +20,7 @@ try {
       if(p.endsWith('/google/status'))json={enabled:true};
       else if(p.endsWith('/auth/login'))json={token:'visual-fixture-only',username:'revisao',admin:false};
       else if(p.endsWith('/google/profile'))json={linked:false};
-      else if(p.endsWith('/projects')){if(projectError)return route.fulfill({status:503,json:{error:'Backend indisponível (fixture)'}});json=[{id:1,title:'Projeto de revisão'},{id:2,title:'Roteiro em desenvolvimento'}];}
+      else if(p.endsWith('/projects')){if(projectError)return route.fulfill({status:503,json:{error:'Backend indisponível (fixture)'}});json=[{id:1,title:sampleBoard?.title||'Projeto de revisão',storyboard:sampleBoard,updated_at:'2026-12-12T12:00:00Z'},{id:2,title:'Roteiro em desenvolvimento'}];}
       else if(p.endsWith('/ai/providers'))json={providers:[{id:'openrouter',configured:false,allowed_models:['modelo-exemplo:free'],models:[],enabled:false,rpm:5,rpd:20},{id:'groq',configured:true,allowed_models:['modelo-exemplo'],models:['modelo-exemplo'],enabled:true},{id:'cerebras',configured:false,allowed_models:[],models:[]},{id:'chatgpt'}],ratings:[]};
       else if(p.endsWith('/ai/usage')||p.endsWith('/jobs'))json=[];
       await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
@@ -41,11 +41,13 @@ try {
       await snap(name+'-viewport',false);
       await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
       await snap(name+'-fim',false);
+      assert.ok(await page.evaluate(()=>{const rail=document.querySelector('.rail');const visible=document.querySelector('main [data-screen]:not([hidden])');const controls=[...visible.querySelectorAll('button,input,select,textarea,a[href],summary')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&e.getBoundingClientRect().height>0);return controls.every(e=>e.getBoundingClientRect().bottom<=rail.getBoundingClientRect().top+2||e.getBoundingClientRect().top<0);}), 'bottom navigation obstructs '+name+' '+width);
     };
     try {
       await page.goto(base+'#inicio');
       await page.locator('.avc-home-header').waitFor();
       await page.locator('#current-thumb:not([hidden])').waitFor({timeout:30000});
+      sampleBoard=JSON.parse(await page.locator('#board').inputValue());
       await snap('inicio');await last('inicio');
       await page.locator('[data-route-link=estudio]').click();
       await page.locator('#sequence button').first().waitFor();
@@ -70,17 +72,17 @@ try {
       await page.locator('[data-login] button[type=submit]').click();
       await page.locator('[data-private]').waitFor();await snap('conta-fixture');
       await category('Perfil');await snap('perfil-fixture');
-      await category('Segurança');assert.equal(await page.locator('[data-google-confirm]').isVisible(),false);await snap('seguranca-fixture');
+      await category('Segurança');assert.equal(await page.locator('[data-google-confirm]').isVisible(),false);await snap('seguranca-fixture');await last('seguranca-fixture');
       await page.locator('[data-google-private] .avc-secondary').first().click();
       await page.locator('[data-google-confirm]').waitFor();await snap('seguranca-confirmacao-fixture');
       await page.getByRole('button',{name:'Cancelar',exact:true}).last().click();
       assert.equal(await page.locator('[data-google-confirm]').isVisible(),false);
-      await category('Provedores de IA');await page.locator('.avc-integration').first().waitFor();await snap('provedores-fixture');
+      await category('Provedores de IA');await page.locator('.avc-integration').first().waitFor();assert.equal(await page.locator('.avc-benchmark').getAttribute('open'),null);await snap('provedores-fixture');
       await page.locator('.avc-integration summary').first().click();await snap('provedor-individual-fixture');
       assert.equal(await page.locator('.avc-integration[open]').count(),1);await last('provedor-individual-fixture');
       await category('Consumo');await snap('consumo-vazio-fixture');
       await category('Preferências');await snap('preferencias-fixture');
-      await page.locator('[data-route-link=projetos]').click();await page.locator('.project-item').first().waitFor();await snap('projetos-fixture');
+      await page.locator('[data-route-link=projetos]').click();await page.locator('.project-item').first().waitFor();await page.locator('.project-item .project-glyph img').first().waitFor({timeout:15000});await snap('projetos-fixture');await last('projetos-fixture');
       await page.getByRole('searchbox').fill('zzz');assert.equal(await page.locator('.project-item:visible').count(),0);await snap('projetos-sem-resultados-fixture');
       await page.getByRole('searchbox').fill('');await page.getByLabel('Ordenar projetos').selectOption('za');assert.ok(await page.locator('.project-item:visible').count()>0);
       projectError=true;

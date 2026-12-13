@@ -541,7 +541,7 @@ try{
     selectSettings(0);
     account=info;login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     library.querySelector('[data-user]').textContent='Conta: '+info.username;
-    settings.querySelector('[data-identity]').textContent='Sessão de '+info.username;
+    settings.querySelector('[data-identity]').textContent=info.username;
     invite.hidden=!info.admin;
     providers.replaceChildren();
     mountProviderPanel(providers,aiRequest,fn=>{disconnectPanel=fn;}).open=true;
@@ -580,7 +580,8 @@ try{
     const entries=await aiRequest('/api/projects');
     sel.replaceChildren(...entries.map(p=>new Option(p.title,p.id)));
     const list = library.querySelector('[data-project-list]');
-    list.replaceChildren(...entries.map(project => {
+    const owner=account;
+    list.replaceChildren(...entries.map((project,index) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'project-item';
@@ -589,7 +590,27 @@ try{
       glyph.setAttribute('aria-hidden', 'true');
       const stored=projectThumbs.get(String(project.id));
       if(stored){const img=document.createElement('img');img.src=stored;img.alt='';glyph.append(img);}
-      else glyph.innerHTML='<svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>';
+      else {
+        glyph.innerHTML='<svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>';
+        // Render at most four actual first frames, from boards already returned by the API.
+        // No persistent browser storage, extra network requests, or synthetic placeholder images.
+        if(index<4 && project.storyboard?.scenes?.length){
+          const schedule=window.requestIdleCallback||((fn)=>setTimeout(fn,100));
+          schedule(()=>{
+            if(!glyph.isConnected||owner!==account||active||document.body.dataset.account!=='signed-in')return;
+            let renderer;
+            try{
+              const saved=validateBoard(project.storyboard), canvas=document.createElement('canvas'), scene=saved.scenes[0];
+              renderer=createComposite(canvas,saved,180,320,{economical:true,overlays:false,internalWidth:144});
+              renderer.draw(scene.action,2.3,.5,scene.lines[0],false,.5,scene.blocking?.[0],.5);
+              const cropped=document.createElement('canvas');cropped.width=180;cropped.height=112;
+              cropped.getContext('2d').drawImage(canvas,0,104,180,112,0,0,180,112);
+              const url=cropped.toDataURL('image/webp',.75);projectThumbs.set(String(project.id),url);
+              const img=document.createElement('img');img.src=url;img.alt='';glyph.replaceChildren(img);glyph.classList.remove('avc-no-thumb');
+            }catch(error){console.warn('Miniatura de projeto:',error.message);}finally{renderer?.dispose();}
+          },{timeout:1000});
+        }
+      }
       const label = document.createElement('span');
       const title = document.createElement('strong');
       title.textContent = project.title;
@@ -599,6 +620,9 @@ try{
         duration.textContent = project.storyboard.duration + ' s';
         label.append(duration);
       }
+      const updated=project.updated_at??project.updatedAt;
+      if(updated&&Number.isFinite(Date.parse(updated))){const date=document.createElement('small');date.textContent='Atualizado em '+new Date(updated).toLocaleDateString('pt-BR');label.append(date);}
+      if(typeof project.status==='string'&&project.status){const state=document.createElement('small');state.textContent=({draft:'Rascunho',ready:'Pronto',completed:'Concluído',running:'Em andamento',failed:'Falhou'})[project.status]??project.status;label.append(state);}
       button.append(glyph, label);
       button.onclick = () => { sel.value = project.id; library.querySelector('[data-open]').click(); };
       return button;

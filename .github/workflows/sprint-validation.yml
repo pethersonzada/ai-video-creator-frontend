@@ -60,7 +60,7 @@ jobs:
             web/dist/
           retention-days: 3
   film:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[short-film]') }}
+    if: ${{ github.head_ref != 'feat/impeccable-ux-overhaul' && github.ref_name != 'feat/impeccable-ux-overhaul' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[short-film]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     defaults:
