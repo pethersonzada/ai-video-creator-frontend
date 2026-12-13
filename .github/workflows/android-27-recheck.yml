@@ -1,0 +1,51 @@
+name: Android 27 - isolated emulator recheck
+on:
+  push:
+    branches: [ci/android-27-recheck]
+    paths: ['deploy/android/ci/recheck-27.approval']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-27-isolated-recheck
+  cancel-in-progress: false
+jobs:
+  emulator-recheck:
+    if: github.actor == 'pethersonzada' && github.event.head_commit.message == 'RETESTAR-ANDROID-27'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Confirm owner budget approval and unchanged test source
+        timeout-minutes: 1
+        run: |
+          grep -Fxq 'ZERO-BUDGET-CONFIRMED' deploy/android/ci/recheck-27.approval
+          git hash-object deploy/android/ci/run_emulator.py
+          python3 -m unittest discover -s deploy/android/ci -p 'test_supervisor.py' -v
+      - name: Host dependencies, resources and KVM preflight
+        timeout-minutes: 5
+        run: bash deploy/android/ci/preflight.sh
+      - name: Install Android emulator SDK
+        timeout-minutes: 6
+        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Verify installed Android SDK
+        timeout-minutes: 1
+        run: bash deploy/android/ci/check-sdk.sh
+      - name: Retrieve original signed-test and unsigned APK artifacts
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u deploy/android/ci/reuse_candidate27.py
+      - name: Execute unchanged mandatory emulator suite on candidate 27
+        timeout-minutes: 11
+        run: |
+          env GITHUB_SHA=70836efa0c75c03eb2aafeb9a0b0ef8fd417a492 python3 -u deploy/android/ci/run_emulator.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-27-recheck-evidence
+          path: emulator-evidence/
+          retention-days: 7
+          if-no-files-found: error
