@@ -64,7 +64,8 @@ try{
  report.tests.push('traditional login rejected invalid credentials and persisted valid token through mock vault');
  await page.reload();await page.locator('body[data-account=signed-in]').waitFor();assert.equal(logins,2);
  report.tests.push('session restored after reload without password');
- await page.evaluate(()=>location.hash='#conta');
+ await page.locator('[data-route-link=conta]').click();
+ await page.locator('.avc-settings-nav').getByRole('button',{name:/Segurança/}).click();
  await page.locator('[data-logout]').click();await page.locator('body[data-account=signed-out]').waitFor();assert.equal(saved,null);
  await page.locator('[data-google-login]:enabled').click();
  for(let i=0;i<20&&!oauth;i++)await new Promise(r=>setTimeout(r,100));
