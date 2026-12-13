@@ -500,9 +500,10 @@ try{
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
   const auth=mountAuthScreens(settings,{isSignedIn:()=>Boolean(account),isBusy:()=>busy||Boolean(active),onCancelEnroll:()=>{enrollment=null;}});
-  mountUpdates({parent:preferences,recovery:settings.querySelector('[data-auth-recovery]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});
+  // Optional updater failures must never block password authentication.
+  try{mountUpdates({parent:preferences,recovery:settings.querySelector('[data-auth-recovery]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});}catch(error){console.warn('AVC updater initialization:',error?.name||'Error');settings.querySelector('[data-auth-recovery]').textContent='Atualizador indisponível nesta sessão.';}
   client.api('/api/auth/capabilities',undefined,false).then(r=>auth.setCapability(r.emailRegistration)).catch(()=>{});
-  if(nativeApp)nativeApp.addListener('backButton',({canGoBack})=>{if(!account){if(auth.back())return;nativeApp.minimizeApp?.();}else if(canGoBack)history.back();else nativeApp.minimizeApp?.();}).catch(()=>{});
+  if(nativeApp)Promise.resolve().then(()=>nativeApp.addListener('backButton',({canGoBack})=>{if(!account){if(auth.back())return;nativeApp.minimizeApp?.();}else if(canGoBack)window.history.back();else nativeApp.minimizeApp?.();})).catch(()=>{});
   const projectThumbs=new Map();
   function rememberThumb(id){const c=get('current-thumb');if(!c.hidden)projectThumbs.set(String(id),c.toDataURL('image/webp',.75));}
   const googlePublic=settings.querySelector('[data-google-public]'),googlePrivate=settings.querySelector('[data-google-private]'),googleLogin=settings.querySelector('[data-google-login]'),enroll=settings.querySelector('[data-enroll]'),confirm=settings.querySelector('[data-google-confirm]');
@@ -703,7 +704,7 @@ try{
   }
   if(native){
     (async()=>{let restored=false,queued=[];
-      if(nativeApp)await nativeApp.addListener('appUrlOpen',event=>{if(restored)finishNative(event.url);else if(queued.length<4)queued.push(event.url);});
+      if(nativeApp)try{await nativeApp.addListener('appUrlOpen',event=>{if(restored)finishNative(event.url);else if(queued.length<4)queued.push(event.url);});}catch{console.warn('AVC Android OAuth listener unavailable');}
       try{const info=await client.restore();if(info)showAccount(info);else{syncAccount(false);auth.show('login',{focus:false});}}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
       restored=true;if(nativeApp){const launch=await nativeApp.getLaunchUrl();for(const url of new Set([launch?.url,...queued]))await finishNative(url);}
     })().catch(()=>{if(!account)syncAccount(false);notice.textContent='Retorno Android indisponível.';});
@@ -722,7 +723,7 @@ try{
     setBoard(validateBoard(project.storyboard));rememberThumb(project.id??sel.value);imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
     workspace.navigate('estudio');
   });
-}catch(error){document.body.dataset.account='failed';document.querySelector('[data-session-loading]').textContent='Não foi possível iniciar a autenticação.';status(error.message);}
+}catch(error){document.body.dataset.account='failed';const loading=document.querySelector('[data-session-loading]');const type=String(error?.name||'Error').replace(/[^A-Za-z]/g,'').slice(0,40)||'Error';if(loading){loading.textContent='Não foi possível iniciar a autenticação. Código AVC-AUTH-INIT ('+type+').';const retry=document.createElement('button');retry.type='button';retry.textContent='Tentar novamente';retry.onclick=()=>location.reload();loading.append(document.createElement('br'),retry);}console.error('AVC-AUTH-INIT',type);status('AVC-AUTH-INIT ('+type+')');}
 
 
 productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
