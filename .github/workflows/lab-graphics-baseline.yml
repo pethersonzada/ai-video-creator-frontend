@@ -39,9 +39,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends blender xvfb xauth
           mkdir -p graphics-lab-output
           set -o pipefail
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a blender -b -t 4 -P lab/graphics/blender_probe.py -- --engine eevee --device CPU | tee graphics-lab-output/eevee.log
-      - run: |
-          blender -b -t 4 -P lab/graphics/blender_probe.py -- --engine cycles --device CPU | tee graphics-lab-output/cycles.log
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a blender --python-exit-code 1 -t 4 -P lab/graphics/blender_probe.py -- --engine eevee --device CPU | tee graphics-lab-output/eevee.log
+          test -s graphics-lab-output/eevee-CPU.json
+      - if: always()
+        run: |
+          blender -b --python-exit-code 1 -t 4 -P lab/graphics/blender_probe.py -- --engine cycles --device CPU | tee graphics-lab-output/cycles.log
+          test -s graphics-lab-output/cycles-CPU.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -62,3 +62,5 @@ for width,height in ((720,1280),(1080,1920)):
     report.append({"engine":args.engine,"device":args.device,"devices":devices,"width":width,"height":height,"frames":3,"seconds":times,"fps":3/sum(times),"blender":bpy.app.version_string})
 (out/f"{args.engine}-{args.device}.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report,indent=2))
+if not bpy.app.background:
+    bpy.ops.wm.quit_blender()
