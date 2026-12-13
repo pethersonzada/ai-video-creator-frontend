@@ -19,6 +19,7 @@ export function mountAuthScreens(settings,{isSignedIn,isBusy,onCancelEnroll}){
  const route=()=>location.hash==='#criar-conta'?'register':location.hash==='#google-convite'?'enroll':'login';
  function show(next,{focus=true,clear=true}={}){
   current=next;for(const v of views)v.hidden=v.dataset.authView!==next;
+  views.find(v=>v.dataset.authView===next)?.querySelector('form').after(feedback);
   if(clear)feedback.textContent='';
   if(focus&&!isSignedIn()){window.scrollTo(0,0);views.find(v=>v.dataset.authView===next)?.querySelector('h1').focus({preventScroll:true});}
  }
@@ -34,19 +35,20 @@ export function mountAuthScreens(settings,{isSignedIn,isBusy,onCancelEnroll}){
  function fromHistory(){if(isSignedIn())return;const next=route();if(next==='enroll'&&current!=='enroll'){navigate('login',true);return;}if(current==='enroll'&&next!=='enroll')onCancelEnroll();show(next);}
  window.addEventListener('hashchange',fromHistory);window.addEventListener('popstate',fromHistory);
  for(const form of shell.querySelectorAll('form')){
+  form.addEventListener('input',e=>{if(e.target.validity?.valid)e.target.removeAttribute('aria-invalid');});
   for(const toggle of form.querySelectorAll('[data-password-toggle]')){
    const input=toggle.previousElementSibling;toggle.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';toggle.textContent=show?'Ocultar':'Mostrar';toggle.setAttribute('aria-label',(show?'Ocultar ':'Mostrar ')+input.closest('label').firstElementChild.textContent.toLowerCase());};
-   form.addEventListener('reset',()=>{input.type='password';toggle.textContent='Mostrar';});
+   form.addEventListener('reset',()=>{input.type='password';toggle.textContent='Mostrar';toggle.setAttribute('aria-label','Mostrar '+input.closest('label').firstElementChild.textContent.toLowerCase());});
   }
   const confirm=form.elements.confirm_password;
   if(confirm){const match=()=>{const valid=!confirm.value||confirm.value===form.elements.password.value;confirm.setCustomValidity(valid?'':'As senhas não coincidem.');confirm.setAttribute('aria-invalid',String(!valid));};confirm.addEventListener('input',match);form.elements.password.addEventListener('input',match);form.addEventListener('reset',()=>{confirm.setCustomValidity('');confirm.removeAttribute('aria-invalid');});}
  }
  function validate(form){
   if(form.elements.confirm_password&&form.elements.confirm_password.value!==form.elements.password.value)form.elements.confirm_password.setCustomValidity('As senhas não coincidem.');
-  if(!form.checkValidity()){const invalid=form.querySelector(':invalid');feedback.textContent=invalid?.validationMessage||'Revise os campos.';invalid?.focus();invalid?.scrollIntoView({block:'nearest'});return false;}
+  if(!form.checkValidity()){const invalid=form.querySelector(':invalid'),v=invalid?.validity,label=invalid?.closest('label')?.firstElementChild?.textContent||'campo';feedback.textContent=v?.customError?invalid.validationMessage:v?.valueMissing?'Preencha '+label.toLowerCase()+'.':v?.typeMismatch?'Informe um e-mail válido.':v?.tooShort?'Use pelo menos '+invalid.minLength+' caracteres em '+label.toLowerCase()+'.':'Revise '+label.toLowerCase()+'.';invalid?.setAttribute('aria-invalid','true');invalid?.focus();invalid?.scrollIntoView({block:'nearest'});return false;}
   if(form!==shell.querySelector('[data-login]')&&!emailRegistration){feedback.textContent='Cadastro por e-mail requer a atualização autorizada do servidor.';return false;}return true;
  }
- function payload(form){const data=Object.fromEntries(new FormData(form));delete data.confirm_password;return data;}
+ function payload(form){const data=Object.fromEntries(new FormData(form));delete data.confirm_password;data.username=data.username.trim();if(data.display_name)data.display_name=data.display_name.trim();return data;}
  function loading(form,on){form.setAttribute('aria-busy',String(on));const submit=form.querySelector('[type=submit]');if(!submit.dataset.label)submit.dataset.label=submit.textContent;submit.disabled=on;submit.textContent=on?'Validando…':submit.dataset.label;}
  return {show,navigate,validate,payload,loading,feedback,shell,back(){if(current==='login')return false;if(isBusy())return true;onCancelEnroll();navigate('login',true);return true;},setCapability(value){emailRegistration=value===true;},reset(){for(const form of shell.querySelectorAll('form'))form.reset();navigate('login',true);},enroll(info){const form=shell.querySelector('[data-enroll]');form.reset();form.elements.username.value=info.email||'';form.elements.username.readOnly=Boolean(info.email);form.elements.display_name.value=info.name||'';navigate('enroll',true);}};
 }

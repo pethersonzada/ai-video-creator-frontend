@@ -43,3 +43,5 @@ body[data-account=signed-out] .account-settings>.avc-brand,body[data-account=sig
 @media(prefers-reduced-motion:reduce){.auth-shell [data-auth-view]{animation:none!important}}
 
 .auth-shell [data-google-public]{border:0!important;padding:0!important;margin:0!important}.auth-shell .auth-feedback[role=status]{color:#f1b2a6;margin:14px 0 0}.auth-shell .auth-password button{margin:0}.auth-shell .auth-primary:hover:not(:disabled){background:#ffd391!important;color:#22180e!important}.auth-shell .auth-google:hover:not(:disabled){background:#25242b}.auth-shell .auth-back{min-height:44px}.auth-shell .auth-footer{margin-top:auto}
+
+.auth-shell .auth-feedback[role=status]{padding:9px 12px;border-left:2px solid #e69e92;background:#211b20;border-radius:0 6px 6px 0}.auth-shell .auth-feedback:empty{display:none!important}.auth-shell [data-auth-view=login] .auth-feedback{margin-top:12px}
