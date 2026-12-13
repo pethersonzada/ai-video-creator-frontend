@@ -261,7 +261,7 @@ try{
   const endpoint=new URL(projectApi,location.origin);
   const client=createAccountClient(endpoint);
   const library=document.createElement('section');
-  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><p role="status" data-message></p>';
+  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-tasks>Minhas tarefas</button><div data-task-list></div><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><p role="status" data-message></p>';
   form.after(library);
   const settings=document.createElement('section');
   settings.className='account-settings';settings.hidden=true;
@@ -280,13 +280,13 @@ try{
   settings.querySelector('[data-back]').onclick=()=>view(false);
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';
-    sel.replaceChildren();account=undefined;
+    sel.replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     privateArea.hidden=true;login.hidden=registration.hidden=false;
     library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
     // Prevent the next account on the same device from inheriting a private board or export.
     clearMovie();kind.value='assisted';theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;
     get('assisted-input').hidden=false;get('multi-controls').hidden=true;
-    setBoard(phonePilot());imported=true;
+    try{setBoard(phonePilot());imported=true;}catch{editor.value='';board=undefined;imported=false;}
   }
   aiRequest=async(path,body)=>{
     try{return await client.api(path,body)}
@@ -338,6 +338,31 @@ try{
     if(active||busy)return;busy=true;
     try{await fn()}catch(e){msg.textContent=e.message}finally{busy=false}
   };}
+  action('[data-tasks]',async()=>{
+    const rows=await aiRequest('/api/jobs'), list=library.querySelector('[data-task-list]');
+    list.replaceChildren();
+    for(const row of rows){
+      const item=document.createElement('div'), label=document.createElement('p');
+      label.textContent=row.id.slice(0,8)+' · '+row.provider+' · '+row.status+(row.errorCode?' · '+row.errorCode:'');
+      item.append(label);list.append(item);
+      if(row.status==='succeeded'){
+        const button=document.createElement('button');button.type='button';button.textContent='Abrir resultado';
+        button.onclick=async()=>{if(active||busy)return;busy=true;try{
+          const job=await aiRequest('/api/jobs/'+encodeURIComponent(row.id));
+          if(job.result?.board)setBoard(compileAI(job.result));
+          else if(job.provider==='assisted')setBoard(validateBoard(job.result));
+          else throw Error('Esta tarefa é um teste de provedor, não um storyboard.');
+          imported=true;get('clear').disabled=false;msg.textContent='Resultado recuperado. Pronto para renderizar.';
+        }catch(e){msg.textContent=e.message}finally{busy=false}};
+        item.append(button);
+      }else if(['queued','running'].includes(row.status)){
+        const button=document.createElement('button');button.type='button';button.textContent='Cancelar tarefa';
+        button.onclick=async()=>{try{await aiRequest('/api/jobs/'+encodeURIComponent(row.id)+'/cancel',{});label.textContent='Cancelamento solicitado';button.disabled=true}catch(e){msg.textContent=e.message}};
+        item.append(button);
+      }
+    }
+    if(!rows.length)list.textContent='Nenhuma tarefa.';
+  });
   action('[data-load]',refreshProjects);
   action('[data-save]',async()=>{
     const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));

@@ -4,13 +4,14 @@ export function createAccountClient(endpoint,fetcher=fetch){
   const url=new URL(endpoint);
   if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw Error('Backend seguro HTTPS obrigatório.');
   async function request(path,body,authenticated=true){
-    if(!path.startsWith('/api/'))throw Error('Rota inválida.');
+    const destination=new URL(path,url);
+    if(destination.origin!==url.origin||!destination.pathname.startsWith('/api/'))throw Error('Rota inválida.');
     const epoch=revision;
     if(authenticated&&!session)throw Error('Entre na sua conta primeiro.');
     const headers={'Content-Type':'application/json'};
     if(authenticated)headers.Authorization='Bearer '+session;
-    const r=await fetcher(new URL(path,url),{method:body===undefined?'GET':'POST',headers,
-      body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',
+    const r=await fetcher(destination,{method:body===undefined?'GET':'POST',headers,
+      body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
       signal:AbortSignal.timeout(15000)});
     if(epoch!==revision)throw Error('Sessão alterada.');
     if(!r.ok){

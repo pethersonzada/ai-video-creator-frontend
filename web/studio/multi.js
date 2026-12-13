@@ -69,7 +69,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
     for(const p of data.providers){
       const box=el('fieldset',undefined,area);el('legend',p.id,box);
       if(p.id==='chatgpt'){el('p','Indisponível: autorização oficial pendente.',box);continue}
-      const key=el('input',undefined,box);key.type='password';key.autocomplete='new-password';key.placeholder=p.configured?'Chave configurada (em branco preserva)':'API key';
+      const key=el('input',undefined,box);key.type='password';key.spellcheck=false;key.autocapitalize='none';key.autocomplete='off';key.placeholder=p.configured?'Chave configurada (em branco preserva)':'API key';
       const models=[];
       for(const m of p.allowed_models){
         const label=el('label',undefined,box),input=el('input',undefined,label);input.type='checkbox';input.style.width='auto';input.checked=(p.models||[]).includes(m);label.append(document.createTextNode(' '+m));models.push([m,input]);

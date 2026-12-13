@@ -20,3 +20,4 @@ jobs:
           npm test
           npm run build
           test -f dist/studio.html
+          test -f dist/studio.html

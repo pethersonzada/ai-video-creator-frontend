@@ -23,3 +23,5 @@ test('expired session is cleared',async()=>{
  await assert.rejects(client.api('/api/projects'));
  assert.equal(client.hasSession(),false);
 });
+
+test('session cannot be sent to another origin or non-API path',async()=>{const c=createAccountClient('https://example.com',async()=>{throw Error('network must not be called')});await assert.rejects(c.api('//evil.invalid/api/test'),/Rota/);await assert.rejects(c.api('/api/../other'),/Rota/);});
