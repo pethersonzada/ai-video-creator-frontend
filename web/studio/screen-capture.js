@@ -8,7 +8,7 @@ export function mountScreenCapture(settings,preferences){
   const sensitiveActions='[data-password-toggle],.avc-password-toggle,[data-invite]';
   const all=()=>[...settings.querySelectorAll(fields)];
   const code=settings.querySelector('[data-code]');
-  let allowed=false,guard=true,locked=false,busy=false,initialized=false;
+  let allowed=false,guard=true,locked=false,busy=false,initialized=false,message='';
   const controls=[];
   for(const host of [settings.querySelector('[data-auth-recovery]'),preferences]){
     const box=document.createElement('div');box.className='screen-capture-preference';
@@ -19,7 +19,8 @@ export function mountScreenCapture(settings,preferences){
     toggle.onchange=()=>void change(toggle.checked);
     resume.onclick=()=>void change(true);
   }
-  function render(message){
+  function render(nextMessage){
+    if(nextMessage!==undefined)message=nextMessage;
     for(const {toggle,status,resume} of controls){
       toggle.checked=allowed;toggle.disabled=!initialized||busy;
       resume.hidden=!allowed||!guard;resume.disabled=busy;
@@ -44,9 +45,9 @@ export function mountScreenCapture(settings,preferences){
   const hasSecret=()=>all().some(i=>i.value.length>0);
   // Wait for the masked/locked DOM to be drawn before dropping FLAG_SECURE.
   const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  async function change(next,{restore=false}={}){
+  async function change(next){
     if(busy)return false;
-    busy=true;render();
+    busy=true;render('');
     try{
       if(next){
         if(hasSecret()){
@@ -109,13 +110,15 @@ export function mountScreenCapture(settings,preferences){
   // A successful login/logout clears the password fields in the auth flow.
   // Restore the stored opt-in once the new account state has settled.
   new MutationObserver(()=>{
-    if(initialized&&allowed&&guard&&!busy&&!hasSecret())void change(true,{restore:true});
+    if(initialized&&allowed&&guard&&!busy&&!hasSecret())void change(true);
   }).observe(document.body,{attributes:true,attributeFilter:['data-account']});
+  secureFields(true);
   void (async()=>{
     try{
-      const initial=await vault.screenCapture({});
+      const initial=await vault.screenCapture({sensitive:true});
+      if(initial.protected!==true)throw Error('Proteção indisponível');
       allowed=initial.allowed===true;initialized=true;
-      if(allowed)await change(true,{restore:true});else render();
+      if(allowed)await change(true);else{secureFields(false);render();}
     }catch{render('Proteção de tela indisponível.');}
   })();
 }
