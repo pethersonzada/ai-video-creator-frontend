@@ -2,7 +2,6 @@ import './style.css';
 import './auth.css';
 import {authMarkup,mountAuthScreens} from './auth-screens.js';
 import './refinement.js';
-import {mountProduction} from './production-panel.js';
 import { mountWorkspace } from './workspace.js';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
@@ -18,7 +17,7 @@ import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
 import deepSignal from './deep-signal.json';
 import { fiction, research, sourceURL, validateBoard, worldFor, WORLDS } from './story.js';
-import { createComposite } from './composite.js';
+// Private renderer and production panel are authenticated dynamic imports.
 
 const get = id => document.getElementById(id);
 const form = get('form');
@@ -33,6 +32,27 @@ const progress = get('progress');
 const cancel = get('cancel');
 
 let board, composite, imported = false, active, movieURL, subtitleURL, movieBlob;
+let previewRevision=0, sessionRevision=0;
+const signedIn=()=>document.body.dataset.account==='signed-in';
+function disposePreview(){previewRevision++;composite?.dispose();composite=undefined;}
+async function preparePreview({economical=false}={}){
+  if(!signedIn()||!board)return false;
+  const generation=++previewRevision,current=board,session=sessionRevision;
+  document.body.dataset.previewState='loading';
+  try{
+    const {createComposite}=await import('./composite.js');
+    if(!signedIn()||session!==sessionRevision||generation!==previewRevision||current!==board)return false;
+    composite?.dispose();composite=undefined;
+    composite=createComposite(preview,current,360,640,{economical});
+    try{renderThumbnails();}catch(error){console.warn('Miniaturas:',error.message);}
+    updateCues();document.body.dataset.previewState='ready';return true;
+  }catch(error){if(signedIn()&&generation===previewRevision&&session===sessionRevision){document.body.dataset.previewState='failed';status('Prévia indisponível: '+error.message);}return false;}
+}
+function enterStudio(){
+  if(!signedIn())return;
+  if(!board){get('script').value=PHONE_SCRIPT;setBoard(phonePilot());imported=true;get('clear').disabled=false;}
+  else if(!composite&&!active)void preparePreview();
+}
 const gallery=document.createElement('button');gallery.type='button';gallery.textContent='Salvar MP4 na galeria';gallery.hidden=true;download.after(gallery);
 gallery.onclick=async()=>{if(!movieBlob||active||document.body.dataset.account!=='signed-in')return;const controller=new AbortController();active=controller;setBusy(true);gallery.disabled=true;try{await saveVideoToGallery(movieBlob,download.download,n=>status('Gravando na galeria',n),controller.signal);status('Vídeo salvo na galeria do Android.')}catch(e){status(e.message)}finally{active=undefined;setBusy(false);gallery.disabled=false;}};
 
@@ -71,6 +91,7 @@ const workspace = mountWorkspace({
     status('Ideia pronta. Gere o roteiro para atualizar a prévia.');
     return true;
   },
+  studioTab(){enterStudio();},
   projectTab() {
     if (document.body.dataset.account === 'signed-in') document.querySelector('[data-load]')?.click();
   },
@@ -199,6 +220,7 @@ function drawScene() {
 }
 
 function updateCues(){
+  if(!board||!signedIn())return;
   stopPreview();
   const scene=board.scenes[Number(sceneSelect.value)];
   get('cue').replaceChildren(...scene.lines.map((line,i)=>new Option((i+1)+'. '+line.slice(0,70),i)));
@@ -206,6 +228,8 @@ function updateCues(){
   drawScene();
 }
 function setBoard(next) {
+  if(!signedIn())throw Error('Entre na conta para abrir um storyboard.');
+  disposePreview();
   const thumbnail=get('current-thumb'); thumbnail.hidden=true; thumbnail.getContext('2d').clearRect(0,0,thumbnail.width,thumbnail.height);
   clearMovie();
   board = next;
@@ -225,11 +249,8 @@ function setBoard(next) {
     link.rel = 'noopener noreferrer';
     source.append(link);
   }
-  composite?.dispose();
-  composite = undefined;
-  composite = createComposite(preview, board, 360, 640);
-  try { renderThumbnails(); } catch(error) { console.warn('Miniaturas:',error.message); }
   updateCues();
+  if(!active)void preparePreview();
   get('publish-title').value=board.title;
   get('publish-description').value=board.scenes[0].lines.join(' ');
   get('publish-tags').value=board.kind==='fiction'?'#ficcao #animacao #historia':'#educacao #animacao';
@@ -273,7 +294,7 @@ async function fromTopic(signal) {
 async function run(exportMovie) {
   if(document.body.dataset.account!=='signed-in')return;
   if (active || (!imported && !form.reportValidity())) return;
-  const controller = new AbortController();
+  const controller = new AbortController(), session=sessionRevision;
   active = controller;
   setBusy(true);
   try {
@@ -288,12 +309,13 @@ async function run(exportMovie) {
     controller.signal.throwIfAborted();
     if (!exportMovie) {
       workspace.studioView('preview');
-      status(`Prévia pronta · ${board.scenes.length} cenas`);
+      if(await preparePreview())status(`Prévia pronta · ${board.scenes.length} cenas`);
       return;
     }
+    disposePreview();
     const { renderMovie } = await import('./export.js');
-    // Release preview WebGL context before allocating the export context.
-    composite?.dispose();composite=undefined;
+    controller.signal.throwIfAborted();
+    if(!signedIn()||session!==sessionRevision)throw Error('Sessão alterada.');
     let srt;const voices=[];
     const size=get('size').value, width=size==='720-cinema'?720:Number(size);
     const movie = await renderMovie(board,width,status,controller.signal,{resourceProfile:size==='720-cinema'?'cinema-720':undefined,voiceId:get('voice').value,onVoice:v=>voices.push(v.voice),onTimeline:timeline=>{srt=subtitles(timeline);}});
@@ -316,7 +338,7 @@ async function run(exportMovie) {
   } finally {
     active = undefined;
     setBusy(false);
-    if(!composite&&board){try{composite=createComposite(preview,board,360,640,{economical:true});drawScene();}catch(error){console.warn('Preview recovery:',error.message);}}
+    if(signedIn()&&session===sessionRevision&&!composite&&board&&exportMovie)void preparePreview({economical:true});
   }
 }
 
@@ -325,7 +347,7 @@ form.addEventListener('submit', event => {
   run(true);
 });
 get('plan').addEventListener('click', () => { imported=false; run(false); });
-get('phone-pilot').addEventListener('click',()=>{if(active)return;theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;kind.value='assisted';get('assisted-input').hidden=false;get('multi-controls').hidden=true;get('duration').value='75';setBoard(phonePilot());imported=true;get('clear').disabled=false;status('Piloto de 75 segundos pronto para exportar.');});
+get('phone-pilot').addEventListener('click',()=>{if(active||!signedIn())return;theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;kind.value='assisted';get('assisted-input').hidden=false;get('multi-controls').hidden=true;get('duration').value='75';setBoard(phonePilot());imported=true;get('clear').disabled=false;status('Piloto de 75 segundos pronto para exportar.');});
 get('cinematic').addEventListener('click', () => {
   if (active) return;
   try {
@@ -413,14 +435,8 @@ get('cover').onclick=()=>{if(!board)return;preview.toBlob(blob=>{if(blob)downloa
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':get('voice').value==='piper-faber-2026'?'Piper Faber · Hi-Fi TTS, Cori Samuel, reader 92 · CC BY 4.0 · https://www.openslr.org/109/':get('voice').value==='pt_BR-faber-medium'?'Piper Faber histórico · gravações CC0, base Lessac':'Kokoro-82M · Apache-2.0 · https://huggingface.co/hexgrad/Kokoro-82M (Studio V2; contingência Piper Faber 2026, Hi-Fi TTS reader 92, CC BY 4.0)'},null,2)],{type:'application/json'}),'publicacao.json');
 cancel.addEventListener('click', () => active?.abort());
-try {
-  get('script').value=PHONE_SCRIPT;
-  setBoard(phonePilot());
-  imported=true;
-  get('clear').disabled=false;
-} catch (error) {
-  status(`Prévia 3D indisponível neste navegador. ${error.message}`);
-}
+// Cold start: no storyboard, canvas context, thumbnails, renderer or voice initialization.
+document.body.dataset.previewState='idle';
 
 const projectApi = native?nativeEndpoint():(import.meta.env.VITE_API_URL || location.origin);
 try{
@@ -560,6 +576,7 @@ try{
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
+    sessionRevision++;
     active?.abort();
     syncAccount(false);
     productionPanel?.reset();
@@ -569,7 +586,11 @@ try{
     // Prevent the next account on the same device from inheriting a private board or export.
     clearMovie();kind.value='assisted';theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;
     get('assisted-input').hidden=false;get('multi-controls').hidden=true;
-    try{setBoard(phonePilot());imported=true;}catch{editor.value='';board=undefined;imported=false;}
+    disposePreview();board=undefined;imported=false;editor.value='';
+    sequence.replaceChildren();sceneSelect.replaceChildren();get('cue').replaceChildren();cueSpans=[];estimateTotal=0;
+    get('current-thumb').hidden=true;get('clear').disabled=true;
+    get('studio-title').textContent='Estúdio';document.querySelector('[data-current-project]').textContent='';
+    document.body.dataset.previewState='idle';
   }
   aiRequest=async(path,body)=>{
     try{return await client.api(path,body)}
@@ -579,13 +600,21 @@ try{
   async function revalidate(){if(!account||validating)return;validating=true;try{await aiRequest('/api/auth/status')}catch(e){if(account){await client.logout().catch(()=>{});resetPrivate();notice.textContent='Não foi possível validar a sessão. Entre novamente.';}}finally{validating=false;}}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)revalidate()});
   setInterval(()=>{if(!document.hidden)revalidate()},60000);
+  async function connectProduction(info,session){
+    try{
+      const {mountProduction}=await import('./production-panel.js');
+      if(!signedIn()||session!==sessionRevision||account!==info)return;
+      if(!productionPanel)productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:signedIn,isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
+      await productionPanel.connected(info);
+    }catch(error){console.warn('Produção privada:',error?.name||'Error');}
+  }
   function showAccount(info){
     account=info;
     for(const f of auth.shell.querySelectorAll('form'))f.reset();
     client.persist().catch(()=>{notice.textContent='Sessão apenas em memória; armazenamento seguro indisponível.';});
     auth.shell.hidden=true;privateArea.hidden=false;
     syncAccount(true);
-    productionPanel?.connected(info);
+    void connectProduction(info,sessionRevision);
     selectSettings(0);
     account=info;auth.shell.hidden=true;privateArea.hidden=false;
     library.querySelector('[data-user]').textContent='Conta: '+(info.displayName||info.email||info.username);
@@ -642,10 +671,12 @@ try{
         // No persistent browser storage, extra network requests, or synthetic placeholder images.
         if(index<4 && project.storyboard?.scenes?.length){
           const schedule=window.requestIdleCallback ? window.requestIdleCallback.bind(window) : ((fn)=>setTimeout(fn,100));
-          schedule(()=>{
+          schedule(async()=>{
             if(!glyph.isConnected||owner!==account||active||document.body.dataset.account!=='signed-in')return;
             let renderer;
             try{
+              const {createComposite}=await import('./composite.js');
+              if(!glyph.isConnected||owner!==account||active||!signedIn())return;
               const saved=validateBoard(project.storyboard), canvas=document.createElement('canvas'), scene=saved.scenes[0];
               renderer=createComposite(canvas,saved,180,320,{economical:true,overlays:false,internalWidth:144});
               renderer.draw(scene.action,2.3,.5,scene.lines[0],false,.5,scene.blocking?.[0],.5);
@@ -742,5 +773,3 @@ try{
   });
 }catch(error){document.body.dataset.account='failed';const loading=document.querySelector('[data-session-loading]');const type=String(error?.name||'Error').replace(/[^A-Za-z]/g,'').slice(0,40)||'Error';if(loading){loading.textContent='Não foi possível iniciar a autenticação. Código AVC-AUTH-INIT ('+type+').';const retry=document.createElement('button');retry.type='button';retry.textContent='Tentar novamente';retry.onclick=()=>location.reload();loading.append(document.createElement('br'),retry);}console.error('AVC-AUTH-INIT',type);status('AVC-AUTH-INIT ('+type+')');}
 
-
-productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
