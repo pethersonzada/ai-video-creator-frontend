@@ -285,8 +285,9 @@ async function run(exportMovie) {
     const { renderMovie } = await import('./export.js');
     // Release preview WebGL context before allocating the export context.
     composite?.dispose();composite=undefined;
-    let srt;
-    const movie = await renderMovie(board, Number(get('size').value), status, controller.signal,{voiceId:get('voice').value,onTimeline:timeline=>{srt=subtitles(timeline);}});
+    let srt;const voices=[];
+    const size=get('size').value, width=size==='720-cinema'?720:Number(size);
+    const movie = await renderMovie(board,width,status,controller.signal,{resourceProfile:size==='720-cinema'?'cinema-720':undefined,voiceId:get('voice').value,onVoice:v=>voices.push(v.voice),onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
     clearMovie();
     movieURL = URL.createObjectURL(movie);
@@ -298,6 +299,7 @@ async function run(exportMovie) {
     player.hidden = download.hidden = false;
     preview.hidden = get('scene-control').hidden = true;
     status('MP4 pronto para baixar.');
+    try{productionPanel?.recordMovie({board,movie,srt,voices});}catch(error){console.warn('Coleção de episódios:',error.message);}
   } catch (error) {
     status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
   } finally {
@@ -679,4 +681,4 @@ try{
 }catch(error){status(error.message);}
 
 
-productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard});
+productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
