@@ -19,7 +19,9 @@ jobs:
       - name: Install pinned Kaggle CLI without credentials
         run: |
           python3 -m venv "$RUNNER_TEMP/kaggle-venv"
-          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5'
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0'
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" check
+          "$RUNNER_TEMP/kaggle-venv/bin/kaggle" --version
           echo "$RUNNER_TEMP/kaggle-venv/bin" >> "$GITHUB_PATH"
           python3 -m py_compile lab/kaggle/probe.py
       - name: Authenticate and run one private synthetic GPU experiment
@@ -33,7 +35,8 @@ jobs:
           chmod 700 "$KAGGLE_CONFIG_DIR"
           # Never print the configuration or token. Extract only the account slug.
           owner="$(kaggle config view | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"(?im)^\s*(?:-\s*)?username\s*:\s*([a-z0-9_-]+)\s*$",s); assert m, "Could not resolve Kaggle account slug"; print(m.group(1))')"
-          echo "Kaggle account resolved."
+          echo "Kaggle account resolved by official CLI."
+          printf '%s\n' 'authenticated' > kaggle-probe-output/auth-status.txt
           slug="avc-private-gpu-probe-$GITHUB_RUN_ID"
           export PROBE_OWNER="$owner" PROBE_SLUG="$slug"
           cp lab/kaggle/probe.py "$RUNNER_TEMP/kaggle-probe/probe.py"
@@ -59,16 +62,18 @@ jobs:
           PY
           ref="$owner/$slug"
           printf '%s\n' "$ref" > kaggle-probe-output/notebook-ref.txt
+          date -u +%FT%TZ > kaggle-probe-output/submitted-at.txt
           kaggle kernels push -p "$RUNNER_TEMP/kaggle-probe" --accelerator NvidiaTeslaT4 --timeout 600
           for attempt in $(seq 1 26); do
             status="$(kaggle kernels status "$ref")"
-            printf '%s\n' "$status"
+            printf '%s\n' "$status" | tee -a kaggle-probe-output/status.txt
             case "${status,,}" in
               *complete*) kaggle kernels output "$ref" -p kaggle-probe-output --file-pattern '^gpu-probe\.json$'; break ;;
               *error*|*failed*|*cancel*) echo "Kaggle execution failed"; exit 1 ;;
             esac
             sleep 20
           done
+          date -u +%FT%TZ > kaggle-probe-output/poll-ended-at.txt
           test -s kaggle-probe-output/gpu-probe.json
           python3 - <<'PY'
           import json
