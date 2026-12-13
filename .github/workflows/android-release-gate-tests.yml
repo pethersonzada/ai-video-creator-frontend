@@ -1,7 +1,7 @@
 name: Android release gate tests
 on:
   push:
-    branches: [feat/cinema-engine-v2]
+    branches: [feat/cinema-engine-v2, ci/android-27-release-binding]
     paths: ['deploy/android/automation/**','.github/workflows/android-release-gate-tests.yml']
 permissions:
   contents: read
