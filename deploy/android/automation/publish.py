@@ -123,12 +123,32 @@ def main():
         backup=STATE/("manifest-before-"+str(m["versionCode"])+".json")
         require(not backup.exists(),"Version already attempted; review locally")
         backup.write_bytes(before);os.chmod(backup,0o600)
+        # Stage the immutable APK before making the update visible to clients.
+        files=published.parent.parent/"apk"
+        require(files.is_dir() and not files.is_symlink(),"APK directory missing")
+        dest=files/(m["sha256"]+".apk")
+        source=out/"ai-video-creator.apk"
+        if dest.exists():
+            require(dest.is_file() and not dest.is_symlink() and sha(dest)==m["sha256"],"Existing APK mismatch")
+        else:
+            require(sum(x.stat().st_size for x in files.glob("*.apk"))+source.stat().st_size<=512*1024*1024,"Distribution cap")
+            require(shutil.disk_usage(files).free>source.stat().st_size+LIMIT,"Disk space")
+            tmp=None
+            try:
+                with tempfile.NamedTemporaryFile(dir=files,prefix=".stage-",delete=False) as f:
+                    tmp=pathlib.Path(f.name)
+                    with source.open("rb") as src:shutil.copyfileobj(src,f,65536)
+                    f.flush();os.fsync(f.fileno())
+                require(sha(tmp)==m["sha256"],"Staged APK mismatch")
+                os.chmod(tmp,0o644);os.replace(tmp,dest)
+            finally:
+                if tmp is not None and tmp.exists():tmp.unlink()
+        with get(m["url"],headers={"Range":"bytes=0-15"}) as r:
+            with source.open("rb") as f:require(r.status==206 and r.read(17)==f.read(16),"HTTP Range mismatch")
+        with get(m["url"]) as r:require(digest(r)==m["sha256"],"Public APK checksum mismatch")
         try:
             run("/usr/bin/python3",str(ROOT/"publish-release.py"),str(out),"--certificate",str(cert),"--publish")
             with get(ORIGIN+"/android-updates/experimental/manifest.json") as r:require(r.read(65536)==(out/"manifest.json").read_bytes(),"Public manifest mismatch")
-            with get(m["url"],headers={"Range":"bytes=0-15"}) as r:
-                with (out/"ai-video-creator.apk").open("rb") as f:require(r.status==206 and r.read(17)==f.read(16),"HTTP Range mismatch")
-            with get(m["url"]) as r:require(digest(r)==m["sha256"],"Public APK checksum mismatch")
         except BaseException:
             atomic_write(published,before);raise
         print("Published version",m["versionCode"],m["sha256"],"commit",approval["commit"],flush=True)
