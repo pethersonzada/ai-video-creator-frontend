@@ -213,7 +213,7 @@ def compare(voices,out):
             start=time.perf_counter()
             pcm,hz,_=voices.infer(text,pace,voice)
             elapsed=time.perf_counter()-start
-            normalized,level=loudnorm(resample(pcm,hz),lufs=-20,peak=.79)
+            normalized,level=loudnorm(resample(pcm,hz),lufs=-23,peak=.79)
             file=f"{kind}-{id}.wav"
             write_wave(out/file,normalized)
             result.append(dict(file=file,text=text,pace=pace,inferSeconds=elapsed,seconds=len(pcm)/hz,lufs=level,batchRssMiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024))

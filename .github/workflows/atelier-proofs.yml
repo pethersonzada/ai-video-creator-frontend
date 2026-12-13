@@ -17,14 +17,15 @@ jobs:
       - name: Install local render dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender ffmpeg
+          sudo apt-get install -y --no-install-recommends blender ffmpeg python3-numpy
           cd web
           npm ci --no-audit --no-fund
           npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Render three matched short films
         run: |
-          blender -b -t 2 -P atelier-tools/author-rig.py -- "$PWD/web/public/atelier-original.glb"
+          PYTHONPATH=/usr/lib/python3/dist-packages blender -b --python-exit-code 1 -t 2 -P atelier-tools/author-rig.py -- "$PWD/web/public/atelier-original.glb"
+          test -s web/public/atelier-original.glb
           cd web
           node --test atelier/plan.test.mjs
           ATELIER_WIDTH=360 node atelier/render.mjs atelier/sample.json

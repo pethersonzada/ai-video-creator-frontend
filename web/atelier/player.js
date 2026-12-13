@@ -86,9 +86,11 @@ window.Atelier={async create(plan=sample,options={}){
       object.rotation.set(0,item.state==='turn'?u*1.25:0,0);
       if(item.state==='slide')object.position.x+=smooth(u)*.32;
       if(id==='lantern'){
-        object.userData.glass.emissiveIntensity=item.state==='lit'?.84+.050*Math.sin(time*13):.075;
+        const ignition=smooth(u,.51,.67);
+        const bright=item.state==='ignite'?ignition:item.state==='extinguish'?1-ignition:Number(item.state==='lit');
+        object.userData.glass.emissiveIntensity=.075+bright*(.77+.050*Math.sin(time*13));
         practical.position.copy(object.position).add(new T.Vector3(.04,.07,.08));
-        practical.intensity=item.state==='lit'?1.45:.20;
+        practical.intensity=.20+1.25*bright;
       }
       positions.set(id,object.position.toArray());
     }

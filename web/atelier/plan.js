@@ -27,7 +27,7 @@ export function compilePlan(value){
       return {id,at,to,act,target,side};
     });
     const items=props.map(({id,at,state='still'})=>{
-      if(ids.has(id)||!PROPS.includes(id)||!point(at)||!['still','lit','dim','slide','turn'].includes(state))fail();
+      if(ids.has(id)||!PROPS.includes(id)||!point(at)||!['still','lit','dim','slide','turn','ignite','extinguish'].includes(state))fail();
       ids.add(id);
       return {id,at,state};
     });
