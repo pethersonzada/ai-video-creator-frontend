@@ -65,9 +65,9 @@ class GateTests(unittest.TestCase):
         jobs=[{"name":"apk","conclusion":"success"},{"name":"emulator","conclusion":"failure","steps":[{"name":"Install Android emulator SDK","conclusion":"failure"}]}]
         original=cfg["artifacts"][0]
         art={"id":original["id"],"digest":"sha256:"+original["sha256"]}
-        steps=["Confirm owner budget approval and unchanged test source","Host dependencies, resources and KVM preflight","Install Android emulator SDK","Verify installed Android SDK","Retrieve original signed-test and unsigned APK artifacts","Execute unchanged mandatory emulator suite on candidate 27"]
+        steps=["Confirm owner budget approval and unchanged test source","Host dependencies, resources and KVM preflight","Install Android emulator SDK","Verify installed Android SDK","Retrieve original signed-test and unsigned APK artifacts","Compile only replacement test instrumentation and verify unchanged APK payloads","Execute mandatory emulator suite on candidate 27"]
         phase_names=["artifact_integrity","A_infrastructure","B_application","C_update","D_audiovisual"]
-        for variant in ("valid","wrong_candidate","wrong_zip","wrong_workflow","wrong_owner","failed_run","missing_step","wrong_input_digest","failed_phase","no_boot","tampered_zip","wrong_report_commit"):
+        for variant in ("valid","wrong_candidate","wrong_zip","wrong_workflow","wrong_owner","failed_run","missing_step","wrong_input_digest","failed_phase","no_boot","tampered_zip","wrong_report_commit","changed_production_apk","changed_test_payload"):
             with self.subTest(variant=variant),tempfile.TemporaryDirectory() as d:
                 prov={"source_run":cfg["source_run"],"source_commit":cfg["source_commit"],"recheck_run":str(cfg["run"]),"recheck_commit":cfg["commit"],"artifacts":json.loads(json.dumps(cfg["artifacts"])),"publication_authorized":False}
                 report={"commit":cfg["source_commit"],"status":"passed","api":35,"abi":"x86_64","data_partition_mb":3072,"host":{"kvm":True},"phases":{n:{"status":"passed"} for n in phase_names},"attempts":[{"status":"booted"}]}
@@ -75,10 +75,14 @@ class GateTests(unittest.TestCase):
                 if variant=="failed_phase":report["phases"]["C_update"]["status"]="failed"
                 if variant=="no_boot":report["attempts"]=[]
                 if variant=="wrong_report_commit":report["commit"]="0"*40
+                instrument={"test_only":True,"release_unsigned_sha256":"e7d9bb516c4b0280a1c73b0afc8dea45425bee9fbda29102376ad1cd1adb9ad8","instrumentation_sha256":"f"*64,"copies":[{"name":"ai-video-creator-test.apk","original_sha256":"96a3d8a7e9c711aac0df26f7d7f11eb7cb02bf3eb73c93565db0d1b365610e42","test_copy_sha256":"a"*64,"payload_identical":True},{"name":"update-n-plus-one.apk","original_sha256":"3d330a5df860fe66d70e7626027a377ff37d531e26a4782e06a99faf9fc50fcb","test_copy_sha256":"b"*64,"payload_identical":True}]}
+                if variant=="changed_production_apk":instrument["release_unsigned_sha256"]="0"*64
+                if variant=="changed_test_payload":instrument["copies"][0]["payload_identical"]=False
                 buf=io.BytesIO()
                 with zipfile.ZipFile(buf,"w") as z:
                     z.writestr("recheck-provenance.json",json.dumps(prov))
                     z.writestr("report.json",json.dumps(report))
+                    z.writestr("instrumentation-rebuild.json",json.dumps(instrument))
                 raw=buf.getvalue()
                 evidence={"id":900,"name":"android-27-recheck-evidence","expired":False,"size_in_bytes":len(raw),"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),"workflow_run":{"id":cfg["run"],"head_sha":cfg["commit"]}}
                 def mock_api(path,token):
