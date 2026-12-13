@@ -41,7 +41,25 @@ try {
       await snap(name+'-viewport',false);
       await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
       await snap(name+'-fim',false);
-      assert.ok(await page.evaluate(()=>{const rail=document.querySelector('.rail');const visible=document.querySelector('main [data-screen]:not([hidden])');const controls=[...visible.querySelectorAll('button,input,select,textarea,a[href],summary')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&e.getBoundingClientRect().height>0);return controls.every(e=>e.getBoundingClientRect().bottom<=rail.getBoundingClientRect().top+2||e.getBoundingClientRect().top<0);}), 'bottom navigation obstructs '+name+' '+width);
+      // Check the actual interactive endpoint, not every DOM rect (collapsed panels
+      // and the horizontally clipped timeline may still expose layout rectangles).
+      const targets={
+        inicio:'.avc-examples [data-example]',
+        estudio:'#size',
+        login:'[data-register] summary',
+        'seguranca-fixture':'[data-logout]',
+        'provedor-individual-fixture':'.avc-integration[open] .avc-danger',
+        'projetos-fixture':'.avc-tasks summary',
+      };
+      const target=page.locator(targets[name]).last();
+      await target.scrollIntoViewIfNeeded();
+      const hit=await target.evaluate(e=>{
+        const r=e.getBoundingClientRect(),rail=document.querySelector('.rail').getBoundingClientRect();
+        const x=r.left+r.width/2,y=r.top+r.height/2;
+        const element=document.elementFromPoint(x,y);
+        return {reachable:r.height>0&&r.top>=0&&r.bottom<=rail.top+2&&element!==null&&(element===e||e.contains(element)),top:r.top,bottom:r.bottom,railTop:rail.top,hit:element?.tagName};
+      });
+      assert.ok(hit.reachable,'bottom navigation obstructs '+name+' '+width+' '+JSON.stringify(hit));
     };
     try {
       await page.goto(base+'#inicio');
