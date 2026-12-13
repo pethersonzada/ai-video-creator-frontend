@@ -1,0 +1,629 @@
+{
+  "version": 2,
+  "kind": "fiction",
+  "title": "O aviso",
+  "genre": "suspense",
+  "duration": 36,
+  "cast": [
+    {
+      "id": "joana",
+      "profile": "operator",
+      "name": "Joana",
+      "suit": "#325b61",
+      "skin": "#bf7c59",
+      "hair": "#25232b",
+      "hairStyle": "bun"
+    },
+    {
+      "id": "anselmo",
+      "profile": "keeper",
+      "name": "Anselmo",
+      "suit": "#9a5839",
+      "skin": "#9e654e",
+      "hair": "#554b47",
+      "hairStyle": "crest"
+    }
+  ],
+  "scenes": [
+    {
+      "label": "A transmissão",
+      "stage": "relay-yard",
+      "shots": [
+        {
+          "intent": "Apresentar a estação isolada e o rádio interrompendo a ronda.",
+          "line": "O rádio sem pilha transmitiu a voz de Joana, antes de ela abrir a boca.",
+          "light": "work",
+          "speaker": "narrator",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "at": [
+                -0.53,
+                0,
+                1.03
+              ],
+              "pose": "stand",
+              "mood": "focus",
+              "look": "radio",
+              "yaw": 0.15,
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.02,
+                  0.95
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "at": [
+                0.68,
+                0,
+                0.36
+              ],
+              "pose": "stand",
+              "mood": "focus",
+              "look": "joana",
+              "yaw": -0.2
+            }
+          ],
+          "props": [
+            {
+              "id": "radio",
+              "at": [
+                -0.24,
+                1.36,
+                1.42
+              ]
+            }
+          ],
+          "camera": {
+            "format": "wide",
+            "subject": "joana",
+            "side": -0.26,
+            "push": 0.15,
+            "ensemble": true
+          },
+          "sounds": [
+            {
+              "at": 0.06,
+              "sound": "wind"
+            },
+            {
+              "at": 0.74,
+              "sound": "spark"
+            }
+          ]
+        },
+        {
+          "intent": "A própria voz dela prevê o acidente.",
+          "line": "Anselmo, larga o fusível. Agora.",
+          "light": "signal",
+          "speaker": "joana",
+          "voice": "radio",
+          "actors": [
+            {
+              "id": "joana",
+              "pose": "stand",
+              "mood": "surprise",
+              "look": "radio",
+              "gesture": "flinch",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.13,
+                  0.92
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "stand",
+              "mood": "worry",
+              "look": "radio"
+            }
+          ],
+          "props": [
+            {
+              "id": "radio",
+              "at": [
+                -0.24,
+                1.36,
+                1.42
+              ]
+            }
+          ],
+          "camera": {
+            "format": "detail",
+            "subject": "radio",
+            "side": 0,
+            "push": 0.19,
+            "offset": [
+              0.74,
+              0.29,
+              0.89
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.02,
+              "sound": "click"
+            }
+          ]
+        },
+        {
+          "intent": "Anselmo confirma que a ordem chegou cedo demais.",
+          "line": "Que fusível? Eu nem abri a estação.",
+          "light": "work",
+          "speaker": "anselmo",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "pose": "stand",
+              "mood": "worry",
+              "look": "anselmo",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.02,
+                  0.95
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "stand",
+              "mood": "worry",
+              "look": "joana",
+              "gesture": "talk"
+            }
+          ],
+          "props": [
+            {
+              "id": "radio",
+              "at": [
+                -0.24,
+                1.36,
+                1.42
+              ]
+            }
+          ],
+          "camera": {
+            "format": "medium",
+            "subject": "anselmo",
+            "side": 0,
+            "push": 0.12,
+            "offset": [
+              -0.92,
+              0.61,
+              3.45
+            ]
+          },
+          "sounds": []
+        }
+      ]
+    },
+    {
+      "label": "A hora do aviso",
+      "stage": "relay-control",
+      "shots": [
+        {
+          "intent": "Falha na estação. Anselmo se dirige ao painel para religar a sirene.",
+          "line": "A sirene do cais parou. Anselmo chegou ao painel antes que Joana pudesse detê-lo.",
+          "light": "emergency",
+          "speaker": "narrator",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "at": [
+                -0.63,
+                0,
+                0.57
+              ],
+              "pose": "stand",
+              "mood": "fear",
+              "look": "anselmo",
+              "yaw": 0.56,
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.02,
+                  0.95
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "at": [
+                0.43,
+                0,
+                1.19
+              ],
+              "pose": "walk",
+              "mood": "focus",
+              "look": "fuse",
+              "to": [
+                0.56,
+                0,
+                0.94
+              ],
+              "yaw": 2.87
+            }
+          ],
+          "props": [
+            {
+              "id": "fusebox",
+              "at": [
+                0.53,
+                1.36,
+                0.41
+              ]
+            },
+            {
+              "id": "fuse",
+              "at": [
+                0.53,
+                1.36,
+                0.49
+              ]
+            },
+            {
+              "id": "radio",
+              "at": [
+                -0.32,
+                1.46,
+                0.94
+              ]
+            }
+          ],
+          "camera": {
+            "format": "wide",
+            "subject": "anselmo",
+            "side": 0,
+            "push": 0.13,
+            "ensemble": true,
+            "offset": [
+              1.23,
+              1.28,
+              5.2
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.04,
+              "sound": "trip"
+            },
+            {
+              "at": 0.4,
+              "sound": "steps"
+            },
+            {
+              "at": 0.86,
+              "sound": "spark"
+            }
+          ]
+        },
+        {
+          "intent": "Ela reconhece o instante e reage ao perigo.",
+          "line": "Foi isso que eu ouvi. Larga, Anselmo!",
+          "light": "emergency",
+          "speaker": "joana",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "pose": "stand",
+              "mood": "fear",
+              "look": "anselmo",
+              "gesture": "flinch",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.02,
+                  0.95
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "reach",
+              "mood": "surprise",
+              "look": "fuse",
+              "right": {
+                "prop": "fuse",
+                "shape": "grip",
+                "during": [
+                  0.16,
+                  0.88
+                ]
+              }
+            }
+          ],
+          "props": [
+            {
+              "id": "fusebox",
+              "at": [
+                0.53,
+                1.36,
+                0.41
+              ]
+            },
+            {
+              "id": "fuse",
+              "at": [
+                0.53,
+                1.36,
+                0.49
+              ]
+            },
+            {
+              "id": "radio",
+              "at": [
+                -0.32,
+                1.46,
+                0.94
+              ]
+            }
+          ],
+          "camera": {
+            "format": "close",
+            "subject": "joana",
+            "side": 0,
+            "push": 0.14,
+            "offset": [
+              0.51,
+              0.07,
+              1.4
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.78,
+              "sound": "spark"
+            }
+          ]
+        },
+        {
+          "intent": "A peça é retirada e o arco elétrico morre.",
+          "line": "Ele arrancou a peça. A corrente morreu junto com a luz.",
+          "light": "emergency",
+          "speaker": "narrator",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "pose": "stand",
+              "mood": "worry",
+              "look": "anselmo",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.02,
+                  0.95
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "reach",
+              "mood": "fear",
+              "look": "fuse",
+              "right": {
+                "prop": "fuse",
+                "shape": "grip",
+                "during": [
+                  0.16,
+                  0.88
+                ]
+              }
+            }
+          ],
+          "props": [
+            {
+              "id": "fusebox",
+              "at": [
+                0.53,
+                1.36,
+                0.41
+              ]
+            },
+            {
+              "id": "fuse",
+              "at": [
+                0.53,
+                1.36,
+                0.49
+              ],
+              "to": [
+                0.46,
+                1.41,
+                0.68
+              ],
+              "spin": [
+                0,
+                0.9
+              ]
+            },
+            {
+              "id": "radio",
+              "at": [
+                -0.32,
+                1.46,
+                0.94
+              ]
+            }
+          ],
+          "camera": {
+            "format": "detail",
+            "subject": "fuse",
+            "side": 0,
+            "push": 0.2,
+            "offset": [
+              1.14,
+              0.38,
+              0.055
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.18,
+              "sound": "spark"
+            },
+            {
+              "at": 0.59,
+              "sound": "trip"
+            }
+          ],
+          "lightTo": "blackout",
+          "lightAt": 0.56
+        },
+        {
+          "intent": "O rádio volta sem pilha. Joana percebe o que ainda falta acontecer.",
+          "line": "No escuro, o rádio acendeu por um segundo. Joana entendeu de onde a voz tinha vindo.",
+          "light": "signal",
+          "speaker": "narrator",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "at": [
+                -0.63,
+                0,
+                0.57
+              ],
+              "pose": "stand",
+              "mood": "relief",
+              "look": "radio",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.13,
+                  0.92
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "stand",
+              "mood": "relief",
+              "look": "joana"
+            }
+          ],
+          "props": [
+            {
+              "id": "fusebox",
+              "at": [
+                0.53,
+                1.36,
+                0.41
+              ]
+            },
+            {
+              "id": "radio",
+              "at": [
+                -0.32,
+                1.47,
+                0.94
+              ]
+            }
+          ],
+          "camera": {
+            "format": "medium",
+            "subject": "joana",
+            "side": 0,
+            "push": 0.13,
+            "offset": [
+              1.2,
+              0.52,
+              3.32
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.08,
+              "sound": "relay"
+            }
+          ]
+        },
+        {
+          "intent": "Ela envia o aviso que a trouxe até ali.",
+          "line": "Anselmo, larga o fusível. Agora.",
+          "light": "signal",
+          "speaker": "joana",
+          "voice": "direct",
+          "actors": [
+            {
+              "id": "joana",
+              "pose": "listen",
+              "mood": "focus",
+              "look": "radio",
+              "right": {
+                "prop": "radio",
+                "shape": "grip",
+                "during": [
+                  0.13,
+                  0.92
+                ]
+              }
+            },
+            {
+              "id": "anselmo",
+              "pose": "stand",
+              "mood": "relief",
+              "look": "joana"
+            }
+          ],
+          "props": [
+            {
+              "id": "fusebox",
+              "at": [
+                0.53,
+                1.36,
+                0.41
+              ]
+            },
+            {
+              "id": "radio",
+              "at": [
+                -0.32,
+                1.47,
+                0.94
+              ]
+            }
+          ],
+          "camera": {
+            "format": "close",
+            "subject": "joana",
+            "side": 0,
+            "push": 0.21,
+            "offset": [
+              0.74,
+              0.11,
+              1.56
+            ]
+          },
+          "sounds": [
+            {
+              "at": 0.03,
+              "sound": "click"
+            },
+            {
+              "at": 0.91,
+              "sound": "spark"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

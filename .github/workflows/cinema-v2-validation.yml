@@ -1,4 +1,4 @@
-name: Cinema V2 — characters, acting and audiovisual validation
+name: Cinema V2 — direction, look development and suspense film
 on:
   push:
     branches: [feat/cinema-engine-v2]
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   lookdev:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 24
     defaults:
       run:
         working-directory: web
@@ -29,32 +29,35 @@ jobs:
           npx playwright install --with-deps chromium
           google-chrome --version || npx playwright install --with-deps chrome
           if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; fi
-      - name: Render six worlds and compare acting rigs
+      - name: Render legacy and directing regressions
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/cinema-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
           node studio/cinema-review.mjs
           node studio/cinema-acting-review.mjs
-          node studio/cinema-export.mjs
-          node studio/cinema-media-validation.mjs
-      - name: Assemble before and after comparisons
+          node studio/cinema-proof.mjs --frames
+          node studio/cinema-proof.mjs --film
+          node studio/cinema-proof-validation.mjs
+      - name: Assemble visual comparisons
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           cd ../cinema-artifacts
-          for shot in 0 1 2 3; do
-            ffmpeg -v error -i acting-legacy-$shot.png -i acting-skinned-$shot.png -i acting-cutout-$shot.png -i acting-hybrid-$shot.png \
-              -filter_complex hstack=inputs=4 -frames:v 1 -update 1 comparison-$shot.png
+          ffmpeg -v error -i o-aviso.mp4 -vf 'fps=1/2,scale=180:320,tile=6x3:padding=2' -frames:v 1 -update 1 aviso-contact-sheet.png
+          for shot in 0 3 5 7; do
+            ffmpeg -v error -i aviso-raw-$shot.png -i aviso-ao-$shot.png -i aviso-dof-$shot.png -i aviso-bloom-$shot.png \
+              -filter_complex hstack=inputs=4 -frames:v 1 -update 1 aviso-optics-$shot.png
+            ffmpeg -v error -i aviso-contact-$shot.png -i aviso-practicals-$shot.png -i aviso-fog-$shot.png -i aviso-cinema-$shot.png \
+              -filter_complex hstack=inputs=4 -frames:v 1 -update 1 aviso-stage-$shot.png
           done
-          ffmpeg -v error -i cinema-v2-forest.mp4 -vf 'fps=1,scale=180:320,tile=6x2:padding=2' -frames:v 1 -update 1 film-contact-sheet.png
           baseline=$(mktemp -d)
-          if gh run download 49111618509 --repo "${GITHUB_REPOSITORY}" --name cinema-v2-lookdev-real-frames --dir "$baseline"; then
-            ffmpeg -v error -i "$baseline/forest-high-2.png" -i forest-high-2.png -filter_complex hstack -frames:v 1 -update 1 published-baseline-pair.png
+          if gh run download 49114208905 --repo "${GITHUB_REPOSITORY}" --name cinema-v2-acting-and-export --dir "$baseline"; then
+            ffmpeg -v error -i "$baseline/acting-hybrid-0.png" -i aviso-cinema-7.png -filter_complex hstack -frames:v 1 -update 1 aviso-art-direction-before-after.png
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: cinema-v2-acting-and-export
+          name: cinema-v2-o-aviso
           path: cinema-artifacts/
           retention-days: 14
