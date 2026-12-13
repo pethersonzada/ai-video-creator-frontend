@@ -122,6 +122,8 @@ async function run(exportMovie) {
       return;
     }
     const { renderMovie } = await import('./export.js');
+    // Release preview WebGL context before allocating the export context.
+    composite?.dispose();composite=undefined;
     let srt;
     const movie = await renderMovie(board, Number(get('size').value), status, controller.signal,{voiceId:get('voice').value,onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
@@ -140,6 +142,7 @@ async function run(exportMovie) {
   } finally {
     active = undefined;
     setBusy(false);
+    if(!composite&&board){try{composite=createComposite(preview,board,360,640,{economical:true});drawScene();}catch(error){console.warn('Preview recovery:',error.message);}}
   }
 }
 

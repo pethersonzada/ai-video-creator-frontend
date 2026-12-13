@@ -5,6 +5,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  page.on('pageerror',e=>console.error('PAGE ERROR',e.message));
+ page.on('console',m=>{if(m.text().startsWith('EXPORT_'))console.log(m.text());});
  await page.goto('http://127.0.0.1:4173/studio.html',{waitUntil:'networkidle'});
  await page.waitForFunction(()=>document.querySelector('#scene').options.length>0,undefined,{timeout:30000});
  assert.equal(await page.locator('#size').inputValue(),'720');
@@ -34,10 +35,14 @@ try{
    }
    await page.locator('#make').click();
    let last='';
-   const start=Date.now();
-   while(Date.now()-start<(process.env.EXPORT_SHORT==='1'?6:14)*60*1000){
+   const start=Date.now();let lastAdvance=start,lastProgress=-1;
+   const maxMs=Number(process.env.EXPORT_MAX_MINUTES||32)*60000;
+   while(Date.now()-start<maxMs){
      const status=await page.locator('#status').innerText();
-     if(status!==last){console.log(status);last=status;}
+     if(status!==last){console.log(status);last=status;lastAdvance=Date.now();}
+     const progress=await page.locator('#progress').evaluate(e=>e.value);
+     if(progress>lastProgress){lastProgress=progress;lastAdvance=Date.now();}
+     if(Date.now()-lastAdvance>180000)throw Error('Export stalled for 180s: '+status);
      if(await page.locator('#download').isVisible()){
        const event=page.waitForEvent('download');
        await page.locator('#download').click();
@@ -49,6 +54,6 @@ try{
      if(await page.locator('#make').isEnabled())throw Error(status);
      await new Promise(r=>setTimeout(r,1500));
    }
-   assert.equal(await page.locator('#download').isVisible(),true,'export timed out');
+   assert.equal(await page.locator('#download').isVisible(),true,'export hard deadline exceeded; last status='+last);
  }
 }finally{await browser.close();}

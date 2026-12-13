@@ -2,7 +2,7 @@ import { validateBoard, worldFor, ACTIONS } from './story.js';
 
 // Explicit action vocabulary. No generative inference: unrecognized cues are marked
 // as reaction shots. Every authored cue has a reusable deterministic motion track.
-export const INTERACTIONS = ['ring','answer','listen','door','walk','run','react'];
+export const INTERACTIONS = ['ring','answer','listen','door','walk','run','react','meet','greet','endcall'];
 const fixed = v => [[0,v]];
 const path = (a,b) => [[0,a],[1,b]];
 const cueTypes = [
@@ -14,11 +14,11 @@ const cueTypes = [
   ['walk', /caminh|andou|saiu|entrou|voltou|desceu|subiu/i],
 ];
 export function inferAction(text) {
-  const tag=text.match(/^\[(ring|answer|listen|door|walk|run|react)\]\s*/i);
+  const tag=text.match(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall)\]\s*/i);
   if(tag)return tag[1].toLowerCase();
   return cueTypes.find(([,re])=>re.test(text))?.[0] ?? 'react';
 }
-const strip = text => text.replace(/^\[(ring|answer|listen|door|walk|run|react)\]\s*/i,'').trim();
+const strip = text => text.replace(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall)\]\s*/i,'').trim();
 const performer=(position,pose='stand',mood='focus',yaw=0)=>({id:'iris',position,pose,mood,yaw:fixed(yaw)});
 const prop=(id,position,spin=0,extra={})=>({id,position,spin:fixed(spin),...extra});
 const sound=(at,name,position)=>({at,sound:name,...(position?{position,effect:'signal'}:{})});
@@ -34,7 +34,14 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
     props=[table(),prop('roomdoor',fixed([0,0,-1.65]))];
     gate=fixed(doorOpen?1:0);
   }
-  if(type==='ring'){
+  if(type==='ring'&&phoneHeld){
+    props.push(prop('phone',fixed(handPhone),0,{display:displayFor(text)}));
+    cast[0].pose='listen';cast[0].mood='surprise';
+    cast[0].right={position:fixed(handPhone),shape:'grip',object:'phone'};
+    cast[0].head=path([0,0,0],[.18,.08,.08]);
+    camera={position:path([1.25,2.12,2.6],[1.05,2.04,2.25]),target:fixed([.22,1.86,.15]),lens:34};
+    events=[sound(.12,'ring'),sound(.52,'ring')];
+  }else if(type==='ring'){
     props.push(prop('phone',[[0,idlePhone],[.18,[.49,1.16,.57]],[.33,idlePhone],[.48,[.49,1.16,.57]],[1,idlePhone]],0,{tilt:flat,display:displayFor(text)}));
     cast[0].mood='surprise';cast[0].head=path([0,0,0],[.31,.22,0]);
     camera={position:path([1.7,2.25,2.5],[1.03,1.92,1.76]),target:fixed([.49,1.20,.57]),lens:38};
@@ -57,7 +64,7 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
     // Door pivot is at x=-.66; handle follows its swing around this hinge.
     stage='room';
     props=[table(),prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'}),prop('roomdoor',fixed([0,0,-1.65]))];
-    cast=[performer([[0,[.24,0,-.79]],[.56,[.24,0,-.79]],[.72,[.05,0,-1.4]],[1,[.05,0,-2.35]]],'walk','focus',Math.PI)];
+    cast=[performer([[0,[.24,0,-.49]],[.18,[.24,0,-.79]],[.56,[.24,0,-.79]],[.72,[.05,0,-1.4]],[1,[.05,0,-2.35]]],'walk','focus',Math.PI)];
     const handle=t=>[-.66+1.19*Math.cos(t*Math.PI*.54)+.13*Math.sin(-t*Math.PI*.54),1.12,-1.65+1.19*Math.sin(t*Math.PI*.54)+.13*Math.cos(t*Math.PI*.54)];
     cast[0].poses=[[0,'reach'],[.62,'walk']];
     cast[0].left={position:[[0,[.5,1.34,-1.05]],[.18,handle(0)],[.34,handle(.34)],[.5,handle(.72)],[.62,handle(1)],[.82,[.25,1.35,-1.65]],[1,[.25,1.34,-2.2]]],shape:'grip',object:'roomdoor'};
@@ -69,6 +76,23 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
     cast=[performer(path([0,0,1.4],[0,0,type==='run'?-4:-2]),type,'fear',Math.PI)];
     camera={position:path([2.6,2.08,-.9],[2.4,1.97,type==='run'?-6.3:-4.3]),target:path([0,1.35,1.2],[0,1.35,type==='run'?-4:-2]),lens:type==='run'?39:42};
     events=[sound(.12,'steps'),sound(.40,'steps'),sound(.69,'steps')];
+  }else if(type==='meet'||type==='greet'){
+    stage='hall';props=[];gate=undefined;
+    const greeting=type==='greet';
+    const a=performer(greeting?path([-.58,0,-3.3],[-.43,0,-3.7]):path([0,0,-2.4],[-.58,0,-3.3]),greeting?'reach':'walk','relief',.85);
+    const b={...performer(greeting?path([.65,0,-4],[.38,0,-3.9]):fixed([.65,0,-4]),'stand','worry',-.82),id:'brother'};
+    if(greeting){
+      const hands=[[0,[.01,1.35,-3.58]],[.45,[0,1.45,-3.78]],[1,[0,1.45,-3.78]]];
+      a.right={position:hands,shape:'grip'};b.left={position:hands,shape:'grip'};b.mood='relief';
+    }
+    cast=[a,b];
+    camera={position:path([1.95,2.3,-.25],[1.55,2.15,-.8]),target:fixed([0,1.45,-3.55]),lens:greeting?38:44};
+    events=greeting?[sound(.45,'breath')]:[sound(.2,'steps')];
+  }else if(type==='endcall'){
+    stage='room';cast=[];gate=fixed(1);
+    props=[table(),prop('roomdoor',fixed([0,0,-1.65])),prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'})];
+    camera={position:path([1.2,2.1,1.72],[.98,1.87,1.44]),target:fixed(idlePhone),lens:32};
+    events=[sound(.2,'click')];
   }else{
     if(stage==='room')props.push(prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'}));
     cast[0].mood='surprise';cast[0].head=path([0,.22,0],[0,-.18,-.06]);
@@ -96,11 +120,11 @@ export function assisted(title,text,{duration,world='city'}={}){
       direction:{set:'street',expression:'focus',effect:'dust',sound:'calm',camera:'track',light:'#ffccaa',props:[]},
       blocking:group.map(line=>{
         const type=inferAction(line);
-        if(type==='ring'||type==='answer'||type==='door')stage='room';
+        if(type==='ring'||type==='answer'||type==='door'||type==='endcall')stage='room';
         const result=beat(type,strip(line),'beat-'+String.fromCharCode(97+index++),stage,phoneHeld,doorOpen);
         if(type==='answer'||type==='listen')phoneHeld=true;
         if(type==='door'){phoneHeld=false;doorOpen=true;}
-        if(type==='walk'||type==='run'){stage='hall';phoneHeld=false;}
+        if(['walk','run','meet','greet'].includes(type)){stage='hall';phoneHeld=false;}
         return result;
       })};
     return result;
@@ -110,15 +134,15 @@ export function assisted(title,text,{duration,world='city'}={}){
 }
 export const PHONE_TITLE='Dez minutos sem resposta';
 export const PHONE_SCRIPT=
-'[ring] Às onze e cinquenta, o telefone de Caio tocou. Na tela, seu próprio número.\n'+
-'[answer] Ele atendeu. A voz do outro lado tinha o mesmo fôlego curto que a dele.\n'+
-'[listen] Não atenda a próxima ligação, disse a voz. Faltam dez minutos.\n'+
-'[listen] Caio perguntou o que aconteceria. Só ouviu o ruído de uma porta batendo.\n'+
-'[react] O telefone vibrou outra vez. O número agora era o da irmã que não via havia anos.\n'+
-'[door] Caio largou o aparelho, abriu a porta e saiu. Precisava vê-la pessoalmente.\n'+
-'[run] Correu pelo corredor, mas a luz do elevador marcava onze e cinquenta e nove.\n'+
-'[react] Percebeu então: era a voz do futuro que estava tentando impedir o reencontro.\n'+
-'[walk] Desceu pelo corredor. Pela primeira vez em anos, escolheu não fugir.\n'+
-'[react] Ao meio-dia, não houve acidente. Só o silêncio de um futuro que acabara de mudar.\n'+
-'[react] E, no bolso vazio, Caio ouviu o último toque.';
+'[ring] Às onze e cinquenta, o celular de Caio tocou. Na tela, seu próprio número.\n'+
+'[answer] Ele atendeu. A voz do outro lado era a dele, dez minutos no futuro.\n'+
+'[listen] Não atenda a próxima ligação. Você vai prometer que liga amanhã.\n'+
+'[listen] E ela vai acreditar, como acreditou todas as outras vezes. Então a voz ficou muda.\n'+
+'[ring] A irmã ligou. Caio olhou o nome na tela. Fazia seis anos que adiava aquele encontro.\n'+
+'[door] Desta vez, deixou o telefone na mesa. Abriu a porta antes que a coragem acabasse.\n'+
+'[run] Correu pelo corredor, sem saber se ainda encontraria a irmã. Faltava um minuto.\n'+
+'[meet] Ela estava no fim do corredor. Ao vê-lo, parou. Caio finalmente entendeu o aviso.\n'+
+'[greet] Ninguém corria perigo. O futuro do qual aquela voz ligara era uma vida inteira de desculpas.\n'+
+'[greet] Ao meio-dia, ela estendeu a mão. Caio não disse amanhã. Disse que estava ali.\n'+
+'[endcall] Na mesa, a tela apagou. A chamada de dez minutos no futuro nunca mais aconteceu.';
 export const phonePilot=()=>assisted(PHONE_TITLE,PHONE_SCRIPT,{duration:75,world:'city'}).board;

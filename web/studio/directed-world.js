@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sample, STAGES, PROPS } from './blocking.js';
 
 const box = new T.BoxGeometry();
@@ -27,6 +28,38 @@ function group(parent, x = 0, y = 0, z = 0) {
   return child;
 }
 
+// Merge only static scenery. Animated props and articulated limbs stay independent.
+function batchStatic(root) {
+  root.updateMatrixWorld(true);
+  const inverse = root.matrixWorld.clone().invert(), byMaterial = new Map();
+  root.traverse(object=>{
+    if(!object.isMesh || Array.isArray(object.material) || object.material.transparent) return;
+    const list=byMaterial.get(object.material)??[];
+    list.push(object);byMaterial.set(object.material,list);
+  });
+  for(const [material,list] of byMaterial){
+    if(list.length<2)continue;
+    const parts=list.map(o=>o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld)));
+    const merged=mergeGeometries(parts);
+    parts.forEach(g=>g.dispose());
+    if(!merged)continue;
+    for(const o of list)o.removeFromParent();
+    const batch=new T.Mesh(merged,material);
+    batch.matrixAutoUpdate=false;batch.updateMatrix();root.add(batch);
+  }
+  root.matrixAutoUpdate=false;root.updateMatrix();
+}
+function contactShadow(scene) {
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d'),g=ctx.createRadialGradient(32,32,2,32,32,32);
+  g.addColorStop(0,'rgba(8,10,19,.76)');g.addColorStop(.45,'rgba(8,10,19,.42)');g.addColorStop(1,'rgba(8,10,19,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+  const map=new T.CanvasTexture(canvas);
+  const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+  const mesh=new T.Mesh(new T.PlaneGeometry(1.25,.86),material);
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.045;scene.add(mesh);
+  return mesh;
+}
 function architecture(parent, type, palette) {
   const { steel, stone, dark, floor, orange, cyan } = palette;
   mesh(parent, box, floor, 0, -.19, -8, 42, .33, 47);
@@ -34,7 +67,7 @@ function architecture(parent, type, palette) {
     mesh(parent, box, stone, 0, -.013, 2 - n * 1.32, 2.6, .041, 1);
 
   if (type === 'room' || type === 'hall') {
-    const wall = paint(0x4b445a), trim = paint(0x262835), wood = paint(0x785747);
+    const wall = paint(0x3a3548), trim = paint(0x202632), wood = paint(0x765348);
     mesh(parent, box, wall, -3.4, 2.1, -2.2, .22, 4.2, 8.2);
     mesh(parent, box, wall, 3.4, 2.1, -2.2, .22, 4.2, 8.2);
     mesh(parent, box, wall, 0, 3.35, -5.5, 6.8, 1.7, .22);
@@ -54,6 +87,12 @@ function architecture(parent, type, palette) {
       mesh(parent,box,trim,-1.85,1.9,-5.16,2.3,.055,.06);
       mesh(parent,box,wood,2.2,.55,-2.8,1.4,1.1,.65);
       mesh(parent,box,orange,2.2,1.13,-2.8,.5,.06,.38);
+      const shade=paint(0x5d495b);
+      for(let i=0;i<5;i++)mesh(parent,box,shade,-3.22,1.7,-4.5+i*.22,.08,2.9,.12);
+      mesh(parent,box,trim,2.13,.31,-3.8,1.65,.62,.7);
+      mesh(parent,box,wall,2.13,.67,-4.07,1.6,.18,.18);
+      mesh(parent,box,steel,2.1,2.67,-5.25,1.6,.055,.12);
+      for(let i=0;i<3;i++)mesh(parent,box,trim,1.55+i*.55,2.88,-5.27,.42,.4,.06);
     }
   }
   if (type === 'tunnel' || type === 'chamber') {
@@ -230,7 +269,8 @@ function perform(rig, track, u, time) {
   rig.base.rotation.set(...(sample(track.tilt, u) ?? [0, 0, 0]));
   rig.base.rotation.y += sample(track.yaw, u);
   rig.head.rotation.set(...(sample(track.head, u) ?? [0, 0, 0]));
-  rig.base.updateMatrixWorld(true);
+  // IK only needs the root's world transform, not every descendant.
+  rig.base.updateWorldMatrix(true,false);
   const pose=track.poses?.filter(([at])=>at<=u).at(-1)?.[1]??track.pose;
   const [hipAngle, kneeAngle, armAngle] = bodyPoses[pose];
   const swimming = pose === 'swim' || pose === 'float';
@@ -256,11 +296,15 @@ function perform(rig, track, u, time) {
   rig.mouth.scale.x = track.mood === 'relief' ? .084 : .056;
 }
 
-function createMotes(scene) {
-  const count = 114;
+function createMotes(scene, economical) {
+  const count = economical ? 48 : 114;
   const data = new Float32Array(count * 3);
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.BufferAttribute(data, 3));
+  geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+  const sin = Float32Array.from({length:count},(_,i)=>Math.sin(i*19.791));
+  const cos = Float32Array.from({length:count},(_,i)=>Math.cos(i*19.791));
+  const depth = Float32Array.from({length:count},(_,i)=>Math.cos(i*19.791*.31));
   const material = new T.PointsMaterial({ color: 0xb7fbe8, size: .025, transparent: true, opacity: .35, depthWrite: false });
   const points = new T.Points(geometry, material);
   points.frustumCulled = false;
@@ -273,11 +317,11 @@ function createMotes(scene) {
       const a = ((i * .381966 + time * (intense ? .42 : .016)) % 1);
       if (active && event.effect !== 'current' && i < 32) {
         const offset = .07 + elapsed * 1.8;
-        data[i * 3] = event.position[0] + Math.cos(n) * offset;
-        data[i * 3 + 1] = event.position[1] + Math.sin(n) * offset + elapsed;
-        data[i * 3 + 2] = event.position[2] + .21 + Math.cos(n * .31) * offset;
+        data[i * 3] = event.position[0] + cos[i] * offset;
+        data[i * 3 + 1] = event.position[1] + sin[i] * offset + elapsed;
+        data[i * 3 + 2] = event.position[2] + .21 + depth[i] * offset;
       } else {
-        data[i * 3] = Math.sin(n) * 5.1;
+        data[i * 3] = sin[i] * 5.1;
         data[i * 3 + 1] = ((i * .61803 + time * .09) % 1) * 4.3;
         data[i * 3 + 2] = a * 13.5 - 11;
       }
@@ -287,8 +331,9 @@ function createMotes(scene) {
   };
 }
 
-export function createDirectedWorld(canvas, board, width, height, actor) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: width < 1000, preserveDrawingBuffer: true });
+export function createDirectedWorld(canvas, board, width, height, actor, options={}) {
+  const economical=options.economical??false;
+  const renderer = new T.WebGLRenderer({ canvas, antialias: !economical, alpha:false, preserveDrawingBuffer:false, powerPreference:'high-performance' });
   renderer.setSize(width, height, false);
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -296,14 +341,14 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x102c3c);
   const terrestrial=board.world!=='ocean';
-  renderer.shadowMap.enabled=terrestrial;
+  renderer.shadowMap.enabled=terrestrial&&!economical;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   scene.fog = new T.Fog(0x102c3c, 5.8, 28);
   const camera = new T.PerspectiveCamera(40, width / height, .045, 48);
   scene.add(new T.HemisphereLight(0xb8eaff, 0x423154, 2.1));
   const key = new T.DirectionalLight(0xabeaff, 2.13);
   key.position.set(3, 7, 3);
-  if(terrestrial){key.castShadow=true; key.shadow.mapSize.set(512,512); key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0005;}
+  if(terrestrial&&!economical){key.castShadow=true; key.shadow.mapSize.set(512,512); key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0005;}
   scene.add(key);
   const rim = new T.DirectionalLight(0x8cdcca, 1.73);
   rim.position.set(-4, 3, -5);
@@ -313,20 +358,27 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
   scene.add(hot);
   const palette = { steel: paint(0x477083, { metalness: .27 }), stone: paint(0x315268),
     dark: paint(0x12273a), floor: paint(0x0e3448), orange: glow(0xffac61), cyan: glow(0x94ffdf) };
-  const sets = Object.fromEntries(STAGES.map(name => [name, group(scene)]));
-  for (const [name, set] of Object.entries(sets)) architecture(set, name, palette);
+  const beats=board.scenes.flatMap(s=>s.blocking??[]);
+  const usedStages=[...new Set(beats.map(b=>b.stage))];
+  const sets = Object.fromEntries(usedStages.map(name => [name, new T.Group()]));
+  for (const [name, set] of Object.entries(sets)){architecture(set,name,palette);batchStatic(set);}
   const city = group(scene);
-  const windows = makeCity(city, palette);
+  const windows = usedStages.some(s=>['street','bridge','dock'].includes(s))?makeCity(city,palette):[];
+  city.visible=false;
   const props = objects(scene, palette);
   const actors = {
     iris: actor(scene, board.world, board.character, true),
     brother: actor(scene, board.world, { suit: '#337ccb', skin: '#ae7456', hair: '#24233c', hairStyle: 'short' }, true),
   };
-  if(terrestrial){
+  if(terrestrial&&!economical){
     for(const rig of Object.values(actors)) rig.base.traverse(o=>{if(o.isMesh)o.castShadow=true;});
     for(const set of Object.values(sets)) set.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
   }
-  const particulate = createMotes(scene);
+  const shadows=terrestrial&&economical?Object.fromEntries(Object.keys(actors).map(id=>[id,contactShadow(scene)])):{};
+  const particulate = createMotes(scene,economical);
+  let activeBeat, activeSet, activeCast=[], activeProps=[];
+  const fogColors={street:0x103a4c,tunnel:0x201b35,archive:0x27334b,bridge:0x103549,dock:0x22475a,chamber:0x293c4b,room:0x242237,hall:0x1b202b};
+  const cameraTarget=new T.Vector3();
   const cableBuffer = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(), new T.Vector3()]);
   const cable = new T.Line(cableBuffer, new T.LineBasicMaterial({ color: 0xffb870 }));
   cable.frustumCulled = false;
@@ -334,32 +386,44 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
   const defaultBeat = board.scenes[0].blocking[0];
 
   function frame(_action, time, _phase, beat = defaultBeat, u = .5) {
-    for (const [name, set] of Object.entries(sets)) set.visible = name === beat.stage;
-    city.visible = ['street', 'bridge', 'dock'].includes(beat.stage);
-    const fog = { street: 0x103a4c, tunnel: 0x201b35, archive: 0x27334b,
-      bridge: 0x103549, dock: 0x22475a, chamber: 0x293c4b, room: 0x242237, hall: 0x1b202b };
-    scene.background.setHex(fog[beat.stage]);
-    scene.fog.color.copy(scene.background);
-    key.color.setHex(['chamber','room'].includes(beat.stage) ? 0xffd1ad : 0xb5e9ff);
-    for (const [id, rig] of Object.entries(actors)) perform(rig, beat.cast.find(track => track.id === id), u, time);
-    for (const id of PROPS)
-      props[id].visible = false;
-    for (const prop of beat.props ?? []) {
-      props[prop.id].visible = true;
-      props[prop.id].position.fromArray(sample(prop.position, u));
+    if(beat!==activeBeat){
+      if(activeSet!==sets[beat.stage]){
+        activeSet?.removeFromParent();activeSet=sets[beat.stage];scene.add(activeSet);
+        city.visible=['street','bridge','dock'].includes(beat.stage);
+        scene.background.setHex(fogColors[beat.stage]);scene.fog.color.copy(scene.background);
+        key.color.setHex(['chamber','room'].includes(beat.stage)?0xffd1ad:0xb5e9ff);
+      }
+      activeCast=Object.entries(actors).map(([id,rig])=>[id,rig,beat.cast.find(track=>track.id===id)]);
+      activeProps=beat.props??[];
+      for(const id of PROPS)props[id].visible=false;
+      for(const prop of activeProps){
+        props[prop.id].visible=true;
+        if(prop.id==='phone')props.phoneScreen.material=props.phoneMaterials[prop.display??'incoming'];
+      }
+      if(camera.fov!==beat.camera.lens){camera.fov=beat.camera.lens;camera.updateProjectionMatrix();}
+      activeBeat=beat;
+    }
+    for(const [id,rig,track] of activeCast){
+      perform(rig,track,u,time);
+      if(shadows[id]){
+        shadows[id].visible=!!track;
+        if(track){shadows[id].position.x=rig.base.position.x;shadows[id].position.z=rig.base.position.z;}
+      }
+    }
+    for(const prop of activeProps){
+      props[prop.id].position.fromArray(sample(prop.position,u));
       props[prop.id].rotation.set(...(sample(prop.tilt,u)??[0,0,0]));
-      props[prop.id].rotation.y += sample(prop.spin, u) ?? 0;
-      if(prop.id==='phone') props.phoneScreen.material=props.phoneMaterials[prop.display??'incoming'];
+      props[prop.id].rotation.y+=sample(prop.spin,u)??0;
     }
     props.door.position.x = (sample(beat.gate, u) ?? 0) * 2.21;
     props.hinge.rotation.y = -(sample(beat.gate,u)??0)*Math.PI*.54;
     const power = sample(beat.power, u) ?? 0;
-    for (let i = 0; i < windows.length; i++) {
+    for (let i = 0; city.visible && i < windows.length; i++) {
       const activated = T.MathUtils.smoothstep(power, i / windows.length, (i + 1) / windows.length);
       windows[i].lamp.emissiveIntensity = .035 + activated * 2.5;
       windows[i].top.scale.setScalar(.071 + activated * .09);
     }
-    const lastEvent = beat.events.filter(event => event.at <= u).at(-1);
+    let lastEvent;for(const event of beat.events){if(event.at<=u&&(!lastEvent||event.at>=lastEvent.at))lastEvent=event;}
     const elapsed = lastEvent ? u - lastEvent.at : 1;
     const flash = Math.max(0, 1 - elapsed * 12);
     props.lock.scale.setScalar(.057 + flash * .067);
@@ -380,20 +444,19 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
       cableBuffer.attributes.position.needsUpdate = true;
     }
     particulate(time, lastEvent?.effect ? lastEvent : undefined, elapsed);
-    camera.fov = beat.camera.lens;
-    camera.updateProjectionMatrix();
-    camera.position.fromArray(sample(beat.camera.position, u));
-    camera.lookAt(vec(sample(beat.camera.target, u)));
+    camera.position.fromArray(sample(beat.camera.position,u));
+    camera.lookAt(cameraTarget.fromArray(sample(beat.camera.target,u)));
     renderer.render(scene, camera);
   }
 
   return {
     frame,
+    stats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),
     dispose() {
       const unique = new Set();
-      scene.traverse(object => {
-        if (object.material) unique.add(object.material);
-        if (object.geometry) unique.add(object.geometry);
+      for(const root of [scene,...Object.values(sets)])root.traverse(object=>{
+        if(object.material){unique.add(object.material);if(object.material.map)unique.add(object.material.map);}
+        if(object.geometry)unique.add(object.geometry);
       });
       for(const material of Object.values(props.phoneMaterials)){material.map?.dispose();material.dispose();}
       for (const resource of unique) resource.dispose();
