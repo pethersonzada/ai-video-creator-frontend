@@ -61,6 +61,22 @@ public class AvcNative extends Plugin {
         c.updateAAD(name.getBytes(StandardCharsets.UTF_8));
         return new String(c.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
     }
+    @PluginMethod public void screenCapture(PluginCall call){
+        if(!(getActivity() instanceof MainActivity)){call.reject("Proteção de tela indisponível");return;}
+        final MainActivity activity=(MainActivity)getActivity();
+        activity.runOnUiThread(()->{
+            try{
+                Boolean allowed=call.getBoolean("allowed");
+                Boolean sensitive=call.getBoolean("sensitive");
+                if(call.getData().has("allowed")&&allowed==null||call.getData().has("sensitive")&&sensitive==null||allowed!=null&&sensitive==null)throw new IllegalArgumentException("Invalid policy");
+                if(sensitive!=null)activity.updateCapturePolicy(allowed,sensitive);
+                JSObject result=new JSObject();
+                result.put("allowed",activity.captureAllowed());
+                result.put("protected",activity.captureProtected());
+                call.resolve(result);
+            }catch(Exception e){call.reject("Não foi possível alterar a proteção de tela");}
+        });
+    }
     @PluginMethod public void saveSession(PluginCall call){
         String t=call.getString("token");if(t==null||!t.matches("[A-Za-z0-9_-]{32,128}")){call.reject("Sessão inválida");return;}
         try{put("session",t);call.resolve();}catch(Exception e){call.reject("Cofre indisponível");}
