@@ -13,7 +13,7 @@ body[data-account=signed-out] .account-settings>.avc-brand,body[data-account=sig
 .auth-shell .auth-intro p{font-size:14px;color:#b7b2bb;line-height:1.5;margin:0}
 .auth-shell form{display:grid;gap:16px;margin:0;border:0;padding:0;background:none}
 .auth-shell .auth-field{display:grid;gap:7px;color:#d9d4dd;font-size:13px;font-weight:600;margin:0;min-width:0}
-.auth-shell .auth-field input{width:100%;box-sizing:border-box;border:1px solid #53505a;border-radius:12px;padding:15px 14px;min-height:54px;font:400 16px/1.25 inherit;color:#f3f0e9;background:#19191e;margin:0;outline:none}
+.auth-shell .auth-field input{width:100%;box-sizing:border-box;border:1px solid #53505a;border-radius:12px;padding:15px 14px;min-height:54px;font-family:inherit;font-size:16px;font-weight:400;line-height:1.25;color:#f3f0e9;background:#19191e;margin:0;outline:none}
 .auth-shell .auth-field input:focus{border-color:#efbe76;box-shadow:0 0 0 1px #efbe76}
 .auth-shell input[aria-invalid=true]{border-color:#f1a0a0}
 .auth-shell .auth-password{position:relative;display:block}
@@ -41,3 +41,5 @@ body[data-account=signed-out] .account-settings>.avc-brand,body[data-account=sig
 @media(min-width:700px) and (min-height:760px){.auth-shell{padding-top:clamp(48px,10vh,112px);padding-bottom:32px}}
 @media(max-height:730px){.auth-brand{margin-bottom:26px}.auth-shell{padding-top:max(20px,env(safe-area-inset-top))}.auth-intro{margin-bottom:18px}.auth-shell form{gap:12px}.auth-divider{margin:16px 0}}
 @media(prefers-reduced-motion:reduce){.auth-shell [data-auth-view]{animation:none!important}}
+
+.auth-shell [data-google-public]{border:0!important;padding:0!important;margin:0!important}.auth-shell .auth-feedback[role=status]{color:#f1b2a6;margin:14px 0 0}.auth-shell .auth-password button{margin:0}.auth-shell .auth-primary:hover:not(:disabled){background:#ffd391!important;color:#22180e!important}.auth-shell .auth-google:hover:not(:disabled){background:#25242b}.auth-shell .auth-back{min-height:44px}.auth-shell .auth-footer{margin-top:auto}

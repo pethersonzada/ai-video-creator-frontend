@@ -140,13 +140,13 @@ jobs:
           sleep 15
           adb shell uiautomator dump /sdcard/window.xml
           adb pull /sdcard/window.xml emulator-login.xml
-          grep -q 'Entrar no estúdio' emulator-login.xml
+          grep -q 'Acesse seu estúdio privado.' emulator-login.xml
           ! grep -q 'Qual é a sua próxima história' emulator-login.xml
           adb shell "am start -a android.intent.action.VIEW -d 'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid&code=invalid' -p com.petherson.avc"
           sleep 4
           adb shell uiautomator dump /sdcard/window.xml
           adb pull /sdcard/window.xml emulator-invalid-return.xml
-          grep -q 'Entrar no estúdio' emulator-invalid-return.xml
+          grep -q 'Acesse seu estúdio privado.' emulator-invalid-return.xml
           adb install -r app-debug-androidTest.apk
           adb shell am instrument -w com.petherson.avc.test/com.petherson.avc.CodecProbe | tee emulator-codec.log
           grep -q 'INSTRUMENTATION_CODE: 0' emulator-codec.log

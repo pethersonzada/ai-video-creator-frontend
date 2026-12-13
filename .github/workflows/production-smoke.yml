@@ -2,13 +2,13 @@ name: Production Studio P0 browser smoke
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['web/studio/production-*.js','web/studio/main.js','web/studio/multi.js','web/studio/refinement.css','web/visual-review/production.mjs','.github/workflows/production-smoke.yml']
+    paths: ['web/studio/production-*.js','web/studio/main.js','web/studio/auth*','web/studio/workspace.js','web/visual-review/authentication.mjs','web/studio/multi.js','web/studio/refinement.css','web/visual-review/production.mjs','.github/workflows/production-smoke.yml']
 permissions:
   contents: read
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -24,10 +24,13 @@ jobs:
           npx playwright install --with-deps chromium
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/production-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node visual-review/authentication.mjs
           node visual-review/production.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: production-p0-browser-fixtures
-          path: production-artifacts/
+          path: |
+            production-artifacts/
+            auth-artifacts/
           retention-days: 14
