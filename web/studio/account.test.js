@@ -25,3 +25,22 @@ test('expired session is cleared',async()=>{
 });
 
 test('session cannot be sent to another origin or non-API path',async()=>{const c=createAccountClient('https://example.com',async()=>{throw Error('network must not be called')});await assert.rejects(c.api('//evil.invalid/api/test'),/Rota/);await assert.rejects(c.api('/api/../other'),/Rota/);});
+
+test('native vault persists and restores a session; expired tokens are removed without clearing pending OAuth',async()=>{
+ const token='a'.repeat(43);let stored=null,cleared=0,oauthCleared=0,expired=false;
+ const vault={saveSession:async v=>{stored=v},readSession:async()=>stored,clearStoredSession:async()=>{stored=null;cleared++},clearSession:async()=>{stored=null;oauthCleared++}};
+ const fetcher=async(url,options)=>{
+  if(url.pathname.endsWith('/login'))return {ok:true,json:async()=>({token,username:'fixture',admin:false})};
+  assert.equal(options.headers.Authorization,'Bearer '+token);
+  if(expired)return {ok:false,status:401,json:async()=>({detail:'Sessão expirada.'})};
+  return {ok:true,json:async()=>({username:'fixture',admin:false})};
+ };
+ const a=createAccountClient('https://example.com',fetcher,vault);
+ await a.authenticate('login',{});await a.persist();assert.deepEqual(stored,{token});
+ const b=createAccountClient('https://example.com',fetcher,vault);
+ assert.equal((await b.restore()).username,'fixture');assert.equal(b.hasSession(),true);
+ expired=true;
+ const c=createAccountClient('https://example.com',fetcher,vault);
+ await assert.rejects(c.restore(),/Sessão expirada/);
+ assert.equal(c.hasSession(),false);assert.equal(stored,null);assert.ok(cleared>=1);assert.equal(oauthCleared,0);
+});
