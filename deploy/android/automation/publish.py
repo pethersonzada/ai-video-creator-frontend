@@ -45,6 +45,81 @@ def atomic_write(path,data,mode=0o644):
     fd=os.open(path.parent,os.O_DIRECTORY)
     try:os.fsync(fd)
     finally:os.close(fd)
+
+# Only the reviewed recovery of candidate 27 is eligible for independent emulator evidence.
+# Do not accept arbitrary workflow IDs, caller-supplied reports or a new source revision.
+RECOVERY27={
+    "source_run":49161051144,
+    "source_commit":"70836efa0c75c03eb2aafeb9a0b0ef8fd417a492",
+    "run":49165647471,
+    "commit":"a4b474c58d96fdb167a0804d04e8b5b8aad6dfd9",
+    "branch":"ci/android-27-recheck",
+    "path":".github/workflows/android-27-recheck.yml",
+    "artifacts":[
+        {"id":16695594492,"name":"android-private-candidate","sha256":"d4ad076fc651062ac41a4315df2e2cfc793b543b7864d4662c7ac31b38511b19"},
+        {"id":16696471250,"name":"android-instrumentation","sha256":"d2864869e27f35bbca681ec57bf74d0f5b5cda4d10f7b45c59b5cedc2e286637"}
+    ]
+}
+def bound_artifact(meta,run,commit,name):
+    require(meta["name"]==name and not meta["expired"],"Wrong or expired evidence artifact")
+    require(meta["workflow_run"]["id"]==run and meta["workflow_run"]["head_sha"]==commit,"Evidence artifact provenance mismatch")
+    require(0<meta["size_in_bytes"]<=LIMIT and re.fullmatch(r"sha256:[0-9a-f]{64}",meta.get("digest","")),"Missing evidence digest")
+def read_evidence_json(z,name):
+    require(z.namelist().count(name)==1,"Missing or duplicate evidence member")
+    i=z.getinfo(name)
+    require(0<i.file_size<=65536 and not stat.S_ISLNK(i.external_attr>>16),"Invalid evidence member")
+    return json.loads(z.read(i))
+def verify_recovery27(approval,build,jobs,art,token):
+    p=RECOVERY27
+    require(approval["run_id"]==p["source_run"] and approval["commit"]==p["source_commit"],"Independent recovery not authorized for this candidate")
+    require(build["conclusion"]=="failure","Unexpected original run result")
+    failed=[j for j in jobs if j["conclusion"]!="success"]
+    require(len(failed)==1 and failed[0]["name"]=="emulator" and failed[0]["conclusion"]=="failure","Original emulator failure not isolated")
+    require([x["name"] for x in failed[0]["steps"] if x["conclusion"]=="failure"]==["Install Android emulator SDK"],"Unexpected original failure stage")
+    require(art["id"]==p["artifacts"][0]["id"] and art["digest"]=="sha256:"+p["artifacts"][0]["sha256"],"Different candidate artifact")
+    for original in p["artifacts"]:
+        meta=api("/actions/artifacts/"+str(original["id"]),token)
+        bound_artifact(meta,p["source_run"],p["source_commit"],original["name"])
+        require(meta["id"]==original["id"] and meta["digest"]=="sha256:"+original["sha256"],"Original artifact digest mismatch")
+    r=api("/actions/runs/"+str(p["run"]),token)
+    require(r["id"]==p["run"] and r["head_sha"]==p["commit"] and r["head_branch"]==p["branch"] and r["head_repository"]["full_name"]==REPO and r["path"].split("@")[0]==p["path"],"Recovery workflow provenance mismatch")
+    require(r["event"]=="push" and r["actor"]["login"]==OWNER and r["triggering_actor"]["login"]==OWNER and r["status"]=="completed" and r["conclusion"]=="success","Recovery workflow not approved")
+    require(r.get("run_attempt",1)==1,"Unexpected recovery attempt")
+    recovery_jobs=api("/actions/runs/"+str(p["run"])+"/jobs?per_page=100",token)["jobs"]
+    required_steps={
+        "Confirm owner budget approval and unchanged test source",
+        "Host dependencies, resources and KVM preflight",
+        "Install Android emulator SDK",
+        "Verify installed Android SDK",
+        "Retrieve original signed-test and unsigned APK artifacts",
+        "Execute unchanged mandatory emulator suite on candidate 27"
+    }
+    require(len(recovery_jobs)==1 and recovery_jobs[0]["name"]=="emulator-recheck" and recovery_jobs[0]["conclusion"]=="success","Recovery emulator not approved")
+    passed={s["name"] for s in recovery_jobs[0]["steps"] if s["conclusion"]=="success"}
+    require(required_steps<=passed,"Recovery mandatory step missing")
+    evidence=api("/actions/runs/"+str(p["run"])+"/artifacts?per_page=100",token)["artifacts"]
+    matches=[x for x in evidence if x["name"]=="android-27-recheck-evidence" and not x["expired"]]
+    require(len(matches)==1,"Ambiguous or missing recovery evidence")
+    e=api("/actions/artifacts/"+str(matches[0]["id"]),token)
+    bound_artifact(e,p["run"],p["commit"],"android-27-recheck-evidence")
+    require(e["id"]==matches[0]["id"] and e["digest"]==matches[0]["digest"],"Evidence metadata mismatch")
+    with tempfile.TemporaryDirectory(prefix="recovery-evidence-",dir=STATE) as d:
+        archive=pathlib.Path(d)/"evidence.zip"
+        with get(API+"/actions/artifacts/"+str(e["id"])+"/zip",token) as response, archive.open("xb") as out:
+            total=0
+            for chunk in iter(lambda:response.read(65536),b""):
+                total+=len(chunk);require(total<=LIMIT,"Evidence ZIP too large");out.write(chunk)
+        require(sha(archive)==e["digest"].split(":")[1],"Recovery evidence ZIP digest mismatch")
+        with zipfile.ZipFile(archive) as z:
+            provenance_report=read_evidence_json(z,"recheck-provenance.json")
+            report=read_evidence_json(z,"report.json")
+    require(provenance_report["source_run"]==p["source_run"] and provenance_report["source_commit"]==p["source_commit"] and provenance_report["recheck_run"]==str(p["run"]) and provenance_report["recheck_commit"]==p["commit"] and provenance_report["artifacts"]==p["artifacts"] and provenance_report["publication_authorized"] is False,"Recovery report not bound to candidate")
+    require(report["commit"]==p["source_commit"] and report["status"]=="passed" and report["api"]==35 and report["abi"]=="x86_64" and report["data_partition_mb"]==3072 and report["host"]["kvm"] is True,"Invalid emulator report")
+    phases={"artifact_integrity","A_infrastructure","B_application","C_update","D_audiovisual"}
+    require(set(report["phases"])==phases and all(report["phases"][name]["status"]=="passed" for name in phases),"Mandatory recovery phase missing or failed")
+    require(any(x["status"]=="booted" for x in report["attempts"]),"Android boot not proven")
+    syslog.syslog(syslog.LOG_INFO,"Verified independent emulator recovery "+str(p["run"])+" evidence "+str(e["id"])+" "+e["digest"]+" original commit "+p["source_commit"])
+
 def verify_approval(req,token):
     a=api("/actions/runs/"+str(req["approval_run"]),token)
     require(a["event"]=="push" and a["actor"]["login"]==OWNER and a["triggering_actor"]["login"]==OWNER and a["status"]=="in_progress","Owner approval run required")
@@ -56,9 +131,12 @@ def verify_approval(req,token):
     require(type(approval["run_id"]) is int and approval["run_id"]>0 and re.fullmatch("[0-9a-f]{40}",approval["commit"]),"Invalid approval")
     build=api("/actions/runs/"+str(approval["run_id"]),token)
     provenance(build,approval["commit"],".github/workflows/android-candidate.yml")
-    require(build["status"]=="completed" and build["conclusion"]=="success","Android workflow not approved")
+    require(build["status"]=="completed","Android workflow not completed")
     jobs=api("/actions/runs/"+str(approval["run_id"])+"/jobs?per_page=100",token)["jobs"]
-    for job in ("apk","emulator"):require(any(j["name"]==job and j["conclusion"]=="success" for j in jobs),"Missing successful "+job)
+    require(any(j["name"]=="apk" and j["conclusion"]=="success" for j in jobs),"Missing successful apk")
+    same_run=build["conclusion"]=="success" and any(j["name"]=="emulator" and j["conclusion"]=="success" for j in jobs)
+    if not same_run:
+        require(approval["run_id"]==RECOVERY27["source_run"] and approval["commit"]==RECOVERY27["source_commit"],"Android workflow not approved")
     checks=api("/actions/workflows/452443493/runs?head_sha="+approval["commit"]+"&status=success&per_page=100",token)["workflow_runs"]
     require(any(x["head_sha"]==approval["commit"] and x["head_branch"]==BRANCH and x["conclusion"]=="success" for x in checks),"Missing browser smoke test")
     native=api("/actions/workflows/452624939/runs?head_sha="+approval["commit"]+"&status=success&per_page=100",token)["workflow_runs"]
@@ -68,6 +146,7 @@ def verify_approval(req,token):
     require(len(matches)==1,"Ambiguous or expired artifact")
     art=matches[0]
     require(0<art["size_in_bytes"]<=LIMIT and re.fullmatch("sha256:[0-9a-f]{64}",art.get("digest","")),"Missing artifact digest")
+    if not same_run:verify_recovery27(approval,build,jobs,art,token)
     return approval,art
 def fetch_apk(token,approval,art,work):
     archive=work/"candidate.zip"
