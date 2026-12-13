@@ -1,2 +1,2 @@
 ZERO-BUDGET-CONFIRMED
-Recovery: reclaim disposable runner disk after preflight failure 49164903272.
+Recovery: display-only CI correction after WebView callback timeout in 49165647471. Original APKs and instrumentation unchanged.
