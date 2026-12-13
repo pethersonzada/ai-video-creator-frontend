@@ -1,4 +1,5 @@
 import './style.css';
+import './refinement.js';
 import { mountWorkspace } from './workspace.js';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
@@ -437,7 +438,7 @@ try{
   preferencesTitle.textContent = 'Preferências do estúdio';
   preferences.append(preferencesTitle);
   const preferenceFields = [
-    ['duration', 'Duração'], ['voice', 'Voz'], ['world-style', 'Ambiente'], ['size', 'Resolução MP4'],
+    ['duration', 'Duração'], ['voice', 'Voz'], ['world-style', 'Ambiente'], ['size', 'Resolução MP4'], ['multi-mode', 'Estratégia de geração'],
   ].map(([id, label]) => {
     const source = get(id);
     const wrapper = document.createElement('label');

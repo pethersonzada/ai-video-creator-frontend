@@ -2,7 +2,8 @@ name: Visual review — charcoal studio
 on:
   push:
     branches: [feat/impeccable-ux-overhaul]
-    paths: ['web/studio.html','web/studio/**','DESIGN.md','.github/workflows/visual-review.yml']
+    paths: ['web/studio.html','web/studio/**','web/visual-review/**','DESIGN.md','.github/workflows/visual-review.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -11,87 +12,42 @@ concurrency:
 jobs:
   screenshots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: web
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install official Impeccable skill at reviewed revision
+        run: |
+          mkdir -p "$RUNNER_TEMP/impeccable" .agents/skills web/visual-review/captures
+          git -C "$RUNNER_TEMP/impeccable" init
+          git -C "$RUNNER_TEMP/impeccable" fetch --depth=1 https://github.com/pbakaus/impeccable.git 6a5c946804d4429fbc04662917b5f1d1cd276be9
+          git -C "$RUNNER_TEMP/impeccable" checkout --detach FETCH_HEAD
+          cp -R "$RUNNER_TEMP/impeccable/.agents/skills/impeccable" .agents/skills/
+          test -s .agents/skills/impeccable/SKILL.md
+          .agents/skills/impeccable/scripts/impeccable context | tee web/visual-review/captures/impeccable-context.txt
+          set +e
+          .agents/skills/impeccable/scripts/impeccable detect --json web/studio > web/visual-review/captures/impeccable-source.json
+          code=$?
+          set -e
+          test "$code" -eq 0 || test "$code" -eq 2
       - name: Build and unit tests
+        working-directory: web
         run: |
           npm ci --no-audit --no-fund
-          npm test
-          VITE_API_URL=http://127.0.0.1:4173 npm run build
+          npm test | tee visual-review/captures/unit-tests.txt
+          VITE_API_URL=http://127.0.0.1:4173 npm run build | tee visual-review/captures/build.txt
           npm install --no-save --package-lock=false --no-audit --no-fund playwright
           npx playwright install --with-deps chromium
       - name: Capture actual studio in Chromium (private API fixtures)
+        working-directory: web
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/studio-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
-          node --input-type=module <<'JS'
-          import { chromium } from 'playwright';
-          import fs from 'node:fs/promises';
-          import assert from 'node:assert/strict';
-          const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-          await fs.mkdir('visual-review',{recursive:true});
-          const base='http://127.0.0.1:4173/studio.html';
-          for(const [width,height] of [[390,844],[1440,900]]){
-            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-            const failures=[];
-            page.on('pageerror',e=>failures.push(e.message));
-            await page.route('**/api/**',async route=>{
-              const p=new URL(route.request().url()).pathname;
-              let value={};
-              if(p.endsWith('/google/status')) value={enabled:true};
-              else if(p.endsWith('/auth/login')) value={token:'visual-fixture-only',username:'revisao',admin:false};
-              else if(p.endsWith('/google/profile')) value={linked:false};
-              else if(p.endsWith('/projects')) value=[{id:1,title:'Projeto de revisão'},{id:2,title:'Roteiro em desenvolvimento'}];
-              else if(p.endsWith('/ai/providers')) value={providers:[{id:'openrouter',configured:false,allowed_models:['modelo-exemplo:free'],models:[],enabled:false,rpm:5,rpd:20},{id:'groq',configured:false,allowed_models:[],models:[]},{id:'cerebras',configured:false,allowed_models:[],models:[]},{id:'chatgpt'}],ratings:[]};
-              else if(p.endsWith('/ai/usage')||p.endsWith('/jobs')) value=[];
-              await route.fulfill({json:value});
-            });
-            const snap=async(name)=>{
-              await page.evaluate(()=>document.fonts.ready);
-              await page.waitForTimeout(250);
-              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'overflow '+name+' '+width);
-              await page.screenshot({path:'visual-review/'+width+'-'+name+'.png',fullPage:true});
-            };
-            await page.goto(base+'#inicio');
-            await page.locator('#current-thumb:not([hidden])').waitFor({timeout:30000});
-            await snap('inicio');
-            await page.locator('[data-route-link=estudio]').click();
-            await page.locator('#sequence button').first().waitFor();
-            assert.ok(await page.locator('#sequence canvas').count()>0);
-            await snap('estudio');
-            await page.locator('#sequence button').nth(1).click();
-            assert.equal(await page.locator('#sequence button').nth(1).getAttribute('aria-pressed'),'true');
-            await page.locator('#timeline-seek').fill('600');
-            if(width<761){await page.locator('[data-studio-view=script]').click();await snap('roteiro');}
-            await page.locator('[data-route-link=conta]').click();
-            await page.locator('[data-login]').waitFor();
-            await snap('login');
-            await page.locator('[data-login] input[name=username]').fill('revisao');
-            await page.locator('[data-login] input[name=password]').fill('fixture-only-password');
-            await page.locator('[data-login] button').click();
-            await page.locator('[data-private]').waitFor();
-            await snap('perfil-fixture');
-            await page.getByRole('button',{name:'Provedores',exact:true}).click();
-            await page.getByRole('button',{name:'Consultar provedores',exact:true}).click();
-            await page.locator('[data-providers] fieldset').first().waitFor();
-            await snap('provedores-fixture');
-            await page.getByRole('button',{name:'Consumo',exact:true}).click();
-            await snap('consumo-fixture');
-            await page.locator('[data-route-link=projetos]').click();
-            await page.locator('.project-item').first().waitFor();
-            await snap('projetos-fixture');
-            assert.deepEqual(failures,[]);
-            await page.close();
-          }
-          await browser.close();
-          await fs.writeFile('visual-review/README.txt','Capturas do build real em Chromium. Login autenticado, projetos e provedores usam respostas de API de teste; sem credenciais reais ou inferência. A timeline representa tempos estimados antes da síntese de áudio.\n');
-          JS
+          node visual-review/refinement.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: charcoal-studio-real-browser
-          path: web/visual-review/
+          path: web/visual-review/captures/
+          retention-days: 14

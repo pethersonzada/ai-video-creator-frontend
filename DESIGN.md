@@ -12,5 +12,8 @@ Estúdio: monitor de vídeo central, timeline com quadros reais, seleção de ce
 
 Conta: autenticação individual com quadro do próprio motor, botão oficial Google preservado, perfil e segurança, provedores, consumo e preferências em contextos próprios. Nenhum contrato de autenticação ou segredo é modificado. Miniaturas privadas são limpas no logout.
 
+## Refinamento da interface
+Conta sem cartão envolvente; navegação lateral no desktop e categorias individuais no celular. Confirmação de senha somente durante vinculação/desvinculação. Provedores com divulgação progressiva, sem expor credenciais. Biblioteca em galeria, pesquisa e ordenação por título; miniaturas reais em memória, sem persistir dados privados no disco. Editor de falas por cena sem alterar coreografias; texto e JSON continuam disponíveis. Preferências são temporárias e vinculadas aos controles do estúdio. O símbolo usa dois cantos de enquadramento e um triângulo; âmbar com texto escuro para ação primária. Estados de autorização, consumo e projeto derivam do backend, não de estimativas fictícias.
+
 ## Verificação
-Impeccable: princípios de craft-floor e Operate consultados. O launcher local não estava disponível neste ambiente. A direção visual foi explicitamente solicitada; o ambiente de validação deve usar o build real em Chromium. Capturas autenticadas com fixtures devem ser identificadas como tal. Nenhuma publicação na Vercel antes da aprovação visual.
+Impeccable oficial, modo Operate: craft-floor, critique, audit e polish. O workflow visual-review instala a skill e executa o launcher e detector; os testes Playwright capturam o build local em sete larguras. Os endpoints privados são interceptados com fixtures identificadas, sem OAuth real ou inferência paga. Aprovação estética depende da inspeção das imagens. A branch permanece excluída de deployments Vercel; nenhum merge automático.
