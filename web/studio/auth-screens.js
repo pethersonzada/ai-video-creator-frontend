@@ -12,7 +12,7 @@ export const authMarkup=`<div class="auth-shell" data-auth-shell>
 <section data-auth-view="register" data-register hidden aria-labelledby="auth-register-title"><button class="auth-back" type="button" data-auth-back>‹ Voltar</button><div class="auth-intro"><h1 id="auth-register-title" tabindex="-1">Criar conta</h1><p>Cadastro restrito a pessoas convidadas.</p></div><form data-signup novalidate>${identity()}${credentials()}<button class="auth-primary" type="submit">Criar conta</button></form></section>
 <section data-auth-view="enroll" hidden aria-labelledby="auth-enroll-title"><button class="auth-back" type="button" data-enroll-cancel>‹ Voltar</button><div class="auth-intro"><h1 id="auth-enroll-title" tabindex="-1">Concluir cadastro</h1><p data-enroll-name>Google verificado. Informe seu convite.</p></div><form data-enroll novalidate>${identity()}${credentials()}<button class="auth-primary" type="submit">Criar conta vinculada</button></form></section>
 <p class="auth-feedback" role="status" aria-live="polite" data-auth-status></p>
-<footer class="auth-footer"><a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Privacidade</a><span data-auth-recovery></span></footer></div>`;
+<footer class="auth-footer"><a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Privacidade</a><div data-auth-recovery></div><div data-auth-capture></div></footer></div>`;
 export function mountAuthScreens(settings,{isSignedIn,isBusy,onCancelEnroll}){
  const shell=settings.querySelector('[data-auth-shell]'),views=[...shell.querySelectorAll('[data-auth-view]')],feedback=shell.querySelector('[data-auth-status]');
  let current='login',emailRegistration=false;
