@@ -1,0 +1,85 @@
+name: Android private candidate APK
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['web/android-source/**','web/capacitor.config.json','web/studio/**','web/studio.html','web/oauth-google.html','web/index.html','.github/workflows/android-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VITE_API_URL: ${{ vars.AVC_ANDROID_API_URL || 'https://137-131-243-114.sslip.io' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Java and Android SDK
+        run: |
+          if [ -n "${JAVA_HOME_21_X64:-}" ]; then echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"; echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"; fi
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Build bundled web assets and native APK
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          bash android-source/prepare.sh
+          cd android
+          ./gradlew --no-daemon assembleDebug
+      - name: Verify APK and certificate
+        run: |
+          mkdir -p android-artifacts
+          cp web/android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/ai-video-creator-test.apk
+          cp web/package-lock.json android-artifacts/android-package-lock.json
+          cd android-artifacts
+          sha256sum ai-video-creator-test.apk > SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs ai-video-creator-test.apk > signing.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ai-video-creator-test.apk > manifest.txt
+          unzip -l ai-video-creator-test.apk | grep 'assets/public/studio.html'
+          unzip -p ai-video-creator-test.apk assets/public/studio.html | grep -q 'data-account="checking"'
+          printf '%s\n' "${GITHUB_SHA}" > revision.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-private-candidate
+          path: android-artifacts/
+          retention-days: 14
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-private-candidate
+      - name: Boot Android emulator and verify private login
+        run: |
+          set -euo pipefail
+          sdkmanager --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --force --name avc-ci --package "system-images;android-35;google_apis;x86_64"
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          emulator -avd avc-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/avc-emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb install -r ai-video-creator-test.apk
+          adb shell am start -n com.petherson.avc/.MainActivity
+          sleep 15
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml emulator-login.xml
+          grep -q 'Entrar no estúdio' emulator-login.xml
+          ! grep -q 'Qual é a sua próxima história' emulator-login.xml
+          adb shell am start -a android.intent.action.VIEW -d 'com.petherson.avc://oauth/return?state=invalid&code=invalid' com.petherson.avc
+          sleep 4
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml emulator-invalid-return.xml
+          grep -q 'Entrar no estúdio' emulator-invalid-return.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-emulator-evidence
+          path: emulator-*.xml
+          retention-days: 14
