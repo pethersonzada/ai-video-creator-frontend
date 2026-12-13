@@ -50,7 +50,7 @@ jobs:
   emulator:
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -64,10 +64,21 @@ jobs:
         run: |
           set -euo pipefail
           echo no | avdmanager create avd --force --name avc-ci --package "system-images;android-35;google_apis;x86_64"
-          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-          emulator -avd avc-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/avc-emulator.log 2>&1 &
-          timeout 240 adb wait-for-device
-          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          accel=off
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            if emulator -accel-check > emulator-accel.log 2>&1; then accel=on; fi
+          fi
+          printf 'accel=%s\n' "$accel" >> emulator-accel.log
+          emulator -avd avc-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel "$accel" > emulator-boot.log 2>&1 &
+          pid=$!
+          trap 'adb logcat -d -t 400 > emulator-logcat.log 2>&1 || true; tail -n 80 emulator-boot.log || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 150); do
+            kill -0 "$pid" || { echo "Emulator exited before boot"; exit 1; }
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
+            sleep 4
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb install -r ai-video-creator-test.apk
           adb shell am start -n com.petherson.avc/.MainActivity
           sleep 15
@@ -84,5 +95,7 @@ jobs:
         if: always()
         with:
           name: android-emulator-evidence
-          path: emulator-*.xml
+          path: |
+            emulator-*.xml
+            emulator-*.log
           retention-days: 14
