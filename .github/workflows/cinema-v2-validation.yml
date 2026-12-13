@@ -2,6 +2,7 @@ name: Cinema V2 — voice, animation and film
 on:
   push:
     branches: [feat/cinema-engine-v2]
+    paths: ['web/studio/**','web/package*.json','.github/workflows/cinema-v2-validation.yml','!web/studio/account*','!web/studio/native*','!web/studio/oauth-return.js','!web/studio/clear-oauth-return.js','!web/studio/production*','!web/studio/workspace.js','!web/studio/refinement*']
   workflow_dispatch:
 permissions:
   contents: read

@@ -29,12 +29,14 @@ jobs:
           npm test
           bash android-source/prepare.sh
           cd android
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Verify APK and certificate
         run: |
           mkdir -p android-artifacts
           cp web/android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/ai-video-creator-test.apk
           cp web/package-lock.json android-artifacts/android-package-lock.json
+          mkdir -p android-instrumentation
+          cp web/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk android-instrumentation/
           cd android-artifacts
           sha256sum ai-video-creator-test.apk > SHA256SUMS
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs ai-video-creator-test.apk > signing.txt
@@ -47,6 +49,11 @@ jobs:
           name: android-private-candidate
           path: android-artifacts/
           retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-instrumentation
+          path: android-instrumentation/
+          retention-days: 7
   emulator:
     needs: apk
     runs-on: ubuntu-24.04
@@ -60,6 +67,9 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-private-candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-instrumentation
       - name: Boot Android emulator and verify private login
         run: |
           set -euo pipefail
@@ -86,11 +96,20 @@ jobs:
           adb pull /sdcard/window.xml emulator-login.xml
           grep -q 'Entrar no estúdio' emulator-login.xml
           ! grep -q 'Qual é a sua próxima história' emulator-login.xml
-          adb shell am start -a android.intent.action.VIEW -d 'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid\&code=invalid' com.petherson.avc
+          adb shell "am start -a android.intent.action.VIEW -d 'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid&code=invalid' -p com.petherson.avc"
           sleep 4
           adb shell uiautomator dump /sdcard/window.xml
           adb pull /sdcard/window.xml emulator-invalid-return.xml
           grep -q 'Entrar no estúdio' emulator-invalid-return.xml
+          adb install -r app-debug-androidTest.apk
+          adb shell am instrument -w com.petherson.avc.test/com.petherson.avc.CodecProbe | tee emulator-codec.log
+          grep -q 'INSTRUMENTATION_CODE: 0' emulator-codec.log
+          adb exec-out run-as com.petherson.avc cat cache/codec-proof.mp4 > emulator-codec.mp4
+          test -s emulator-codec.mp4
+          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffprobe -v error -show_streams -show_format -of json emulator-codec.mp4 > emulator-codec.json
+          ffmpeg -v error -xerror -i emulator-codec.mp4 -f null -
+          python3 -c 'import json;d=json.load(open("emulator-codec.json"));v,a=next(x for x in d["streams"] if x["codec_type"]=="video"),next(x for x in d["streams"] if x["codec_type"]=="audio");assert v["codec_name"]=="h264" and a["codec_name"]=="aac" and v["width"]==320 and v["height"]==576 and 2.8<float(d["format"]["duration"])<3.3'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -98,4 +117,6 @@ jobs:
           path: |
             emulator-*.xml
             emulator-*.log
+            emulator-*.mp4
+            emulator-*.json
           retention-days: 14

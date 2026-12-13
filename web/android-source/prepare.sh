@@ -7,5 +7,7 @@ npm run build
 test -f dist/studio.html
 npx --no-install cap add android
 cp android-source/*.java android/app/src/main/java/com/petherson/avc/
+mkdir -p android/app/src/androidTest/java/com/petherson/avc
+cp android-source/CodecProbe.java.test android/app/src/androidTest/java/com/petherson/avc/CodecProbe.java
 python3 android-source/configure.py
 npx --no-install cap sync android

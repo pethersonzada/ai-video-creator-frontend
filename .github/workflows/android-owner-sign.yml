@@ -10,7 +10,7 @@ jobs:
     environment: android-signing
     env:
       VITE_API_URL: ${{ vars.AVC_ANDROID_API_URL }}
-      AVC_VERSION_CODE: ${{ vars.AVC_VERSION_CODE || '1000' }}
+      AVC_VERSION_BASE: ${{ vars.AVC_VERSION_BASE || '1000' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -19,6 +19,8 @@ jobs:
         run: |
           [[ "$VITE_API_URL" == https://* ]]
           [[ "${GITHUB_REF}" == refs/heads/feat/cinema-engine-v2 ]]
+          [[ "$AVC_VERSION_BASE" =~ ^[0-9]+$ ]]
+          echo "AVC_VERSION_CODE=$((AVC_VERSION_BASE + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Install SDK
         run: bash web/android-source/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Build release without signing secrets

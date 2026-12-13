@@ -19,4 +19,6 @@ code=int(os.getenv('AVC_VERSION_CODE',os.getenv('GITHUB_RUN_NUMBER','1')))
 assert 1<=code<2100000000
 s=re.sub(r'versionCode\s+\d+',f'versionCode {code}',s,count=1)
 s=re.sub(r'versionName\s+"[^"]+"','versionName "0.1.0-exp.'+str(code)+'"',s,count=1)
+s=re.sub(r'testInstrumentationRunner\s+"[^"]+"','testInstrumentationRunner "com.petherson.avc.CodecProbe"',s,count=1)
+if 'testInstrumentationRunner "com.petherson.avc.CodecProbe"' not in s:raise RuntimeError('Instrumentation runner not configured')
 p.write_text(s)
