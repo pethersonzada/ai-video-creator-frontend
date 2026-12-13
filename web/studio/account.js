@@ -20,7 +20,9 @@ export function createAccountClient(endpoint,fetcher=fetch){
       if(authenticated&&r.status===401){session=null;revision++;}
       throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
     }
-    return r.json();
+    const data=await r.json();
+    if(epoch!==revision)throw Error('Sessão alterada.');
+    return data;
   }
   async function authenticate(mode,body){
     if(session)throw Error('Encerre a sessão atual antes de entrar.');
