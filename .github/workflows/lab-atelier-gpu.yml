@@ -41,7 +41,7 @@ jobs:
           (folder/'kernel-metadata.json').write_text(json.dumps(meta))
           (folder/'id').write_text(meta['id'])
           PY
-          /tmp/atelier-kaggle-cli/bin/kaggle kernels push -p /tmp/atelier-kernel --accelerator NvidiaTeslaT4 --timeout 900
+          /tmp/atelier-kaggle-cli/bin/kaggle kernels push -p /tmp/atelier-kernel --accelerator NvidiaTeslaT4 --timeout 930
       - name: Collect research evidence
         run: |
           cli=/tmp/atelier-kaggle-cli/bin/kaggle

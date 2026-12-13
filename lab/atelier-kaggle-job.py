@@ -40,6 +40,11 @@ def browser():
     result={}
     if run("browser-install",[sys.executable,"-m","pip","install","-q","playwright==1.56.0"],70)["exit"]:
         return {"error":"Playwright install failed"}
+    dependencies=run("chromium-deps",[sys.executable,"-m","playwright","install-deps","chromium"],155)
+    if dependencies["exit"]:
+        run("apt-update",["apt-get","update","-qq"],75)
+        run("apt-chromium",["apt-get","install","-y","-qq","libatk1.0-0t64","libatk-bridge2.0-0t64",
+                             "libatspi2.0-0t64","libxcomposite1","libvulkan1"],95)
     if run("chromium-install",[sys.executable,"-m","playwright","install","chromium"],120)["exit"]:
         return {"error":"Chromium install failed"}
     tar=ROOT/"three.tgz"
@@ -93,9 +98,10 @@ def blender():
         env=os.environ.copy()
         env["CUDA_VISIBLE_DEVICES"]=device
         if engine=="eevee":env["EGL_PLATFORM"]="device"
-        base=[exe,"-b","-t","2","--python-exit-code","1","-P",str(source),"--",engine,str(OUTPUT/(name+".json"))]
+        backend=["--gpu-backend","vulkan","--debug-gpu"] if name.endswith("vulkan") else []
+        base=[exe,"-b",*backend,"-t","2","--python-exit-code","1","-P",str(source),"--",engine,str(OUTPUT/(name+".json"))]
         return run(name,base,timeouts["blender"],env)
-    result["eevee"]=invoke("eevee","eevee","0")
+    result["eevee-vulkan"]=invoke("eevee-vulkan","eevee","0")
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs=[pool.submit(invoke,"cycles-cuda-"+device,"CUDA",device) for device in ("0","1")]
         result["cycles-parallel"]=[job.result() for job in jobs]
@@ -111,7 +117,14 @@ def voice():
     code.write_text(EMBEDDED["atelier-cuda-voice.py"])
     env=os.environ.copy()
     env["CUDA_VISIBLE_DEVICES"]="0"
-    result=run("kokoro-cuda",[sys.executable,str(code),str(OUTPUT/"kokoro-cuda.json")],165,env)
+    libs=ROOT/"onnx-cuda-libs"
+    install=run("cuda12-libraries",[sys.executable,"-m","pip","install","-q","--target",str(libs),
+        "nvidia-cublas-cu12","nvidia-cudnn-cu12","nvidia-cufft-cu12","nvidia-curand-cu12",
+        "nvidia-cuda-runtime-cu12","nvidia-cuda-nvrtc-cu12","nvidia-nvjitlink-cu12"],220)
+    if not install["exit"]:
+        dirs=[str(p) for p in libs.glob("nvidia/*/lib")]
+        env["LD_LIBRARY_PATH"]=os.pathsep.join(dirs+[env.get("LD_LIBRARY_PATH","")])
+    result=run("kokoro-cuda",[sys.executable,str(code),str(OUTPUT/"kokoro-cuda.json")],205,env)
     for f in OUTPUT.glob("model.onnx"):f.unlink()
     for f in OUTPUT.glob("kokoro-ort*"):f.unlink()
     for filename in ("tokenizer.json","pf_dora.bin"):(OUTPUT/filename).unlink(missing_ok=True)
@@ -126,7 +139,7 @@ def wrapped(name,probe):
 run("inventory",["nvidia-smi","--query-gpu=index,name,uuid,memory.total,driver_version","--format=csv"],15)
 with (OUTPUT/"vram.csv").open("w") as traces:
     monitor=subprocess.Popen(["nvidia-smi","--query-gpu=timestamp,index,memory.used,utilization.gpu",
-                              "--format=csv","-l","2"],stdout=traces,stderr=subprocess.DEVNULL)
+                              "--format=csv","-lms","500"],stdout=traces,stderr=subprocess.DEVNULL)
     try:
         with ThreadPoolExecutor(max_workers=3) as bound:
             tasks=[bound.submit(wrapped,name,probe) for name,probe in

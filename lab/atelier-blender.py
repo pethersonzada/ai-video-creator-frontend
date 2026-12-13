@@ -63,6 +63,7 @@ else:
         device.use=device.type==engine
         if device.use:devices.append((device.name,device.type,device.id))
     if not devices:raise RuntimeError("No device assigned to requested Cycles backend")
+    print("CYCLES_DEVICES",devices,flush=True)
     scene.cycles.device="GPU"
     scene.cycles.samples=12
     scene.cycles.use_denoising=False
@@ -80,8 +81,8 @@ try:
     import gpu
     renderer=dict(vendor=gpu.platform.vendor_get(),renderer=gpu.platform.renderer_get(),
                   version=gpu.platform.version_get(),backend=gpu.platform.backend_type_get())
-except RuntimeError:
-    pass
+except (RuntimeError,SystemError) as error:
+    renderer={"graphics_context_error":str(error)}
 text=json.dumps(renderer)
 nvidia=bool(devices) if engine!="eevee" else ("nvidia" in text.casefold() and
         not any(x in text.casefold() for x in ("llvmpipe","swiftshader","software")))

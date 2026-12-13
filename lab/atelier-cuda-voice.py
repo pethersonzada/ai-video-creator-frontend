@@ -3,11 +3,11 @@ from collections import Counter
 import json
 import sys
 import time
+import subprocess
 import urllib.request
 import wave
 
 import numpy as np
-import torch
 import onnxruntime as ort
 
 out=Path(sys.argv[1])
@@ -32,16 +32,16 @@ session=ort.InferenceSession(str(root/"model.onnx"),sess_options=options,provide
 startup=time.perf_counter()-started
 records=[]
 for _ in range(4):
-    torch.cuda.synchronize()
     started=time.perf_counter()
     pcm=session.run(None,dict(input_ids=ids,style=style,speed=np.array([1],np.float32)))[0]
-    torch.cuda.synchronize()
     records.append(time.perf_counter()-started)
 profile=json.loads(Path(session.end_profiling()).read_text())
 provs=Counter(row.get("args",{}).get("provider") for row in profile if row.get("cat")=="Node")
 verified=provs.get("CUDAExecutionProvider",0)>0
-out.write_text(json.dumps(dict(providers=dict(provs),nvidia=verified,startupSeconds=startup,seconds=records,
-     duration=pcm.size/24000,device=torch.cuda.get_device_name(0),vramBytes=torch.cuda.get_device_properties(0).total_memory),indent=2))
+inventory=subprocess.check_output(["nvidia-smi","-i","0","--query-gpu=name,memory.total",
+                                   "--format=csv,noheader,nounits"],text=True).strip()
+out.write_text(json.dumps(dict(providers={str(k):v for k,v in provs.items()},nvidia=verified,startupSeconds=startup,
+     seconds=records,duration=pcm.size/24000,deviceInventory=inventory),indent=2))
 with wave.open(str(out.with_suffix(".wav")),"wb") as f:
     f.setparams((1,2,24000,pcm.size,"NONE","not compressed"))
     f.writeframes(np.int16(np.clip(pcm.reshape(-1),-1,1)*32767).tobytes())
