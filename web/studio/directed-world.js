@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sample, STAGES, PROPS } from './blocking.js';
+import { cinemaProfile, faceAt } from './cinema-director.js';
+import { buildCinemaStage } from './cinema-stage.js';
 
 const box = new T.BoxGeometry();
 const ball = new T.SphereGeometry(1, 14, 10);
@@ -61,6 +63,7 @@ function contactShadow(scene) {
   return mesh;
 }
 function architecture(parent, type, palette) {
+  if(buildCinemaStage(parent,type))return;
   const { steel, stone, dark, floor, orange, cyan } = palette;
   mesh(parent, box, floor, 0, -.19, -8, 42, .33, 47);
   for (let n = 0; n < 11; n++)
@@ -269,6 +272,8 @@ function perform(rig, track, u, time) {
   rig.base.rotation.set(...(sample(track.tilt, u) ?? [0, 0, 0]));
   rig.base.rotation.y += sample(track.yaw, u);
   rig.head.rotation.set(...(sample(track.head, u) ?? [0, 0, 0]));
+  const face=faceAt(track.mood,time,track.id==='brother'?1.23:0);
+  rig.head.rotation.z+=face.headTilt;
   // IK only needs the root's world transform, not every descendant.
   rig.base.updateWorldMatrix(true,false);
   const pose=track.poses?.filter(([at])=>at<=u).at(-1)?.[1]??track.pose;
@@ -290,10 +295,11 @@ function perform(rig, track, u, time) {
     if (hand) reach(rig, arm, hand, u, side);
     rig.eyebrows[index].rotation.z = side * ({ worry: -.35, fear: -.48, focus: .30, surprise: -.12, relief: -.07 }[track.mood] ?? 0);
     rig.eyebrows[index].position.y = track.mood === 'surprise' ? .164 : .118;
-    rig.eyes[index].scale.y = time % 3.9 > 3.79 ? .13 : ({ fear: 1.41, surprise: 1.47, focus: .75, relief: .79 }[track.mood] ?? 1);
+    rig.eyes[index].scale.y=face.eye;
+    if(rig.irises?.[index]){rig.irises[index].position.x=.007+face.gazeX;rig.irises[index].position.y=-.003+face.gazeY;}
   }
-  rig.mouth.scale.y = ({ surprise: .052, fear: .034, relief: .023 }[track.mood] ?? .014);
-  rig.mouth.scale.x = track.mood === 'relief' ? .084 : .056;
+  rig.mouth.scale.y=face.mouthY;
+  rig.mouth.scale.x=face.mouthX;
 }
 
 function createMotes(scene, economical) {
@@ -345,14 +351,15 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   scene.fog = new T.Fog(0x102c3c, 5.8, 28);
   const camera = new T.PerspectiveCamera(40, width / height, .045, 48);
-  scene.add(new T.HemisphereLight(0xb8eaff, 0x423154, 2.1));
+  const hemi=new T.HemisphereLight(0xb8eaff, 0x423154, 2.1);scene.add(hemi);
   const key = new T.DirectionalLight(0xabeaff, 2.13);
   key.position.set(3, 7, 3);
-  if(terrestrial&&!economical){key.castShadow=true; key.shadow.mapSize.set(512,512); key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0005;}
+  if(terrestrial&&!economical){key.castShadow=true; key.shadow.mapSize.set(width>=720?1024:512,width>=720?1024:512); key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0005;}
   scene.add(key);
   const rim = new T.DirectionalLight(0x8cdcca, 1.73);
   rim.position.set(-4, 3, -5);
   scene.add(rim);
+  const fill=new T.DirectionalLight(0xa4c8e4,.55);fill.position.set(-3,2,5);scene.add(fill);
   const hot = new T.PointLight(0xff8d46, 2.2, 5);
   hot.position.set(.6, 2.7, 1.6);
   scene.add(hot);
@@ -368,7 +375,7 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   const props = objects(scene, palette);
   const actors = {
     iris: actor(scene, board.world, board.character, true),
-    brother: actor(scene, board.world, { suit: '#337ccb', skin: '#ae7456', hair: '#24233c', hairStyle: 'short' }, true),
+    brother: actor(scene, board.world, { suit: '#337ccb', skin: '#ae7456', hair: '#24233c', hairStyle: 'bob' }, true),
   };
   if(terrestrial&&!economical){
     for(const rig of Object.values(actors)) rig.base.traverse(o=>{if(o.isMesh)o.castShadow=true;});
@@ -377,7 +384,7 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   const shadows=terrestrial&&economical?Object.fromEntries(Object.keys(actors).map(id=>[id,contactShadow(scene)])):{};
   const particulate = createMotes(scene,economical);
   let activeBeat, activeSet, activeCast=[], activeProps=[];
-  const fogColors={street:0x103a4c,tunnel:0x201b35,archive:0x27334b,bridge:0x103549,dock:0x22475a,chamber:0x293c4b,room:0x242237,hall:0x1b202b};
+  let look=cinemaProfile(board.world,usedStages[0]);
   const cameraTarget=new T.Vector3();
   const cableBuffer = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(), new T.Vector3()]);
   const cable = new T.Line(cableBuffer, new T.LineBasicMaterial({ color: 0xffb870 }));
@@ -390,8 +397,11 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
       if(activeSet!==sets[beat.stage]){
         activeSet?.removeFromParent();activeSet=sets[beat.stage];scene.add(activeSet);
         city.visible=['street','bridge','dock'].includes(beat.stage);
-        scene.background.setHex(fogColors[beat.stage]);scene.fog.color.copy(scene.background);
-        key.color.setHex(['chamber','room'].includes(beat.stage)?0xffd1ad:0xb5e9ff);
+        look=cinemaProfile(board.world,beat.stage);
+        scene.background.setHex(look.sky);scene.fog.color.copy(scene.background);scene.fog.near=look.fogNear;scene.fog.far=look.fogFar;
+        renderer.toneMappingExposure=look.exposure;key.color.setHex(look.key);key.intensity=look.keyPower;
+        rim.color.setHex(look.rim);rim.intensity=look.rimPower;hemi.color.setHex(look.fill);hemi.groundColor.setHex(look.ground);hemi.intensity=look.ambient;
+        fill.color.setHex(look.fill);hot.color.setHex(look.accent);
       }
       activeCast=Object.entries(actors).map(([id,rig])=>[id,rig,beat.cast.find(track=>track.id===id)]);
       activeProps=beat.props??[];

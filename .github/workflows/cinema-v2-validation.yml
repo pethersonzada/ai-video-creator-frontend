@@ -1,0 +1,39 @@
+name: Cinema V2 — environments and character direction
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-v2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lookdev:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Unit tests and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Render actual V2 scene frames
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/cinema-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node studio/cinema-review.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cinema-v2-lookdev-real-frames
+          path: cinema-artifacts/
+          retention-days: 14

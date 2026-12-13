@@ -11,7 +11,7 @@ import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
 import deepSignal from './deep-signal.json';
-import { fiction, research, sourceURL, validateBoard } from './story.js';
+import { fiction, research, sourceURL, validateBoard, worldFor, WORLDS } from './story.js';
 import { createComposite } from './composite.js';
 
 const get = id => document.getElementById(id);
@@ -242,10 +242,11 @@ async function fromTopic(signal) {
   if(kind.value==='multi'){
     if(!aiRequest)throw Error('Backend privado indisponível.');
     const job=await waitJob(aiRequest,{provider:'multi',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
-    return compileAI(job.result);
+    return compileAI(job.result,{world:get('world-style').value,theme:theme.value});
   }
   if(kind.value==='assisted'){
-    const result=assisted(theme.value,get('script').value,{duration:Number(get('duration').value)||undefined});
+    const selected=get('world-style').value;
+    const result=assisted(theme.value,get('script').value,{duration:Number(get('duration').value)||undefined,world:WORLDS.includes(selected)?selected:worldFor(theme.value),cinema:true});
     status(result.known+' de '+result.total+' falas com ação reconhecida; demais usam reação.');
     return result.board;
   }
@@ -384,7 +385,7 @@ kind.addEventListener('change', () => {
   get('codex-controls').hidden = true;
   get('multi-controls').hidden = kind.value!=='multi';
   get('assisted-input').hidden = kind.value!=='assisted';
-  if(kind.value==='multi'){get('mode-hint').textContent='IA real no backend. Entre na sua conta e configure seus provedores antes de gerar.';return;}
+  if(kind.value==='multi'){get('mode-hint').textContent='IA real no backend. Configure os provedores; o ambiente selecionado orienta a direção visual.';return;}
   if(kind.value==='assisted'){get('mode-hint').textContent='Importação textual com ações reutilizáveis, sem IA externa.';return;}
   if (kind.value === 'codex') { get('mode-hint').textContent = 'O Codex dirige as cenas; o motor local renderiza o MP4.'; authAction(false); return; }
   get('mode-hint').textContent = kind.value === 'facts'

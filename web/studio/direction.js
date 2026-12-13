@@ -28,7 +28,7 @@ export function validateCharacter(character) {
   if (!character || typeof character.name !== 'string' || character.name.length > 28 ||
       !character.name.trim() || !/^#[0-9a-f]{6}$/i.test(character.suit) ||
       !/^#[0-9a-f]{6}$/i.test(character.skin) || !/^#[0-9a-f]{6}$/i.test(character.hair) ||
-      !['short', 'crest'].includes(character.hairStyle))
+      !['short', 'crest', 'bob', 'bun', 'curly'].includes(character.hairStyle))
     throw Error('Personagem inválida.');
   return { name: character.name.trim(), suit: character.suit, skin: character.skin,
     hair: character.hair, hairStyle: character.hairStyle };

@@ -5,7 +5,7 @@ export const SOUNDS = {
   gate: [.85, 78], click: [.12, 420], wake: [1.2, 145], splash: [.46, 98],
   latch: [.29, 245], breath: [.66, 118],
 };
-export const STAGES = ['street', 'tunnel', 'archive', 'bridge', 'dock', 'chamber', 'room', 'hall'];
+export const STAGES = ['street', 'tunnel', 'archive', 'bridge', 'dock', 'chamber', 'room', 'hall', 'forest-path', 'desert-ruins', 'lunar-ridge', 'lab-workbench', 'reef-dock'];
 export const PERFORMERS = ['iris', 'brother'];
 export const PROPS = ['beacon', 'radio', 'gate', 'button', 'network', 'buoy', 'hatch', 'beam', 'handhold', 'phone', 'roomdoor', 'table'];
 const poses = ['swim', 'brace', 'kneel', 'reach', 'stand', 'float', 'pull', 'walk', 'run', 'listen'];

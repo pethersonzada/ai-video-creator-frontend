@@ -1,4 +1,5 @@
 import { validateBoard, worldFor, ACTIONS } from './story.js';
+import { EXTERIORS, characterFor } from './cinema-director.js';
 
 // Explicit action vocabulary. No generative inference: unrecognized cues are marked
 // as reaction shots. Every authored cue has a reusable deterministic motion track.
@@ -105,7 +106,7 @@ function chunks(text){
   if(lines.length<2)lines=clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(s=>s.trim())??[];
   return lines;
 }
-export function assisted(title,text,{duration,world='city'}={}){
+export function assisted(title,text,{duration,world='city',cinema=false}={}){
   if(typeof text!=='string'||text.length>4500)throw Error('Use até 4.500 caracteres.');
   const raw=chunks(text);
   if(raw.length<2||raw.length>25)throw Error('Use 2 a 25 falas, uma por linha ou frase.');
@@ -122,6 +123,12 @@ export function assisted(title,text,{duration,world='city'}={}){
         const type=inferAction(line);
         if(type==='ring'||type==='answer'||type==='door'||type==='endcall')stage='room';
         const result=beat(type,strip(line),'beat-'+String.fromCharCode(97+index++),stage,phoneHeld,doorOpen);
+        const exterior=cinema&&EXTERIORS[world];
+        if(exterior && (result.stage==='hall' || (type==='react'&&!phoneHeld))){
+          result.stage=exterior;
+          result.props=[]; delete result.gate;
+          if(type==='react')result.camera={position:path([2.2,2.15,4.2],[1.55,2.03,3.6]),target:fixed([0,1.5,0]),lens:43};
+        }
         if(type==='answer'||type==='listen')phoneHeld=true;
         if(type==='door'){phoneHeld=false;doorOpen=true;}
         if(['walk','run','meet','greet'].includes(type)){stage='hall';phoneHeld=false;}
@@ -130,7 +137,7 @@ export function assisted(title,text,{duration,world='city'}={}){
     return result;
   });
   return {board:validateBoard({title,world,kind:'fiction',...(duration?{duration}:{}),
-    character:{name:'Caio',skin:'#b88062',hair:'#302a32',suit:'#44596e',hairStyle:'short'},scenes}),known,total:raw.length};
+    character:cinema?characterFor(world,title):{name:'Caio',skin:'#b88062',hair:'#302a32',suit:'#44596e',hairStyle:'short'},scenes}),known,total:raw.length};
 }
 export const PHONE_TITLE='Dez minutos sem resposta';
 export const PHONE_SCRIPT=

@@ -42,18 +42,21 @@ function joint(parent, x, y, z) {
   return group;
 }
 
-const toonRamp = new T.DataTexture(new Uint8Array([90,152,213,255]),4,1,T.RedFormat);
+const toonRamp = new T.DataTexture(new Uint8Array([72,119,164,211,255]),5,1,T.RedFormat);
 toonRamp.minFilter=toonRamp.magFilter=T.NearestFilter;toonRamp.needsUpdate=true;
 export function actor(scene, world, design, articulated = false) {
   const base = joint(scene, 0, 0, 0);
-  const civilian=world==='city';
+  const civilian=!['space','ocean'].includes(world);
   const fabric=color=>civilian?new T.MeshToonMaterial({color,gradientMap:toonRamp}):paint(color);
   const suit=fabric(design?.suit??0xe48a46),panel=fabric(civilian?0xd8c7ae:0xffc774),boot=fabric(0x1e2e49);
   const seams=fabric(civilian?0x35485a:0x344960),skin=fabric(design?.skin??0xb97657),hair=fabric(design?.hair??0x2b243f);
   const eyeWhite = light(0xffeed8), pupils = light(0x1a263a);
-  mesh(base, sphere, suit, 0, 1.42, 0, .33, .52, .24);
+  // Keep the original rig anchors: only silhouettes and surface details change.
+  mesh(base, sphere, suit, 0, 1.42, 0, .315, .48, .235);
   mesh(base, sphere, panel, 0, 1.49, .165, civilian?.13:.24, .33, civilian?.055:.10);
   if(civilian){for(const side of [-1,1])mesh(base,box,seams,side*.125,1.60,.214,.115,.37,.048).rotation.z=side*-.24;
+    for(const side of [-1,1]){mesh(base,sphere,suit,side*.21,1.65,.115,.12,.15,.13);mesh(base,box,seams,side*.165,1.35,.218,.09,.018,.016);}
+    for(let i=0;i<3;i++)mesh(base,sphere,boot,.018,1.44-i*.083,.237,.018,.018,.009);
     mesh(base,box,boot,0,1.43,.229,.035,.31,.017);
   }
   mesh(base, column, boot, 0, 1.19, 0, .285, .11, .25);
@@ -66,13 +69,18 @@ export function actor(scene, world, design, articulated = false) {
   mesh(head, sphere, hair, -.126, .178, .139, .15, .094, .09).rotation.z = .35;
   if (design?.hairStyle === 'crest')
     mesh(head, sphere, hair, -.042, .234, .091, .19, .094, .12).rotation.z = -.27;
+  if(design?.hairStyle==='bob')for(const side of [-1,1])mesh(head,sphere,hair,side*.228,-.027,-.04,.09,.23,.16);
+  if(design?.hairStyle==='bun')mesh(head,sphere,hair,.02,.233,-.17,.14,.14,.13);
+  if(design?.hairStyle==='curly')for(let i=0;i<7;i++){const a=i*Math.PI/6;mesh(head,sphere,hair,Math.cos(a)*.22,.16+Math.sin(a)*.11,-.015,.11,.11,.115);}
   mesh(head, sphere, skin, -.28, -.014, 0, .052, .074, .057);
   mesh(head, sphere, skin, .28, -.014, 0, .052, .074, .057);
-  const eyebrows = [];
+  const eyebrows = [], irises=[];
   const eyes = [-1, 1].map(side => {
     const eye = joint(head, side * .092, .025, .246);
     mesh(eye, sphere, eyeWhite, 0, 0, 0, .051, .06, .016);
-    mesh(eye, sphere, pupils, .01, -.003, .014, .021, .032, .009);
+    const iris=joint(eye,.007,-.003,.014);irises.push(iris);
+    mesh(iris, sphere, pupils, 0,0,0, .021, .032, .009);
+    mesh(iris, sphere, eyeWhite, -.006,.011,.007,.006,.008,.003);
     eyebrows.push(mesh(head, box, hair, side * .093, .118, .237, .075, .014, .018));
     return eye;
   });
@@ -115,7 +123,7 @@ export function actor(scene, world, design, articulated = false) {
     mesh(knee, sphere, boot, 0, -.482, .08, .123, .12, .229);
     legs.push({ hip, knee });
   }
-  return { base, head, eyes, eyebrows, mouth, arms, legs };
+  return { base, head, eyes, eyebrows, irises, mouth, arms, legs };
 }
 
 function torus(radius, tube) {

@@ -1,12 +1,12 @@
 import {assisted} from './assisted.js';
-import {validateBoard} from './story.js';
+import {validateBoard, worldFor, WORLDS} from './story.js';
 
-export function compileAI(result){
+export function compileAI(result, options={}){
   if(!result?.board||!Array.isArray(result.board.beats))throw Error('Resultado de IA inválido.');
   const {title,beats}=result.board;
   const vocabulary=new Set(['ring','answer','listen','door','walk','run','react','meet','greet','endcall']);
   if(beats.length<6||beats.length>14||beats.some(b=>!vocabulary.has(b.action)||typeof b.narration!=='string'||/[\r\n[\]]/.test(b.narration)||b.narration.length>175))throw Error('Ações ou falas inválidas.');
-  const board=assisted(title,beats.map(b=>'['+b.action+'] '+b.narration).join('\n'),{duration:result.duration,world:'city'}).board;
+  const board=assisted(title,beats.map(b=>'['+b.action+'] '+b.narration).join('\n'),{duration:result.duration,world:WORLDS.includes(options.world)?options.world:worldFor(options.theme??title),cinema:true}).board;
   let i=0;
   for(const scene of board.scenes)for(const beat of scene.blocking){
     const cue=beats[i++];
