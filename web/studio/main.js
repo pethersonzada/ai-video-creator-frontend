@@ -48,11 +48,15 @@ function clearMovie() {
 }
 
 const workspace = mountWorkspace({
-  create(topic) {
+  create(topic, options = {}) {
     if (active) return false;
     theme.value = topic;
     const canUseAI = document.body.dataset.account === 'signed-in';
-    kind.value = canUseAI ? 'multi' : 'fiction';
+    const method = options.method;
+    kind.value = ['multi','fiction','assisted','facts'].includes(method) ? method : canUseAI ? 'multi' : 'fiction';
+    if (options.duration !== undefined) get('duration').value = options.duration;
+    if (options.style) get('world-style').value = options.style;
+    if (options.strategy) get('multi-mode').value = options.strategy;
     kind.dispatchEvent(new Event('change'));
     status('Ideia pronta. Gere o roteiro para atualizar a prévia.');
     return true;
@@ -63,8 +67,34 @@ const workspace = mountWorkspace({
 });
 
 const sequence = get('sequence');
+const timelineSeek = get('timeline-seek');
+let cueSpans = [], estimateTotal = 0;
+function formatTime(seconds) {
+  const n = Math.max(0, Math.floor(seconds));
+  return String(Math.floor(n/60)).padStart(2,'0') + ':' + String(n%60).padStart(2,'0');
+}
+function buildEstimate() {
+  const weights = board.scenes.flatMap((scene, si) => scene.lines.map((line, ci) => ({si,ci,weight:Math.max(1,line.trim().split(/\s+/).length)})));
+  const sum = weights.reduce((n,c)=>n+c.weight,0) || 1;
+  estimateTotal = board.duration || sum/2.3;
+  let cursor = 0;
+  cueSpans = weights.map(c=>{const start=cursor; cursor += c.weight/sum*estimateTotal; return {...c,start,end:cursor};});
+}
+function syncTimeline() {
+  const si=Number(sceneSelect.value)||0, ci=Number(get('cue').value)||0;
+  const span=cueSpans.find(c=>c.si===si&&c.ci===ci);
+  const phase=Number(get('phase').value)/100;
+  const elapsed=span?span.start+(span.end-span.start)*phase:0;
+  timelineSeek.value=String(Math.round(estimateTotal?elapsed/estimateTotal*1000:0));
+  get('timeline-time').textContent=formatTime(elapsed)+' / '+formatTime(estimateTotal)+' est.';
+  const parts=cueSpans.filter(c=>c.si===si);
+  const sceneStart=parts[0]?.start??0, sceneEnd=parts.at(-1)?.end??1;
+  for (const button of sequence.children) if(Number(button.value)===si) button.style.setProperty('--scene-playhead',String(Math.max(0,Math.min(100,(elapsed-sceneStart)/Math.max(.01,sceneEnd-sceneStart)*100)))+'%');
+}
 function updateSequence() {
   for (const button of sequence.children) button.setAttribute('aria-pressed', String(button.value === sceneSelect.value));
+  get('scene-prev').disabled=Boolean(active)||Number(sceneSelect.value)<=0;
+  get('scene-next').disabled=Boolean(active)||Number(sceneSelect.value)>=sequence.children.length-1;
 }
 const previewPlay = get('preview-play');
 let previewStarted, previewFrame;
@@ -90,17 +120,23 @@ previewPlay.onclick = () => {
   previewFrame = requestAnimationFrame(tick);
 };
 function populateSequence() {
+  buildEstimate();
   sequence.replaceChildren(...board.scenes.map((scene, index) => {
     const button = document.createElement('button');
     const number = document.createElement('span');
     const title = document.createElement('strong');
     const count = document.createElement('small');
+    const thumb = document.createElement('canvas');
+    thumb.width=144; thumb.height=88; thumb.className='scene-thumb'; thumb.setAttribute('aria-hidden','true');
+    number.className='clip-number';
+    const clip = document.createElement('div'); clip.className='clip-frame'; clip.append(thumb,number);
     button.type = 'button';
     button.value = String(index);
     number.textContent = String(index + 1).padStart(2, '0');
     title.textContent = scene.label;
-    count.textContent = scene.lines.length + (scene.lines.length === 1 ? ' fala' : ' falas');
-    button.append(number, title, count);
+    const spans=cueSpans.filter(c=>c.si===index);
+    count.textContent = formatTime((spans.at(-1)?.end??0)-(spans[0]?.start??0))+' est. · '+scene.lines.length+' '+(scene.lines.length===1?'fala':'falas');
+    button.append(clip, title, count);
     button.onclick = () => {
       if (active) return;
       sceneSelect.value = button.value;
@@ -110,6 +146,37 @@ function populateSequence() {
   }));
   updateSequence();
 }
+function copyFrame(target) {
+  const ctx=target.getContext('2d');
+  const height=Math.min(preview.height,Math.round(preview.width*target.height/target.width));
+  ctx.drawImage(preview,0,Math.floor((preview.height-height)/2),preview.width,height,0,0,target.width,target.height);
+}
+function renderThumbnails() {
+  if(!composite)return;
+  for (const [index,scene] of board.scenes.entries()) {
+    composite.draw(scene.action,.8+index*3+1.5,.5,scene.lines[0],false,.5,scene.blocking?.[0],.5);
+    const target=sequence.children[index]?.querySelector('canvas'); if(target) copyFrame(target);
+    if(index===0){const current=get('current-thumb'); copyFrame(current); current.hidden=false;}
+  }
+}
+function moveScene(delta) {
+  if(active||!board)return;
+  const index=Math.max(0,Math.min(board.scenes.length-1,Number(sceneSelect.value)+delta));
+  sceneSelect.value=String(index);get('phase').value='0';updateCues();
+  sequence.children[index]?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+get('scene-prev').onclick=()=>moveScene(-1);
+get('scene-next').onclick=()=>moveScene(1);
+timelineSeek.addEventListener('input',()=>{
+  if(active||!cueSpans.length)return;
+  stopPreview();
+  const time=Number(timelineSeek.value)/1000*estimateTotal;
+  const span=cueSpans.find(c=>time<c.end)||cueSpans.at(-1);
+  if(Number(sceneSelect.value)!==span.si){sceneSelect.value=String(span.si);updateCues();}
+  get('cue').value=String(span.ci);
+  get('phase').value=String(Math.round(Math.min(1,Math.max(0,(time-span.start)/Math.max(.001,span.end-span.start)))*100));
+  drawScene();
+});
 
 function drawScene() {
   if (!composite) return;
@@ -118,6 +185,7 @@ function drawScene() {
   const cue=Number(get('cue').value)||0;
   const phase=Number(get('phase').value)/100;
   composite.draw(scene.action, .8 + index * 3 + phase*3, phase, scene.lines[cue], index===0,phase,scene.blocking?.[cue],phase);
+  syncTimeline();
 }
 
 function updateCues(){
@@ -149,6 +217,7 @@ function setBoard(next) {
   composite?.dispose();
   composite = undefined;
   composite = createComposite(preview, board, 360, 640);
+  try { renderThumbnails(); } catch(error) { console.warn('Miniaturas:',error.message); }
   updateCues();
   get('publish-title').value=board.title;
   get('publish-description').value=board.scenes[0].lines.join(' ');
@@ -158,6 +227,9 @@ function setBoard(next) {
 function setBusy(busy) {
   if (busy) stopPreview();
   previewPlay.disabled = busy;
+  timelineSeek.disabled = busy;
+  get('scene-prev').disabled=busy||Number(sceneSelect.value)<=0;
+  get('scene-next').disabled=busy||Number(sceneSelect.value)>=sequence.children.length-1;
   for (const button of sequence.children) button.disabled = busy;
   for (const id of ['theme', 'kind', 'multi-mode', 'duration', 'voice', 'world-style', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
@@ -347,7 +419,7 @@ try{
   const accountPage = document.querySelector('[data-screen=conta]');
   const poster = document.createElement('figure');
   poster.className = 'account-poster';
-  poster.innerHTML = '<img src="./studio-media/estacao.webp" alt="" width="480" height="554"><figcaption>Prévia produzida no estúdio</figcaption>';
+  poster.innerHTML = '<img src="./studio-media/estacao.webp" alt="" width="480" height="554"><figcaption><strong>Uma ideia. Muitas cenas.</strong><span>Quadro produzido no próprio estúdio.</span></figcaption>';
   accountPage.append(poster, settings);
   const privateControls = settings.querySelector('[data-private]');
   const providerSection = privateControls.querySelector('.provider-section');
@@ -408,6 +480,8 @@ try{
   const invite=settings.querySelector('[data-invite]'),code=settings.querySelector('[data-code]');
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
+  const projectThumbs=new Map();
+  function rememberThumb(id){const c=get('current-thumb');if(!c.hidden)projectThumbs.set(String(id),c.toDataURL('image/webp',.75));}
   const googlePublic=settings.querySelector('[data-google-public]'),googlePrivate=settings.querySelector('[data-google-private]'),googleLogin=settings.querySelector('[data-google-login]'),enroll=settings.querySelector('[data-enroll]'),confirm=settings.querySelector('[data-google-confirm]');
   async function profile(){
     if(!googleEnabled||!account)return;
@@ -446,7 +520,7 @@ try{
   }
   syncAccount(false);
   function resetPrivate(){
-    disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';
+    disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     syncAccount(false);
     privateArea.hidden=true;googlePrivate.hidden=true;linked=false;confirm.reset();settings.querySelector('[data-photo]').removeAttribute('src');settings.querySelector('[data-google-profile]').textContent='';cancelEnroll();
@@ -511,7 +585,9 @@ try{
       const glyph = document.createElement('span');
       glyph.className = 'project-glyph';
       glyph.setAttribute('aria-hidden', 'true');
-      glyph.textContent = '▧';
+      const stored=projectThumbs.get(String(project.id));
+      if(stored){const img=document.createElement('img');img.src=stored;img.alt='';glyph.append(img);}
+      else glyph.innerHTML='<svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>';
       const label = document.createElement('span');
       const title = document.createElement('strong');
       title.textContent = project.title;
@@ -560,13 +636,14 @@ try{
   action('[data-load]',refreshProjects);
   action('[data-save]',async()=>{
     const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));
-    await aiRequest('/api/projects',{title:storyboard.title.slice(0,160),storyboard});
+    const saved=await aiRequest('/api/projects',{title:storyboard.title.slice(0,160),storyboard});
+    if(saved?.id!=null&&JSON.stringify(storyboard)===JSON.stringify(board))rememberThumb(saved.id);
     await refreshProjects();msg.textContent='Storyboard salvo.';
   });
   action('[data-open]',async()=>{
     if(!sel.value)return;
     const project=await aiRequest('/api/projects/'+encodeURIComponent(sel.value));
-    setBoard(validateBoard(project.storyboard));imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
+    setBoard(validateBoard(project.storyboard));rememberThumb(project.id??sel.value);imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
     workspace.navigate('estudio');
   });
 }catch(error){status(error.message);}

@@ -1,28 +1,16 @@
-# AI Video Creator
+# AI Video Creator — Sala de montagem
 
-A sala de edição tem dois materiais. O espaço de criação usa papel mineral
-claro e texto em tinta. A cabine de vídeo usa preto azulado. Vermelho coral
-marca ações de criação e o foco. A cor dos filmes vem dos próprios quadros.
+Direção escolhida: estação de montagem cinematográfica, em carvão neutro, imagem como foco e cobre claro reservado para ações e seleção. Modo principal Operate. A experiência de entrada apresenta o material audiovisual real, não ilustrações genéricas.
 
-Manrope local organiza ideia, título de projeto e comandos. Use 48–72 px
-para a entrada, 22–32 px para títulos operacionais e 14–16 px para controles.
-Os tokens vivem em `web/studio/style.css`. Bordas organizam divisões; elevação
-fica reservada para superfícies que contêm trabalho em curso.
+## Tokens
+Base #111114, navegação #151519, superfície #1b1b20, controles #202025, monitor #09090b. Texto #f0eee9, secundário #b0acaa, destaque #e7b879 sobre texto escuro #171310. Bordas #333239. Manrope local, títulos com peso 750, controles 14 px, metadados 11–12 px. Alvos de interação 44 px como base; controles compactos do transporte 40–42 px. Foco visível, seleção por cor e contorno, estados desabilitados, movimento reduzido.
 
-Início, estúdio, projetos e conta são destinos com histórico. Conta,
-provedores e consumo são contextos separados dentro da sessão. Uma chave
-de API só é digitada na área de provedor. A sessão continua em memória.
+## Composição
+Início: composer com método, duração, ambiente procedural e estratégia de IA; seleção de modelos autorizados permanece na conta, porque o contrato do backend não recebe modelo individual na geração. Pôster real de exemplo. Projeto ativo usa quadro gerado pelo motor; projetos abertos ou salvos na sessão ganham miniaturas em memória, sem imagens falsas ou novas chamadas de API. Demais projetos usam ícone neutro.
 
-No desktop, o monitor e a sequência ficam à esquerda do inspetor. No
-celular, as abas Prévia e Roteiro alternam painéis preservando estado,
-com ações de exportação junto do monitor e navegação inferior.
+Estúdio: monitor de vídeo central, timeline com quadros reais, seleção de cena, transporte para a ação em prévia e posição estimada por duração/palavras. A timeline não é o tempo final da narração; o rótulo indica estimativa. O ajuste detalhado de acontecimentos permanece acessível. MP4 concluído mantém controles nativos de vídeo. No celular, abas prévia/roteiro preservam o estado e a navegação inferior continua funcional.
 
-Os pôsteres Abismo e Estação são quadros exportados do próprio projeto.
-A sequência usa ações, rótulos e número de falas do storyboard ativo.
-Projetos que não têm imagem persistida usam um ícone de filme.
+Conta: autenticação individual com quadro do próprio motor, botão oficial Google preservado, perfil e segurança, provedores, consumo e preferências em contextos próprios. Nenhum contrato de autenticação ou segredo é modificado. Miniaturas privadas são limpas no logout.
 
-Hover altera o estado do controle em 140 ms. O único movimento contínuo é
-a prévia iniciada explicitamente. Movimento reduzido suprime transições.
-
-Fonte Manrope sob SIL OFL, distribuída junto com a licença. O ícone do
-botão de autenticação é o ativo oficial do Google, servido localmente.
+## Verificação
+Impeccable: princípios de craft-floor e Operate consultados. O launcher local não estava disponível neste ambiente. A direção visual foi explicitamente solicitada; o ambiente de validação deve usar o build real em Chromium. Capturas autenticadas com fixtures devem ser identificadas como tal. Nenhuma publicação na Vercel antes da aprovação visual.

@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#e2eae7">
+  <meta name="theme-color" content="#111114">
   <title>Estúdio 3D · AI Video Creator</title>
 </head>
 <body>
   <a class="skip-link" href="#workspace">Ir para o conteúdo</a>
   <aside class="rail" aria-label="Navegação principal">
     <a class="brand" href="#inicio" aria-label="AI Video Creator, início">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 5 7 7-7 7m7-14 7 7-7 7"/></svg></span>
-      <span>Video<br>Creator</span>
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h5M4 5v5m16-5h-5m5 0v5M4 19v-5m0 5h5m11 0h-5m5 0v-5"/><path class="brand-play" d="m10 8 6 4-6 4z"/></svg></span>
+      <span class="wordmark">Video<span>Creator</span></span>
     </a>
     <nav>
       <a href="#inicio" data-route-link="inicio"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/></svg>Início</a>
@@ -24,11 +24,11 @@
     <section class="home page" data-screen="inicio" aria-labelledby="home-title">
       <div class="home-intro">
         <div class="home-copy">
-          <h1 id="home-title">Qual é a sua<br>próxima história?</h1>
+          <h1 id="home-title">Qual é a sua próxima história?</h1><p class="home-lead">Transforme uma ideia em um vídeo narrado, cena por cena. Crie, revise e exporte no seu ritmo.</p>
           <form id="idea-form" class="composer">
-            <label for="idea">Descreva sua ideia</label>
-            <textarea id="idea" required minlength="3" maxlength="90" rows="2" placeholder="Uma estação vazia recebe um último passageiro…"></textarea>
-            <button class="primary" type="submit">Criar vídeo <svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+            <label for="idea">Sua ideia</label>
+            <textarea id="idea" required minlength="3" maxlength="90" rows="4" placeholder="Uma estação vazia recebe um último passageiro…"></textarea>
+            <div class="composer-options"><label>Criação<select id="home-method"><option value="auto">Automática</option><option value="multi">IA multiprovedor</option><option value="fiction">Procedural</option><option value="assisted">Roteiro em texto</option><option value="facts">Educativo</option></select></label><label>Duração<select id="home-duration"><option value="0">Natural</option><option value="45">45 s</option><option value="65">65 s</option><option value="75" selected>75 s</option><option value="90">90 s</option></select></label><label>Ambiente<select id="home-style"><option value="auto">Automático</option><option value="city">Cidade</option><option value="ocean">Oceano</option><option value="space">Espaço</option><option value="forest">Floresta</option><option value="desert">Deserto</option><option value="lab">Laboratório</option></select></label><label>Estratégia IA<select id="home-strategy"><option value="economy">Econômica</option><option value="quality">Qualidade</option><option value="auto">Automática</option></select></label></div><div class="composer-footer"><a href="#conta">Configurar modelos de IA</a><button class="primary" type="submit">Criar vídeo <svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button></div>
           </form>
         </div>
         <button class="feature-film" type="button" data-example="cinematic">
@@ -40,7 +40,7 @@
       <section class="home-projects" aria-labelledby="continue-title">
         <h2 id="continue-title">Continuar criando</h2>
         <div class="creation-list">
-          <a class="creation-row" href="#estudio"><span class="project-glyph" aria-hidden="true"><svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span><span><strong>Projeto no estúdio</strong><small data-current-project>Prévia de demonstração</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+          <a class="creation-row" href="#estudio"><span class="project-glyph current-thumb" aria-hidden="true"><canvas id="current-thumb" width="144" height="88" hidden></canvas><svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span><span><strong>Projeto no estúdio</strong><small data-current-project>Prévia de demonstração</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
           <button class="creation-row" type="button" data-example="phone-pilot"><img src="./studio-media/estacao.webp" width="60" height="48" alt="" loading="lazy"><span><strong>Dez minutos sem resposta</strong><small>Filme de exemplo · 75 s</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
           <a class="creation-row" href="#projetos"><span class="project-glyph" aria-hidden="true"><svg class="arrow-icon" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg></span><span><strong>Meus projetos</strong><small>Continuar edição e ver histórico</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
         </div>
@@ -52,16 +52,16 @@
       <div class="mobile-tabs" role="group" aria-label="Painel do estúdio"><button type="button" data-studio-view="preview" aria-pressed="true">Prévia</button><button type="button" data-studio-view="script" aria-pressed="false">Roteiro</button></div>
       <div class="workbench" data-mobile-view="preview">
     <section class="stage" id="viewer" aria-label="Prévia do vídeo">
-      <header class="viewer-head"><strong>Monitor</strong><span>Vertical · 9:16</span></header>
+      <header class="viewer-head"><strong>Monitor</strong><span class="format-label">9:16 · Vertical</span></header>
       <div class="monitor">
       <div class="portrait">
         <canvas id="preview" role="img" aria-label="Prévia ilustrada da cena"></canvas>
         <video id="video" controls playsinline hidden></video>
       </div>
       </div>
-      <section id="scene-control" class="scene-strip" aria-label="Sequência de cenas"><div class="sequence-head"><h2>Sequência</h2><button type="button" id="preview-play" aria-pressed="false">Reproduzir ação</button></div><div id="sequence" class="sequence"></div><div class="cue-controls">
+      <section id="scene-control" class="scene-strip" aria-label="Sequência de cenas"><div class="sequence-head"><h2>Timeline <small>Prévia</small></h2><output id="timeline-time" aria-label="Tempo estimado">—</output></div><div class="transport"><button type="button" id="scene-prev" aria-label="Cena anterior"><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M14 6l-8 6 8 6z"/></svg></button><button type="button" id="preview-play" aria-pressed="false">Reproduzir ação</button><button type="button" id="scene-next" aria-label="Próxima cena"><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M10 6l8 6-8 6z"/></svg></button><label class="timeline-range"><span>Posição estimada</span><input id="timeline-seek" type="range" min="0" max="1000" value="0" aria-label="Posição estimada no vídeo"></label></div><div id="sequence" class="sequence"></div><details class="cue-details"><summary>Ajustar cena e ação</summary><div class="cue-controls">
         <div><label for="scene">Cena</label><select id="scene"></select></div><div><label for="cue">Acontecimento</label><select id="cue"></select></div><div><label for="phase">Posição na ação</label><input id="phase" type="range" min="0" max="100" value="50"></div>
-      </div></section>
+      </div></details></section>
       <section id="export-panel" aria-labelledby="export-heading"><h2 id="export-heading">Exportar</h2><div><label for="size">Resolução do MP4</label><select id="size"><option value="720" selected>720 × 1280 · econômico (3D a 480p)</option><option value="1080">1080 × 1920 · alta</option></select></div>        <div class="actions">
 
         </div>

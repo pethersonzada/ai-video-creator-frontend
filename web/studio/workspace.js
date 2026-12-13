@@ -40,7 +40,8 @@ export function mountWorkspace({ create, projectTab }) {
       idea.reportValidity();
       return;
     }
-    if (!create(idea.value.trim())) return;
+    const options = Object.fromEntries(["method","duration","style","strategy"].map(name => [name, document.getElementById("home-"+name).value]));
+    if (!create(idea.value.trim(), options)) return;
     studioView('script');
     navigate('estudio');
   });
