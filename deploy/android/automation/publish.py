@@ -51,8 +51,8 @@ def atomic_write(path,data,mode=0o644):
 RECOVERY27={
     "source_run":49161051144,
     "source_commit":"70836efa0c75c03eb2aafeb9a0b0ef8fd417a492",
-    "run":49165647471,
-    "commit":"a4b474c58d96fdb167a0804d04e8b5b8aad6dfd9",
+    "run":49166280400,
+    "commit":"51c181d4aba37376bf6c1f439a8fa805ea73afa6",
     "branch":"ci/android-27-recheck",
     "path":".github/workflows/android-27-recheck.yml",
     "artifacts":[
