@@ -34,7 +34,7 @@ try{
    await page.locator('[data-login] button[type=submit]').click();
    await page.locator('body[data-account=signed-in]').waitFor();
    await page.locator('[data-route-link=inicio]').click();
-   await page.locator('.production-panel summary').click();
+   await page.locator('.production-panel > summary').click();
    const panel=page.locator('.production-panel');
    await panel.getByRole('button',{name:'Surpreenda-me',exact:true}).click();
    await panel.getByText('Ideia inédita recebida do provedor.').waitFor();
@@ -57,6 +57,10 @@ try{
    await panel.getByRole('button',{name:'Gerar storyboard deste episódio'}).click();
    await panel.getByText('Storyboard salvo apenas neste episódio.').waitFor();
    assert.equal(JSON.stringify(saved.manifest.episodes[0]),approved);
+   await panel.getByLabel('Cena para regenerar').selectOption('0');
+   await panel.getByRole('button',{name:'Regenerar somente a cena selecionada'}).click();
+   await panel.getByText('Cena regenerada; demais cenas preservadas.').waitFor();
+   assert.equal(job.operation,'scene');assert.equal(job.scene,0);assert.equal(JSON.stringify(saved.manifest.episodes[0]),approved);
    await page.screenshot({path:'../production-artifacts/production-'+width+'.png',fullPage:true});
    await panel.getByRole('button',{name:'Abrir prévia e editar no estúdio'}).click();
    await page.locator('[data-screen=estudio]:not([hidden])').waitFor();
