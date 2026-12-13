@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed, root-owned release gate; no executable code is accepted from SSH."""
-import base64, hashlib, json, os, pathlib, re, shutil, stat, subprocess, sys, tempfile, urllib.request, urllib.parse, zipfile
+import base64, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, stat, subprocess, sys, syslog, tempfile, urllib.request, urllib.parse, zipfile
 ROOT=pathlib.Path("/usr/local/lib/avc-android-release")
 STATE=pathlib.Path("/var/lib/avc-android-release")
 REPO="pethersonzada/ai-video-creator-frontend"
@@ -88,26 +88,33 @@ def public_json(path):
 def metadata(p):
     return json.loads(base64.b64decode(json.loads(p.read_bytes())["payload"],validate=True))
 def main():
-    require(os.geteuid()==0,"Root gate required")
+    require(os.geteuid()!=0 and pwd.getpwuid(os.geteuid()).pw_name=="avc-android-publish","Dedicated publisher required")
     raw=sys.stdin.buffer.read(8193);require(len(raw)<=8192,"Oversize request")
     req=json.loads(raw);require(set(req)=={"approval_run","token"} and type(req["approval_run"]) is int and req["approval_run"]>0,"Invalid request")
     token=req.pop("token");require(isinstance(token,str) and re.fullmatch(r"[A-Za-z0-9_]{20,512}",token),"Invalid token")
     approval,art=verify_approval(req,token)
+    syslog.syslog(syslog.LOG_INFO,"Approved run "+str(approval["run_id"])+" commit "+approval["commit"])
+    with (STATE/"publish.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        publish(approval,art,token)
+
+def publish(approval,art,token):
     require(public_json("/ready")=={"status":"ready","release":"cinema-production-v1"},"Backend not ready")
     require(public_json("/api/auth/capabilities")["emailRegistration"] is True,"Registration disabled")
     cert=ROOT/"owner-cert.der";require(sha(cert)==FP,"Unexpected permanent certificate")
     published=pathlib.Path("/srv/avc-android-updates/experimental/manifest.json")
     require(published.is_file() and not published.is_symlink(),"Existing channel required")
     before=published.read_bytes();old=metadata(published)
+    # Keep a durable version high-water mark even after manifest rollback.
+    versions=[int(x.stem.rsplit("-",1)[1]) for x in STATE.glob("manifest-before-*.json") if re.fullmatch(r"manifest-before-[0-9]+\.json",x.name)]
+    floor=max([old["versionCode"],*versions])
     with tempfile.TemporaryDirectory(prefix="candidate-",dir=STATE) as d:
         work=pathlib.Path(d);apk=fetch_apk(token,approval,art,work);del token
         signer=work/"signer";signer.mkdir(mode=0o700)
         shutil.copyfile(apk,signer/"unsigned.apk")
-        shutil.chown(signer,user="avc-android-signer",group="avc-android-signer")
-        shutil.chown(signer/"unsigned.apk",user="avc-android-signer",group="avc-android-signer")
-        os.chmod(work,0o711);os.chmod(signer/"unsigned.apk",0o600)
-        with (ROOT/"passphrase").open("rb") as secret:
-            run("/usr/sbin/runuser","-u","avc-android-signer","--",str(ROOT/"sign-local"),str(signer),stdin=secret)
+        os.chmod(signer/"unsigned.apk",0o600)
+        with (STATE/"passphrase").open("rb") as secret:
+            run(str(ROOT/"sign-local"),str(signer),stdin=secret)
         out=work/"verified";out.mkdir(mode=0o700)
         dirfd=os.open(signer/"out",os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
         try:
@@ -118,11 +125,13 @@ def main():
                     with (out/name).open("wb") as dest:shutil.copyfileobj(f,dest,65536)
         finally:os.close(dirfd)
         m=metadata(out/"manifest.json")
-        require(m["channel"]=="experimental" and m["certificateSha256"]==FP and m["versionCode"]>old["versionCode"],"Downgrade or wrong signer")
+        require(m["channel"]=="experimental" and m["certificateSha256"]==FP and m["versionCode"]>floor,"Downgrade or wrong signer")
         run("/usr/bin/python3",str(ROOT/"publish-release.py"),str(out),"--certificate",str(cert))
         backup=STATE/("manifest-before-"+str(m["versionCode"])+".json")
         require(not backup.exists(),"Version already attempted; review locally")
-        backup.write_bytes(before);os.chmod(backup,0o600)
+        with backup.open("xb") as f:
+            f.write(before);f.flush();os.fsync(f.fileno())
+        os.chmod(backup,0o600)
         # Stage the immutable APK before making the update visible to clients.
         files=published.parent.parent/"apk"
         require(files.is_dir() and not files.is_symlink(),"APK directory missing")
@@ -147,14 +156,18 @@ def main():
             with source.open("rb") as f:require(r.status==206 and r.read(17)==f.read(16),"HTTP Range mismatch")
         with get(m["url"]) as r:require(digest(r)==m["sha256"],"Public APK checksum mismatch")
         try:
-            run("/usr/bin/python3",str(ROOT/"publish-release.py"),str(out),"--certificate",str(cert),"--publish")
+            # The APK and manifest were independently verified above. Only the channel manifest changes.
+            require(published.read_bytes()==before,"Concurrent manifest modification")
+            atomic_write(published,(out/"manifest.json").read_bytes())
             with get(ORIGIN+"/android-updates/experimental/manifest.json") as r:require(r.read(65536)==(out/"manifest.json").read_bytes(),"Public manifest mismatch")
         except BaseException:
             atomic_write(published,before);raise
+        syslog.syslog(syslog.LOG_INFO,"Published version "+str(m["versionCode"])+" SHA256 "+m["sha256"]+" commit "+approval["commit"])
         print("Published version",m["versionCode"],m["sha256"],"commit",approval["commit"],flush=True)
 if __name__=="__main__":
     try:main()
     except Exception as e:
+        syslog.syslog(syslog.LOG_WARNING,"Publication refused: "+type(e).__name__)
         if isinstance(e,RuntimeError):print("Publication refused:",str(e),file=sys.stderr)
         else:print("Publication failed:",type(e).__name__,file=sys.stderr)
         sys.exit(1)
