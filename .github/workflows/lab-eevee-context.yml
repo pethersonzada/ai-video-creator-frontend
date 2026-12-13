@@ -1,0 +1,28 @@
+name: Eevee context repair (software reference only)
+on:
+  push:
+    branches: [lab/kaggle-gpu-probe]
+    paths: ['.github/workflows/lab-eevee-context.yml']
+permissions:
+  contents: read
+jobs:
+  eevee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender xvfb xauth
+          mkdir -p graphics-lab-output
+          set -o pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a blender --python-exit-code 1 -t 4 -P lab/eevee_context_probe.py -- --engine eevee --device CPU | tee graphics-lab-output/eevee.log
+          test -s graphics-lab-output/eevee-CPU.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: eevee-context-reference
+          path: graphics-lab-output/
+          retention-days: 7

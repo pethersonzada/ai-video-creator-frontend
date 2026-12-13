@@ -1,0 +1,1 @@
+The previous run failed at bpy.context.object after factory reset, not at NVIDIA detection. This new probe avoids context-dependent mesh/camera/light creation and uses bmesh/data APIs, preserving scene workload. It runs only Eevee with verified software renderer under Xvfb. No GPU allocation, no Cycles/voice/browser repetition. NVIDIA remains unproved.
