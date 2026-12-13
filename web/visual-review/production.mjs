@@ -18,6 +18,7 @@ try{
    let json={};
    if(p.endsWith('/google/status'))json={enabled:false};
    else if(p.endsWith('/auth/login'))json={token:'fixture',username:'revisao',admin:false};
+   else if(p.endsWith('/auth/status'))json={username:'revisao',admin:false};
    else if(p.endsWith('/ai/providers'))json={providers:[],ratings:[]};
    else if(p.endsWith('/production/jobs')){job=req;json={id:'fixture-task',status:'succeeded',result:{operation:req.operation,production:req.operation==='idea'?idea:req.operation==='outline'?outline:board}};}
    else if(p.endsWith('/production/series')&&method==='POST'){saved={id:'fixture-series',revision:1,manifest:req.manifest};json=saved;}
@@ -28,7 +29,13 @@ try{
    await route.fulfill({json});
   });
   try{
-   await page.goto('http://127.0.0.1:4173/studio.html#conta');
+   await page.goto('http://127.0.0.1:4173/studio.html#estudio');
+   await page.locator('body[data-account=signed-out]').waitFor();
+   assert.equal(await page.locator('.rail').isVisible(),false);assert.equal(await page.locator('[data-screen=estudio]').isVisible(),false);
+   assert.equal(await page.locator('.account-poster').isVisible(),false);
+   await page.evaluate(()=>location.hash='projetos');await page.waitForFunction(()=>location.hash==='#conta');
+   assert.equal(await page.locator('[data-screen=projetos]').isVisible(),false);
+   await page.screenshot({path:'../production-artifacts/login-'+width+'.png',fullPage:true});
    await page.locator('[data-login] input[name=username]').fill('revisao');
    await page.locator('[data-login] input[name=password]').fill('fixture-only-password');
    await page.locator('[data-login] button[type=submit]').click();

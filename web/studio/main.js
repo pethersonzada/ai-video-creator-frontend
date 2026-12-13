@@ -51,7 +51,7 @@ function clearMovie() {
 
 const workspace = mountWorkspace({
   create(topic, options = {}) {
-    if (active) return false;
+    if (active||document.body.dataset.account!=='signed-in') return false;
     theme.value = topic;
     const canUseAI = document.body.dataset.account === 'signed-in';
     const method = options.method;
@@ -263,6 +263,7 @@ async function fromTopic(signal) {
 }
 
 async function run(exportMovie) {
+  if(document.body.dataset.account!=='signed-in')return;
   if (active || (!imported && !form.reportValidity())) return;
   const controller = new AbortController();
   active = controller;
@@ -514,7 +515,7 @@ try{
     workspace.navigate('projetos');
   };
   function syncAccount(signedIn) {
-    document.body.dataset.account = signedIn ? 'signed-in' : 'signed-out';
+    workspace.setSession(signedIn);
     settings.dataset.signed = String(signedIn);
     document.querySelector('[data-account-label]').textContent = signedIn ? 'Conta' : 'Entrar';
     settings.querySelector('h1').textContent = signedIn ? 'Minha conta' : 'Entrar no estúdio';
@@ -528,8 +529,10 @@ try{
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
+    active?.abort();
     syncAccount(false);
     productionPanel?.reset();
+    for(const id of ['idea','publish-title','publish-description','publish-tags'])get(id).value='';
     privateArea.hidden=true;googlePrivate.hidden=true;linked=false;confirm.reset();settings.querySelector('[data-photo]').removeAttribute('src');settings.querySelector('[data-google-profile]').textContent='';cancelEnroll();
     library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
     // Prevent the next account on the same device from inheriting a private board or export.
@@ -541,7 +544,13 @@ try{
     try{return await client.api(path,body)}
     catch(e){if(account&&!client.hasSession()){resetPrivate();notice.textContent='Sessão expirada. Entre novamente.';}throw e;}
   };
+  let validating=false;
+  async function revalidate(){if(!account||validating)return;validating=true;try{await aiRequest('/api/auth/status')}catch(e){if(account){await client.logout().catch(()=>{});resetPrivate();notice.textContent='Não foi possível validar a sessão. Entre novamente.';}}finally{validating=false;}}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)revalidate()});
+  setInterval(()=>{if(!document.hidden)revalidate()},60000);
   function showAccount(info){
+    account=info;
+    login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     syncAccount(true);
     productionPanel?.connected();
     selectSettings(0);
@@ -559,7 +568,7 @@ try{
       const button=form.querySelector('button');button.disabled=true;
       const data=Object.fromEntries(new FormData(form));
       form.reset();
-      try{showAccount(await client.authenticate(mode,data));notice.textContent='Conta conectada.'}
+      try{await client.authenticate(mode,data);showAccount(await client.api('/api/auth/status'));notice.textContent='Conta conectada.'}
       catch(error){form.elements.username.value=data.username;notice.textContent=error.message}
       finally{busy=false;button.disabled=false;}
     };
@@ -678,7 +687,7 @@ try{
     setBoard(validateBoard(project.storyboard));rememberThumb(project.id??sel.value);imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
     workspace.navigate('estudio');
   });
-}catch(error){status(error.message);}
+}catch(error){document.body.dataset.account='failed';document.querySelector('[data-session-loading]').textContent='Não foi possível iniciar a autenticação.';status(error.message);}
 
 
 productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});

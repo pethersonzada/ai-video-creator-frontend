@@ -4,11 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111114">
-  <title>Estúdio 3D · AI Video Creator</title>
+  <title>AI Video Creator</title>
+  <style>body:not([data-account=signed-in]) .rail,body:not([data-account=signed-in]) .skip-link,body:not([data-account=signed-in]) [data-screen]:not([data-screen=conta]),body[data-account=checking] #workspace,body[data-account=failed] #workspace{display:none!important}body[data-account=signed-out] [data-session-loading],body[data-account=signed-in] [data-session-loading]{display:none!important}</style>
 </head>
-<body>
+<body data-account="checking">
+  <div data-session-loading role="status">Verificando acesso ao estúdio…</div>
   <a class="skip-link" href="#workspace">Ir para o conteúdo</a>
-  <aside class="rail" aria-label="Navegação principal">
+  <aside inert class="rail" aria-label="Navegação principal">
     <a class="brand" href="#inicio" aria-label="AI Video Creator, início">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h5M4 5v5m16-5h-5m5 0v5M4 19v-5m0 5h5m11 0h-5m5 0v-5"/><path class="brand-play" d="m10 8 6 4-6 4z"/></svg></span>
       <span class="wordmark">Video<span>Creator</span></span>
@@ -20,7 +22,7 @@
       <a href="#conta" data-route-link="conta"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><span data-account-label>Entrar</span></a>
     </nav>
   </aside>
-  <main id="workspace" tabindex="-1">
+  <main id="workspace" tabindex="-1" inert>
     <section class="home page" data-screen="inicio" aria-labelledby="home-title">
       <div class="home-intro">
         <div class="home-copy">

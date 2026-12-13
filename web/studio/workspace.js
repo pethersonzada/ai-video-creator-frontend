@@ -3,11 +3,13 @@ const screens = ['inicio', 'estudio', 'projetos', 'conta'];
 export function mountWorkspace({ create, projectTab }) {
   const workspace = document.getElementById('workspace');
   const panels = [...workspace.querySelectorAll('[data-screen]')];
-  let route;
+  let route, signedIn=false, ready=false;
+  const allowed=next=>signedIn&&screens.includes(next)?next:'conta';
 
   function show(focus = true) {
     const hash = location.hash.slice(1);
-    const next = screens.includes(hash) ? hash : 'inicio';
+    const next = allowed(screens.includes(hash)?hash:'inicio');
+    if(ready&&!signedIn&&hash!=='conta')history.replaceState(null,'','#conta');
     for (const panel of panels) panel.hidden = panel.dataset.screen !== next;
     for (const link of document.querySelectorAll('[data-route-link]')) {
       if (link.dataset.routeLink === next) link.setAttribute('aria-current', 'page');
@@ -22,6 +24,7 @@ export function mountWorkspace({ create, projectTab }) {
   }
 
   function navigate(next) {
+    next=allowed(next);
     if (location.hash !== '#' + next) location.hash = next;
     show();
   }
@@ -35,6 +38,7 @@ export function mountWorkspace({ create, projectTab }) {
   }
   document.getElementById('idea-form').addEventListener('submit', event => {
     event.preventDefault();
+    if(!signedIn)return;
     if (idea.value.trim().length < 3) {
       idea.setCustomValidity('Descreva sua ideia com pelo menos três caracteres.');
       idea.reportValidity();
@@ -49,6 +53,7 @@ export function mountWorkspace({ create, projectTab }) {
   for (const tab of tabs) tab.onclick = () => studioView(tab.dataset.studioView);
   for (const button of document.querySelectorAll('[data-example]')) {
     button.onclick = () => {
+      if(!signedIn)return;
       const example = document.getElementById(button.dataset.example);
       if (example.disabled) return;
       example.click();
@@ -59,5 +64,6 @@ export function mountWorkspace({ create, projectTab }) {
   for (const heading of workspace.querySelectorAll('h1')) heading.tabIndex = -1;
   window.addEventListener('hashchange', () => show());
   show(false);
-  return { navigate, studioView };
+  function setSession(value){signedIn=value===true;ready=true;document.body.dataset.account=signedIn?'signed-in':'signed-out';workspace.inert=false;document.querySelector('.rail').inert=!signedIn;if(signedIn)navigate('inicio');else show();}
+  return { navigate, studioView,setSession };
 }
