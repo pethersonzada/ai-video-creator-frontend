@@ -1,12 +1,12 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  page.on('pageerror',e=>console.error('PAGE ERROR',e.message));
  await page.goto('http://127.0.0.1:4173/studio.html',{waitUntil:'networkidle'});
- await page.waitForFunction(()=>document.querySelector('#scene').options.length>0,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#scene').options.length>0,undefined,{timeout:30000});
  assert.equal(await page.locator('#size').inputValue(),'720');
  assert.equal(await page.locator('#kind').inputValue(),'assisted');
  assert.equal(await page.locator('#kind option[value=codex]').isDisabled(),true);
