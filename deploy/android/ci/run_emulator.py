@@ -157,20 +157,23 @@ def audiovisual():
     ensure(v["codec_name"]=="h264" and a["codec_name"]=="aac" and v["width"]==320 and v["height"]==576 and 2.8<float(d["format"]["duration"])<3.3,"MP4 contract mismatch")
     run(["ffmpeg","-v","error","-xerror","-i",OUT/"codec-proof.mp4","-f","null","-"],45)
 def terminate(signum,frame):raise RuntimeError("CI interrupted")
-signal.signal(signal.SIGTERM,terminate)
-signal.signal(signal.SIGINT,terminate)
-try:
-    phase("artifact_integrity",verify_artifacts)
-    phase("A_infrastructure",infrastructure)
-    phase("B_application",application)
-    phase("C_update",update)
-    phase("D_audiovisual",audiovisual)
-    REPORT["status"]="passed"
-except BaseException as e:
-    print(f"::error::{type(e).__name__}: {str(e)[:1500]}",flush=True)
-    REPORT["error"]=str(e)[:2000]
-    sys.exit(1)
-finally:
-    capture("final")
-    cleanup()
-    report()
+def main():
+    signal.signal(signal.SIGTERM,terminate)
+    signal.signal(signal.SIGINT,terminate)
+    try:
+        phase("artifact_integrity",verify_artifacts)
+        phase("A_infrastructure",infrastructure)
+        phase("B_application",application)
+        phase("C_update",update)
+        phase("D_audiovisual",audiovisual)
+        REPORT["status"]="passed"
+    except BaseException as e:
+        print(f"::error::{type(e).__name__}: {str(e)[:1500]}",flush=True)
+        REPORT["error"]=str(e)[:2000]
+        sys.exit(1)
+    finally:
+        capture("final")
+        cleanup()
+        report()
+
+if __name__=='__main__':main()
