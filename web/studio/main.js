@@ -1,4 +1,5 @@
 import './style.css';
+import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
 import deepSignal from './deep-signal.json';
@@ -17,7 +18,7 @@ const sceneSelect = get('scene');
 const progress = get('progress');
 const cancel = get('cancel');
 
-let board, composite, imported = false, active, movieURL;
+let board, composite, imported = false, active, movieURL, subtitleURL;
 
 function status(message, amount) {
   get('status').textContent = message;
@@ -26,6 +27,7 @@ function status(message, amount) {
 }
 
 function clearMovie() {
+  if(subtitleURL){URL.revokeObjectURL(subtitleURL);subtitleURL=undefined;get('subtitles').hidden=true;get('subtitles').removeAttribute('href');}
   if (!movieURL) return;
   player.pause();
   player.removeAttribute('src');
@@ -78,7 +80,7 @@ function setBoard(next) {
 }
 
 function setBusy(busy) {
-  for (const id of ['theme', 'kind', 'duration', 'voice', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
+  for (const id of ['theme', 'kind', 'duration', 'voice', 'world-style', 'script', 'phone-pilot', 'cue', 'phase', 'size', 'make', 'plan', 'use', 'board', 'board-file', 'scene', 'cinematic', 'chatgpt-login', 'chatgpt-models', 'codex-model', 'plan-only']) get(id).disabled = busy;
   get('clear').disabled = busy || !imported;
   cancel.hidden = !busy;
 }
@@ -95,7 +97,9 @@ async function fromTopic(signal) {
     if (!model) throw Error('Conecte o ChatGPT e selecione um modelo.');
     return validateBoard(await codexGenerate(theme.value, model, status, signal));
   }
-  return kind.value === 'facts' ? research(theme.value, signal) : fiction(theme.value);
+  const next=kind.value==='facts'?await research(theme.value,signal):fiction(theme.value,get('world-style').value);
+  const duration=Number(get('duration').value);
+  return duration?validateBoard({...next,duration}):next;
 }
 
 async function run(exportMovie) {
@@ -118,10 +122,12 @@ async function run(exportMovie) {
       return;
     }
     const { renderMovie } = await import('./export.js');
-    const movie = await renderMovie(board, Number(get('size').value), status, controller.signal);
+    let srt;
+    const movie = await renderMovie(board, Number(get('size').value), status, controller.signal,{voiceId:get('voice').value,onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
     clearMovie();
     movieURL = URL.createObjectURL(movie);
+    if(srt){subtitleURL=URL.createObjectURL(new Blob([srt],{type:'text/plain;charset=utf-8'}));get('subtitles').href=subtitleURL;get('subtitles').hidden=false;}
     player.src = movieURL;
     download.href = movieURL;
     download.download = `${board.title.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
@@ -192,6 +198,7 @@ get('clear').addEventListener('click', () => {
 theme.addEventListener('input', resetImport);
 get('script').addEventListener('input',resetImport);
 get('duration').addEventListener('change',resetImport);
+get('world-style').addEventListener('change',resetImport);
 async function loadModels() {
   const result = await localRequest('/models');
   get('codex-model').replaceChildren(...Object.entries(result.models).map(([id, label]) => new Option(label, id)));
@@ -224,7 +231,7 @@ get('cue').addEventListener('change',drawScene);
 get('phase').addEventListener('input',drawScene);
 get('cover').onclick=()=>{if(!board)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
-get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:'Piper pt_BR-faber-medium'},null,2)],{type:'application/json'}),'publicacao.json');
+get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:'Piper '+get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':'Piper Faber · dataset CC0 (model card)'},null,2)],{type:'application/json'}),'publicacao.json');
 cancel.addEventListener('click', () => active?.abort());
 try {
   get('script').value=PHONE_SCRIPT;

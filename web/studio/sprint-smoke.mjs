@@ -24,18 +24,26 @@ try{
  await page.locator('#phone-pilot').click();
  await page.screenshot({path:'../sprint-artifacts/mobile.png',fullPage:true});
  console.log('PASS: studio route, mobile viewport, mode gate, pilot, four rendered shots, Abismo retained');
- if(process.env.EXPORT_PILOT==='1'){
+ if(process.env.EXPORT_PILOT==='1'||process.env.EXPORT_SHORT==='1'){
+   if(process.env.EXPORT_SHORT==='1'){
+     await page.locator('#theme').fill('Teste de exportação');
+     await page.locator('#script').fill('[ring] O telefone tocou.\n[answer] Caio atendeu.');
+     await page.locator('#duration').selectOption('0');
+     await page.locator('#plan').click();
+     await page.waitForFunction(()=>document.querySelector('#make').disabled===false);
+   }
    await page.locator('#make').click();
    let last='';
    const start=Date.now();
-   while(Date.now()-start<14*60*1000){
+   while(Date.now()-start<(process.env.EXPORT_SHORT==='1'?6:14)*60*1000){
      const status=await page.locator('#status').innerText();
      if(status!==last){console.log(status);last=status;}
      if(await page.locator('#download').isVisible()){
        const event=page.waitForEvent('download');
        await page.locator('#download').click();
        const download=await event;
-       await download.saveAs('../sprint-artifacts/dez-minutos-sem-resposta.mp4');
+       await download.saveAs(process.env.EXPORT_SHORT==='1'?'../sprint-artifacts/export-smoke.mp4':'../sprint-artifacts/dez-minutos-sem-resposta.mp4');
+       if(await page.locator('#subtitles').isVisible()){const srtEvent=page.waitForEvent('download');await page.locator('#subtitles').click();await (await srtEvent).saveAs('../sprint-artifacts/legendas.srt');}
        console.log('PASS: browser produced real MP4');break;
      }
      if(await page.locator('#make').isEnabled())throw Error(status);

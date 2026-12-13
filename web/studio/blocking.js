@@ -9,6 +9,7 @@ export const STAGES = ['street', 'tunnel', 'archive', 'bridge', 'dock', 'chamber
 export const PERFORMERS = ['iris', 'brother'];
 export const PROPS = ['beacon', 'radio', 'gate', 'button', 'network', 'buoy', 'hatch', 'beam', 'handhold', 'phone', 'roomdoor', 'table'];
 const poses = ['swim', 'brace', 'kneel', 'reach', 'stand', 'float', 'pull', 'walk', 'run', 'listen'];
+const displays = ['incoming','self','connected','sister','off'];
 const moods = ['calm', 'worry', 'focus', 'surprise', 'relief', 'fear'];
 const fx = ['current', 'contact', 'signal', 'bubbles', 'sparks'];
 const vector = value => Array.isArray(value) && value.length === 3 &&
@@ -55,7 +56,8 @@ export function validateBlocking(beats, lineCount, sceneIndex) {
       if (!PERFORMERS.includes(actor?.id) || !poses.includes(actor.pose) || !moods.includes(actor.mood) ||
           !track(actor.position, vector) || !track(actor.yaw, finite) ||
           (actor.tilt !== undefined && !track(actor.tilt, vector)) ||
-          (actor.head !== undefined && !track(actor.head, vector))) fail();
+          (actor.head !== undefined && !track(actor.head, vector)) ||
+          (actor.poses !== undefined && !track(actor.poses, value => poses.includes(value)))) fail();
       for (const hand of [actor.left, actor.right]) {
         if (hand !== undefined && (!track(hand.position, vector) ||
             !['fist', 'finger', 'grip'].includes(hand.shape) ||
@@ -66,7 +68,9 @@ export function validateBlocking(beats, lineCount, sceneIndex) {
       fail();
     for (const prop of beat.props ?? []) {
       if (!prop || !PROPS.includes(prop.id) || !track(prop.position, vector) ||
-          (prop.spin !== undefined && !track(prop.spin, finite))) fail();
+          (prop.spin !== undefined && !track(prop.spin, finite)) ||
+          (prop.tilt !== undefined && !track(prop.tilt, vector)) ||
+          (prop.display !== undefined && (prop.id !== 'phone' || !displays.includes(prop.display)))) fail();
     }
     if ((beat.button !== undefined && !track(beat.button, unit)) ||
         (beat.gate !== undefined && !track(beat.gate, unit)) ||

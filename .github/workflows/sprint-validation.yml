@@ -13,7 +13,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -34,7 +34,18 @@ jobs:
           google-chrome --version || npx playwright install --with-deps chrome
           npm run preview -- --host 127.0.0.1 > /tmp/studio-vite.log 2>&1 &
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
-          node studio/sprint-smoke.mjs
+          EXPORT_SHORT=1 node studio/sprint-smoke.mjs
+          ffprobe -v error -show_streams -show_format -of json ../sprint-artifacts/export-smoke.mp4 > ../sprint-artifacts/ffprobe-short.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('../sprint-artifacts/ffprobe-short.json'))
+          v=next(s for s in d['streams'] if s['codec_type']=='video')
+          a=next(s for s in d['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['codec_name'],a['codec_name'])==(720,1280,'h264','aac')
+          assert v['r_frame_rate']=='30/1'
+          assert 1 < float(d['format']['duration']) < 20
+          print('PASS: actual short MP4 with H264 and AAC at 30fps')
+          PY
           curl -fsS https://137-131-243-114.sslip.io/health
           curl -fsS https://137-131-243-114.sslip.io/ready
           curl -fsS -D /tmp/cors -o /dev/null -X OPTIONS -H 'Origin: https://ai-video-creator-pearl.vercel.app' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://137-131-243-114.sslip.io/api/projects
@@ -49,6 +60,7 @@ jobs:
             web/dist/
           retention-days: 3
   film:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[short-film]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     defaults:

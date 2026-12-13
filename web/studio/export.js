@@ -7,7 +7,7 @@ import { makeTimeline, mixAudio, FPS, AUDIO_RATE } from './timeline.js';
 
 const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
-export async function renderMovie(board, width, progress, signal) {
+export async function renderMovie(board, width, progress, signal, options={}) {
   const height = width * 16 / 9;
   const videoOptions = { width, height, frameRate: FPS, bitrate: width === 1080 ? 7600000 : 3800000 };
   if (!(await canEncodeVideo('avc', videoOptions)))
@@ -20,7 +20,7 @@ export async function renderMovie(board, width, progress, signal) {
 
   progress('Preparando voz em português');
   const { voice } = await import('./speech.js');
-  const session = await voice(progress);
+  const session = await voice(progress,options.voiceId);
   const texts = board.scenes.flatMap(scene => scene.lines);
   const clips = [];
   const decoder = new OfflineAudioContext(1, 1, AUDIO_RATE);
@@ -33,6 +33,7 @@ export async function renderMovie(board, width, progress, signal) {
   }
   const timeline = makeTimeline(board.scenes, clips.map(clip => clip.duration), FPS, board.duration);
   const totalFrames = timeline.at(-1).end;
+  options.onTimeline?.(timeline);
 
   const canvas = document.createElement('canvas');
   const composite = createComposite(canvas, board, width, height);

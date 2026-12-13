@@ -71,9 +71,9 @@ export function normalizeTopic(value) {
   return topic;
 }
 
-export function fiction(topic) {
+export function fiction(topic, selectedWorld) {
   topic = normalizeTopic(topic);
-  const world = worldFor(topic);
+  const world = WORLDS.includes(selectedWorld)?selectedWorld:worldFor(topic);
   return validateBoard({
     title: topic,
     world,

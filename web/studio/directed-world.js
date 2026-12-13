@@ -114,6 +114,25 @@ function makeCity(parent, palette) {
   return windows;
 }
 
+function phoneMaterial(mode) {
+  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const bg=ctx.createLinearGradient(0,0,128,256);bg.addColorStop(0,'#152539');bg.addColorStop(1,'#264b63');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,128,256);
+  if(mode==='off'){ctx.fillStyle='#10151b';ctx.fillRect(0,0,128,256);}
+  else{
+    ctx.fillStyle='#9cd9da';ctx.font='bold 15px sans-serif';ctx.textAlign='center';
+    ctx.fillText('23:50',64,27);
+    ctx.fillStyle='#dde5eb';ctx.font='11px sans-serif';
+    ctx.fillText(mode==='connected'?'EM LIGAÇÃO':'CHAMADA',64,77);
+    ctx.font='bold 15px sans-serif';ctx.fillText(mode==='self'?'SEU NÚMERO':mode==='sister'?'IRMÃ':mode==='connected'?'00:10':'DESCONHECIDO',64,104);
+    ctx.strokeStyle='#85ecb6';ctx.lineWidth=3;ctx.beginPath();ctx.arc(64,190,24,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#85ecb6';ctx.font='bold 20px sans-serif';ctx.fillText('☎',64,197);
+    ctx.fillStyle='#c5e4ee';ctx.font='10px sans-serif';ctx.fillText(mode==='connected'?'CONECTADO':'ATENDER',64,235);
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  return new T.MeshBasicMaterial({map,toneMapped:false});
+}
 function objects(scene, palette) {
   const { steel, dark, cyan, orange } = palette;
   const beacon = group(scene, .93, 0, -.85);
@@ -152,7 +171,8 @@ function objects(scene, palette) {
   mesh(handhold, hoop, steel, 0, 0, 0, .19);
   const phone = group(scene);
   mesh(phone,box,dark,0,0,0,.17,.32,.055);
-  const phoneScreen = mesh(phone,box,cyan,0,.015,.031,.145,.258,.012);
+  const phoneMaterials=Object.fromEntries(['incoming','self','connected','sister','off'].map(m=>[m,phoneMaterial(m)]));
+  const phoneScreen = mesh(phone,box,phoneMaterials.incoming,0,.015,.031,.145,.258,.006);
   mesh(phone,box,steel,0,-.134,.034,.049,.018,.007);
   const roomdoor=group(scene);
   mesh(roomdoor,box,steel,-.73,1.22,0,.13,2.44,.18);
@@ -166,7 +186,7 @@ function objects(scene, palette) {
   mesh(table,box,paint(0x735142),0,1.03,0,1.2,.14,.67);
   for(const x of [-.48,.48]) for(const z of [-.25,.25])
     mesh(table,box,steel,x,.5,z,.09,1,.09);
-  return { phone, phoneScreen, roomdoor, hinge, table, beacon, beaconLamp, gate, door, lock, button, cap, screen, network, signal,
+  return { phone, phoneScreen, phoneMaterials, roomdoor, hinge, table, beacon, beaconLamp, gate, door, lock, button, cap, screen, network, signal,
     radio, radioLamp, buoy, hatch, beam, handhold };
 }
 
@@ -211,10 +231,11 @@ function perform(rig, track, u, time) {
   rig.base.rotation.y += sample(track.yaw, u);
   rig.head.rotation.set(...(sample(track.head, u) ?? [0, 0, 0]));
   rig.base.updateMatrixWorld(true);
-  const [hipAngle, kneeAngle, armAngle] = bodyPoses[track.pose];
-  const swimming = track.pose === 'swim' || track.pose === 'float';
-  const locomotion = track.pose === 'walk' || track.pose === 'run';
-  const kick = swimming ? Math.sin(u * 13.5) * .37 : locomotion ? Math.sin(time * (track.pose==='run'?14:8)) * (track.pose==='run'?.64:.35) : 0;
+  const pose=track.poses?.filter(([at])=>at<=u).at(-1)?.[1]??track.pose;
+  const [hipAngle, kneeAngle, armAngle] = bodyPoses[pose];
+  const swimming = pose === 'swim' || pose === 'float';
+  const locomotion = pose === 'walk' || pose === 'run';
+  const kick = swimming ? Math.sin(u * 13.5) * .37 : locomotion ? Math.sin(time * (pose==='run'?14:8)) * (pose==='run'?.64:.35) : 0;
   if(locomotion) rig.base.position.y += Math.abs(kick)*.07;
   for (let index = 0; index < 2; index++) {
     const side = index ? 1 : -1;
@@ -240,7 +261,7 @@ function createMotes(scene) {
   const data = new Float32Array(count * 3);
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.BufferAttribute(data, 3));
-  const material = new T.PointsMaterial({ color: 0xb7fbe8, size: .045, transparent: true, opacity: .62, depthWrite: false });
+  const material = new T.PointsMaterial({ color: 0xb7fbe8, size: .025, transparent: true, opacity: .35, depthWrite: false });
   const points = new T.Points(geometry, material);
   points.frustumCulled = false;
   scene.add(points);
@@ -261,7 +282,7 @@ function createMotes(scene) {
         data[i * 3 + 2] = a * 13.5 - 11;
       }
     }
-    material.size = intense ? .085 : active ? .065 : .036;
+    material.size = intense ? .065 : active ? .045 : .021;
     geometry.attributes.position.needsUpdate = true;
   };
 }
@@ -326,7 +347,9 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
     for (const prop of beat.props ?? []) {
       props[prop.id].visible = true;
       props[prop.id].position.fromArray(sample(prop.position, u));
-      props[prop.id].rotation.set(0, sample(prop.spin, u) ?? 0, 0);
+      props[prop.id].rotation.set(...(sample(prop.tilt,u)??[0,0,0]));
+      props[prop.id].rotation.y += sample(prop.spin, u) ?? 0;
+      if(prop.id==='phone') props.phoneScreen.material=props.phoneMaterials[prop.display??'incoming'];
     }
     props.door.position.x = (sample(beat.gate, u) ?? 0) * 2.21;
     props.hinge.rotation.y = -(sample(beat.gate,u)??0)*Math.PI*.54;
@@ -342,7 +365,7 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
     props.lock.scale.setScalar(.057 + flash * .067);
     props.beaconLamp.scale.setScalar(.13 + flash * .12);
     props.radioLamp.scale.setScalar(.032 + flash * .05);
-    props.phoneScreen.material = lastEvent?.sound==='ring' && flash>.15 ? palette.orange : palette.cyan;
+    if(props.phone.visible && lastEvent?.sound==='ring') props.phone.position.x += Math.sin(time*45)*.012*flash;
     props.cap.position.z = .27 - (sample(beat.button, u) ?? 0) * .038;
     props.screen.scale.y = .15 + power * .05;
     props.signal.rotation.set(.18, u * pi, 0);
@@ -372,6 +395,7 @@ export function createDirectedWorld(canvas, board, width, height, actor) {
         if (object.material) unique.add(object.material);
         if (object.geometry) unique.add(object.geometry);
       });
+      for(const material of Object.values(props.phoneMaterials)){material.map?.dispose();material.dispose();}
       for (const resource of unique) resource.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

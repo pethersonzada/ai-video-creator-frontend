@@ -6,9 +6,13 @@ import ortSimd from '../node_modules/onnxruntime-web/dist/ort-wasm-simd.wasm?url
 import ortThreaded from '../node_modules/onnxruntime-web/dist/ort-wasm-threaded.wasm?url';
 import ortSimdThreaded from '../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url';
 
-const voiceId = 'pt_BR-faber-medium';
+const supported=new Set(['pt_BR-faber-medium','pt_BR-edresson-low']);
+let currentVoice;
 
-export async function voice(progress) {
+export async function voice(progress, requested='pt_BR-faber-medium') {
+  if(!supported.has(requested))throw Error('Voz não suportada.');
+  const voiceId=requested;
+  if(currentVoice!==voiceId){TtsSession._instance=null;currentVoice=voiceId;}
   try {
     return await TtsSession.create({
       voiceId,

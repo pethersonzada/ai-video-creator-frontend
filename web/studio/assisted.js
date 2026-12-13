@@ -20,10 +20,12 @@ export function inferAction(text) {
 }
 const strip = text => text.replace(/^\[(ring|answer|listen|door|walk|run|react)\]\s*/i,'').trim();
 const performer=(position,pose='stand',mood='focus',yaw=0)=>({id:'iris',position,pose,mood,yaw:fixed(yaw)});
-const prop=(id,position,spin=0)=>({id,position,spin:fixed(spin)});
+const prop=(id,position,spin=0,extra={})=>({id,position,spin:fixed(spin),...extra});
 const sound=(at,name,position)=>({at,sound:name,...(position?{position,effect:'signal'}:{})});
 const table=()=>prop('table',fixed([.75,0,.53]));
-const idlePhone=[.49,1.20,.57], handPhone=[.34,1.87,.19];
+const idlePhone=[.49,1.14,.57], handPhone=[.34,1.89,.19];
+const flat=fixed([-Math.PI/2,0,0]);
+const displayFor=text=>/próprio número|seu próprio/i.test(text)?'self':/irmã/i.test(text)?'sister':'incoming';
 function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
   let cast=[performer(fixed([0,0,0]),'stand','focus')], props=[], events=[];
   let camera={position:path([2.7,2.35,4.4],[2.1,2.2,3.9]),target:fixed([.1,1.44,0]),lens:40};
@@ -33,20 +35,20 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
     gate=fixed(doorOpen?1:0);
   }
   if(type==='ring'){
-    props.push(prop('phone',[[0,idlePhone],[.18,[.49,1.22,.57]],[.33,idlePhone],[.48,[.49,1.22,.57]],[1,idlePhone]]));
+    props.push(prop('phone',[[0,idlePhone],[.18,[.49,1.16,.57]],[.33,idlePhone],[.48,[.49,1.16,.57]],[1,idlePhone]],0,{tilt:flat,display:displayFor(text)}));
     cast[0].mood='surprise';cast[0].head=path([0,0,0],[.31,.22,0]);
     camera={position:path([1.7,2.25,2.5],[1.03,1.92,1.76]),target:fixed([.49,1.20,.57]),lens:38};
     events=[sound(.10,'ring',idlePhone),sound(.48,'ring',idlePhone)];
   }else if(type==='answer'){
     const lift=[[0,idlePhone],[.23,idlePhone],[.48,[.4,1.53,.38]],[.78,handPhone],[1,handPhone]];
-    props.push(prop('phone',lift));
+    props.push(prop('phone',lift,0,{tilt:[[0,[-Math.PI/2,0,0]],[.23,[-Math.PI/2,0,0]],[.75,[0,.12,.12]],[1,[0,.12,.12]]],display:'connected'}));
     cast[0].pose='reach';cast[0].mood='worry';
     cast[0].right={position:[[0,[.48,1.36,.12]],...lift.slice(1)],shape:'grip',object:'phone'};
     cast[0].head=path([.26,.12,0],[-.04,-.1,.12]);
     camera={position:path([2.4,2.2,3.6],[1.7,2.12,2.9]),target:fixed([.18,1.65,.15]),lens:39};
     events=[sound(.28,'click')];
   }else if(type==='listen'||(type==='react'&&phoneHeld)){
-    props.push(prop('phone',fixed(handPhone)));
+    props.push(prop('phone',fixed(handPhone),0,{display:displayFor(text)==='sister'?'sister':'connected'}));
     cast[0].pose='listen';cast[0].mood=type==='listen'?'worry':'fear';
     cast[0].right={position:fixed(handPhone),shape:'grip',object:'phone'};
     cast[0].head=path([0,-.13,.05],[-.08,.12,.1]);
@@ -54,9 +56,10 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
   }else if(type==='door'){
     // Door pivot is at x=-.66; handle follows its swing around this hinge.
     stage='room';
-    props=[table(),prop('phone',fixed(idlePhone)),prop('roomdoor',fixed([0,0,-1.65]))];
+    props=[table(),prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'}),prop('roomdoor',fixed([0,0,-1.65]))];
     cast=[performer([[0,[.24,0,-.79]],[.56,[.24,0,-.79]],[.72,[.05,0,-1.4]],[1,[.05,0,-2.35]]],'walk','focus',Math.PI)];
     const handle=t=>[-.66+1.19*Math.cos(t*Math.PI*.54)+.13*Math.sin(-t*Math.PI*.54),1.12,-1.65+1.19*Math.sin(t*Math.PI*.54)+.13*Math.cos(t*Math.PI*.54)];
+    cast[0].poses=[[0,'reach'],[.62,'walk']];
     cast[0].left={position:[[0,[.5,1.34,-1.05]],[.18,handle(0)],[.34,handle(.34)],[.5,handle(.72)],[.62,handle(1)],[.82,[.25,1.35,-1.65]],[1,[.25,1.34,-2.2]]],shape:'grip',object:'roomdoor'};
     gate=[[0,0],[.18,0],[.34,.34],[.5,.72],[.62,1],[1,1]];
     camera={position:path([2.4,2.6,3.0],[2.3,2.35,2.1]),target:path([.05,1.35,-.8],[0,1.35,-1.75]),lens:39};
@@ -64,10 +67,10 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
   }else if(type==='walk'||type==='run'){
     stage='hall';props=[];gate=undefined;
     cast=[performer(path([0,0,1.4],[0,0,type==='run'?-4:-2]),type,'fear',Math.PI)];
-    camera={position:path([2.2,2.15,3.7],[2.2,2.15,type==='run'?-1.7:.3]),target:path([0,1.35,1.2],[0,1.35,type==='run'?-4:-2]),lens:type==='run'?35:42};
+    camera={position:path([2.6,2.08,-.9],[2.4,1.97,type==='run'?-6.3:-4.3]),target:path([0,1.35,1.2],[0,1.35,type==='run'?-4:-2]),lens:type==='run'?39:42};
     events=[sound(.12,'steps'),sound(.40,'steps'),sound(.69,'steps')];
   }else{
-    if(stage==='room')props.push(prop('phone',fixed(idlePhone)));
+    if(stage==='room')props.push(prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'}));
     cast[0].mood='surprise';cast[0].head=path([0,.22,0],[0,-.18,-.06]);
   }
   return {id,action:text.slice(0,180),stage,cast,props,camera,events,...(gate&&{gate})};

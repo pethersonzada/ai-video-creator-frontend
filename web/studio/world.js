@@ -42,17 +42,23 @@ function joint(parent, x, y, z) {
   return group;
 }
 
+const toonRamp = new T.DataTexture(new Uint8Array([90,152,213,255]),4,1,T.RedFormat);
+toonRamp.minFilter=toonRamp.magFilter=T.NearestFilter;toonRamp.needsUpdate=true;
 export function actor(scene, world, design, articulated = false) {
   const base = joint(scene, 0, 0, 0);
-  const suit = paint(design?.suit ?? 0xe48a46), panel = paint(0xffc774), boot = paint(0x1e2e49);
-  const seams = paint(0x344960), skin = paint(design?.skin ?? 0xb97657), hair = paint(design?.hair ?? 0x2b243f);
+  const civilian=world==='city';
+  const fabric=color=>civilian?new T.MeshToonMaterial({color,gradientMap:toonRamp}):paint(color);
+  const suit=fabric(design?.suit??0xe48a46),panel=fabric(civilian?0xd8c7ae:0xffc774),boot=fabric(0x1e2e49);
+  const seams=fabric(civilian?0x35485a:0x344960),skin=fabric(design?.skin??0xb97657),hair=fabric(design?.hair??0x2b243f);
   const eyeWhite = light(0xffeed8), pupils = light(0x1a263a);
   mesh(base, sphere, suit, 0, 1.42, 0, .33, .52, .24);
-  mesh(base, sphere, panel, 0, 1.49, .165, .24, .33, .10);
+  mesh(base, sphere, panel, 0, 1.49, .165, civilian?.13:.24, .33, civilian?.055:.10);
+  if(civilian){for(const side of [-1,1])mesh(base,box,seams,side*.125,1.60,.214,.115,.37,.048).rotation.z=side*-.24;
+    mesh(base,box,boot,0,1.43,.229,.035,.31,.017);
+  }
   mesh(base, column, boot, 0, 1.19, 0, .285, .11, .25);
   mesh(base, sphere, seams, 0, 1.82, 0, .245, .115, .21);
-  mesh(base, sphere, boot, 0, 1.48, -.24, .24, .38, .12);
-  mesh(base, box, light(0x7effe2), -.105, 1.56, .253, .04, .045, .018);
+  if(!civilian){mesh(base,sphere,boot,0,1.48,-.24,.24,.38,.12);mesh(base,box,light(0x7effe2),-.105,1.56,.253,.04,.045,.018);}
 
   const head = joint(base, 0, 2.025, .015);
   mesh(head, sphere, skin, 0, 0, .02, .28, .304, .25);
@@ -85,26 +91,26 @@ export function actor(scene, world, design, articulated = false) {
   const arms = [], legs = [];
   for (const side of [-1, 1]) {
     const shoulder = joint(base, side * .32, 1.65, 0);
-    mesh(shoulder, sphere, panel, 0, -.04, 0, .145, .153, .14);
+    mesh(shoulder, sphere, civilian?suit:panel, 0, -.04, 0, civilian?.11:.145, .153, civilian?.11:.14);
     mesh(shoulder, sphere, suit, 0, -.209, 0, .10, .23, .095);
     const elbow = joint(shoulder, 0, -.37, 0);
     mesh(elbow, sphere, seams, 0, 0, 0, .105, .105, .104);
     mesh(elbow, sphere, suit, 0, -.125, 0, .094, .176, .09);
     const wrist = joint(elbow, 0, -.29, 0);
-    const palm = mesh(wrist, sphere, boot, 0, 0, 0, .093, .089, .090);
+    const palm = mesh(wrist, sphere, civilian?skin:boot, 0, 0, 0, .093, .089, .090);
     let finger;
     if (articulated) {
       finger = joint(wrist, .015, -.04, 0);
-      mesh(finger, sphere, panel, 0, -.034, 0, .037, .066, .039);
+      mesh(finger, sphere, civilian?skin:panel, 0, -.034, 0, .037, .066, .039);
       for (let digit = 0; digit < 3; digit++)
-        mesh(wrist, sphere, boot, (digit - 1) * .04, -.059, .034, .024, .036, .031);
+        mesh(wrist, sphere, civilian?skin:boot, (digit - 1) * .04, -.059, .034, .024, .036, .031);
     }
     arms.push({ shoulder, elbow, wrist, palm, finger });
 
     const hip = joint(base, side * .156, 1.04, 0);
     mesh(hip, sphere, suit, 0, -.205, 0, .135, .267, .13);
     const knee = joint(hip, 0, -.405, 0);
-    mesh(knee, sphere, panel, 0, -.02, .055, .118, .114, .088);
+    mesh(knee, sphere, civilian?suit:panel, 0, -.02, .055, .118, .114, .088);
     mesh(knee, sphere, seams, 0, -.21, 0, .106, .231, .103);
     mesh(knee, sphere, boot, 0, -.482, .08, .123, .12, .229);
     legs.push({ hip, knee });
