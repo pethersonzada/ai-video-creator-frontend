@@ -1,0 +1,46 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ page.on('pageerror',e=>console.error('PAGE ERROR',e.message));
+ await page.goto('http://127.0.0.1:4173/studio.html',{waitUntil:'networkidle'});
+ await page.waitForFunction(()=>document.querySelector('#scene').options.length>0,{timeout:30000});
+ assert.equal(await page.locator('#size').inputValue(),'720');
+ assert.equal(await page.locator('#kind').inputValue(),'assisted');
+ assert.equal(await page.locator('#kind option[value=codex]').isDisabled(),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ await mkdir('../sprint-artifacts',{recursive:true});
+ for(const [scene,cue,name] of [[0,0,'phone-ring'],[0,1,'phone-answer'],[1,2,'door-open'],[2,0,'run']]){
+  await page.locator('#scene').selectOption(String(scene));
+  await page.locator('#cue').selectOption(String(cue));
+  await page.locator('#phase').evaluate(el=>{el.value=65;el.dispatchEvent(new Event('input'));});
+  await page.locator('#preview').screenshot({path:'../sprint-artifacts/'+name+'.png'});
+ }
+ await page.locator('#phone-pilot').click();
+ await page.locator('#cinematic').click();
+ assert.match(await page.locator('#status').innerText(),/abismo/i);
+ await page.locator('#phone-pilot').click();
+ await page.screenshot({path:'../sprint-artifacts/mobile.png',fullPage:true});
+ console.log('PASS: studio route, mobile viewport, mode gate, pilot, four rendered shots, Abismo retained');
+ if(process.env.EXPORT_PILOT==='1'){
+   await page.locator('#make').click();
+   let last='';
+   const start=Date.now();
+   while(Date.now()-start<14*60*1000){
+     const status=await page.locator('#status').innerText();
+     if(status!==last){console.log(status);last=status;}
+     if(await page.locator('#download').isVisible()){
+       const event=page.waitForEvent('download');
+       await page.locator('#download').click();
+       const download=await event;
+       await download.saveAs('../sprint-artifacts/dez-minutos-sem-resposta.mp4');
+       console.log('PASS: browser produced real MP4');break;
+     }
+     if(await page.locator('#make').isEnabled())throw Error(status);
+     await new Promise(r=>setTimeout(r,1500));
+   }
+   assert.equal(await page.locator('#download').isVisible(),true,'export timed out');
+ }
+}finally{await browser.close();}

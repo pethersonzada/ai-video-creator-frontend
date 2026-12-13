@@ -1,0 +1,380 @@
+import * as T from 'three';
+import { sample, STAGES, PROPS } from './blocking.js';
+
+const box = new T.BoxGeometry();
+const ball = new T.SphereGeometry(1, 14, 10);
+const pipe = new T.CylinderGeometry(1, 1, 1, 14);
+const hoop = new T.TorusGeometry(1, .09, 7, 28);
+const poly = new T.IcosahedronGeometry(1);
+const paint = (color, extra) => new T.MeshStandardMaterial({ color, roughness: .72, ...extra });
+const glow = color => new T.MeshBasicMaterial({ color });
+const vec = value => new T.Vector3(...value);
+const down = new T.Vector3(0, -1, 0);
+const pi = Math.PI;
+
+function mesh(group, geometry, material, x, y, z, sx, sy = sx, sz = sx) {
+  const object = new T.Mesh(geometry, material);
+  object.position.set(x, y, z);
+  object.scale.set(sx, sy, sz);
+  group.add(object);
+  return object;
+}
+
+function group(parent, x = 0, y = 0, z = 0) {
+  const child = new T.Group();
+  child.position.set(x, y, z);
+  parent.add(child);
+  return child;
+}
+
+function architecture(parent, type, palette) {
+  const { steel, stone, dark, floor, orange, cyan } = palette;
+  mesh(parent, box, floor, 0, -.19, -8, 42, .33, 47);
+  for (let n = 0; n < 11; n++)
+    mesh(parent, box, stone, 0, -.013, 2 - n * 1.32, 2.6, .041, 1);
+
+  if (type === 'room' || type === 'hall') {
+    const wall = paint(0x4b445a), trim = paint(0x262835), wood = paint(0x785747);
+    mesh(parent, box, wall, -3.4, 2.1, -2.2, .22, 4.2, 8.2);
+    mesh(parent, box, wall, 3.4, 2.1, -2.2, .22, 4.2, 8.2);
+    mesh(parent, box, wall, 0, 3.35, -5.5, 6.8, 1.7, .22);
+    for (let i=0;i<9;i++) mesh(parent, box, wood, 0, .012, 1.6-i*.85, 6.7,.05,.82);
+    for (const side of [-1,1]) {
+      mesh(parent,box,trim,side*3.25,.13,-2.2,.13,.24,8.1);
+      for(let i=0;i<3;i++) {
+        mesh(parent,box,steel,side*3.24,2.9,-.7-i*2.1,.09,.5,.72);
+        mesh(parent,box,orange,side*3.17,2.9,-.7-i*2.1,.04,.14,.48);
+      }
+    }
+    if(type==='room'){
+      mesh(parent,box,trim,-1.85,1.9,-5.36,2.55,2.4,.13);
+      mesh(parent,box,cyan,-1.85,1.9,-5.28,2.27,2.1,.06);
+      for(let i=0;i<5;i++) mesh(parent,box,steel,-2.8+i*.43,1.35+(i%3)*.17,-5.22,.32,1.12+(i%3)*.34,.04);
+      mesh(parent,box,trim,-1.85,1.9,-5.16,.055,2.15,.06);
+      mesh(parent,box,trim,-1.85,1.9,-5.16,2.3,.055,.06);
+      mesh(parent,box,wood,2.2,.55,-2.8,1.4,1.1,.65);
+      mesh(parent,box,orange,2.2,1.13,-2.8,.5,.06,.38);
+    }
+  }
+  if (type === 'tunnel' || type === 'chamber') {
+    for (let n = 0; n < 5; n++) {
+      const z = .6 - n * 2.2;
+      mesh(parent, hoop, steel, 0, 1.16, z, 2.07, 2.45, .83);
+      for (const side of [-1, 1]) {
+        mesh(parent, box, dark, side * 2.14, .86, z - .95, .2, 1.81, 2.18);
+        mesh(parent, box, cyan, side * 1.98, .47, z - .95, .05, .051, .76);
+      }
+    }
+  }
+  if (type === 'archive') {
+    for (let n = 0; n < 6; n++) {
+      const x = (n % 2 ? -1 : 1) * 2.5;
+      const z = -2.2 - (n >> 1) * 1.65;
+      mesh(parent, box, steel, x, 1.7, z, .74, 3.35, .84);
+      for (let k = 0; k < 5; k++)
+        mesh(parent, box, k === 2 ? orange : cyan, x, .52 + k * .49, z + .43, .48, .06, .034);
+    }
+    mesh(parent, hoop, steel, 0, 2.31, -5, 1.83);
+  }
+  if (type === 'dock') {
+    for (const x of [-2.13, 2.13]) {
+      for (let i = 0; i < 5; i++) {
+        const z = 1.8 - i * 2.8;
+        mesh(parent, pipe, dark, x, 2.48, z, .19, 5.1, .19);
+        mesh(parent, box, steel, 0, 4.87, z, 5, .2, .41);
+      }
+    }
+    mesh(parent, box, dark, .75, .077, -2.3, 1.55, .2, 2.1);
+  }
+  if (type === 'chamber') {
+    mesh(parent, box, steel, 0, 2.88, -1.3, 3.85, .19, 3.65);
+    mesh(parent, box, dark, 0, .32, -1.12, 2, .29, 1.8);
+    const mist = mesh(parent, box, new T.MeshBasicMaterial({
+      color: 0x75d9f2, transparent: true, opacity: .19, depthWrite: false,
+    }), 0, .54, -.97, 3.65, .025, 4.1);
+    mist.renderOrder = 3;
+    mesh(parent, box, orange, 0, 2.72, -1.1, .65, .025, .06);
+  }
+}
+
+function makeCity(parent, palette) {
+  const windows = [];
+  for (let i = 0; i < 10; i++) {
+    const z = -1.8 - i * 1.82;
+    const x = (i % 2 ? -1 : 1) * (2.65 + (i % 3) * .73);
+    const height = 1.5 + (i * 7 % 10) * .29;
+    mesh(parent, box, palette.stone, x, height / 2, z, 1.18, height, 1.16);
+    mesh(parent, ball, palette.steel, x, height, z, .61, .54, .59);
+    const lamp = paint(0x0a2028, { emissive: 0x6fffd4, emissiveIntensity: .035 });
+    for (let y = .56; y < height; y += .54)
+      mesh(parent, box, lamp, x, y, z + .585, .45, .19, .034);
+    const top = mesh(parent, ball, lamp, x, height + .44, z, .072);
+    windows.push({ lamp, top });
+  }
+  return windows;
+}
+
+function objects(scene, palette) {
+  const { steel, dark, cyan, orange } = palette;
+  const beacon = group(scene, .93, 0, -.85);
+  mesh(beacon, pipe, dark, 0, .36, 0, .25, .75, .25);
+  const beaconLamp = mesh(beacon, ball, cyan, 0, .85, 0, .19);
+  const gate = group(scene, 0, 0, -.64);
+  mesh(gate, hoop, steel, 0, 1.23, 0, 1.3);
+  const door = group(gate);
+  mesh(door, box, dark, 0, 1.22, 0, 2.13, 2.32, .22);
+  for (const x of [-.73, .73]) mesh(door, box, steel, x, 1.21, .112, .07, 2.03, .027);
+  const lock = mesh(door, ball, orange, .03, 1.59, .122, .057);
+  const button = group(scene, .13, 0, -.65);
+  mesh(button, box, dark, 0, .76, 0, .86, 1.49, .59);
+  mesh(button, box, steel, 0, 1.52, 0, 1.05, .43, .49);
+  const cap = mesh(button, pipe, glow(0xff6252), .037, 1.59, .27, .092, .076, .092);
+  cap.rotation.x = pi / 2;
+  const screen = mesh(button, box, cyan, -.24, 1.55, .25, .21, .15, .018);
+  for (let i = 0; i < 4; i++) mesh(button, box, dark, -.325 + i * .052, 1.55, .267, .018, .033 + i * .017, .010);
+  const network = group(scene, 0, .14, -1.55);
+  mesh(network, pipe, steel, 0, .62, 0, .29, 1.25, .29);
+  const signal = mesh(network, hoop, cyan, 0, 1.4, 0, .61);
+  const radio = group(scene);
+  mesh(radio, box, dark, 0, 0, 0, .29, .22, .13);
+  const radioLamp = mesh(radio, ball, cyan, .055, .027, .075, .045);
+  mesh(radio, pipe, steel, -.09, .14, 0, .015, .144, .014);
+  const buoy = group(scene);
+  mesh(buoy, hoop, orange, 0, 0, 0, .46).rotation.x = pi / 2;
+  mesh(buoy, hoop, cyan, 0, .026, 0, .39).rotation.x = pi / 2;
+  mesh(buoy, box, steel, .41, 0, 0, .23, .15, .15);
+  const beam = group(scene, -1.1, 1.3, .2);
+  mesh(beam, box, steel, 0, 0, 0, .11, .13, 1.25);
+  const hatch = group(scene, .52, .10, -1.05);
+  mesh(hatch, box, dark, 0, 0, 0, 1.31, .21, 1.14);
+  mesh(hatch, hoop, cyan, 0, .15, 0, .64).rotation.x = pi / 2;
+  const handhold = group(scene, -.63, 1.62, .45);
+  mesh(handhold, hoop, steel, 0, 0, 0, .19);
+  const phone = group(scene);
+  mesh(phone,box,dark,0,0,0,.17,.32,.055);
+  const phoneScreen = mesh(phone,box,cyan,0,.015,.031,.145,.258,.012);
+  mesh(phone,box,steel,0,-.134,.034,.049,.018,.007);
+  const roomdoor=group(scene);
+  mesh(roomdoor,box,steel,-.73,1.22,0,.13,2.44,.18);
+  mesh(roomdoor,box,steel,.73,1.22,0,.13,2.44,.18);
+  mesh(roomdoor,box,steel,0,2.44,0,1.58,.15,.18);
+  const hinge=group(roomdoor,-.66,0,0);
+  mesh(hinge,box,paint(0x654d47),.66,1.15,0,1.3,2.28,.13);
+  mesh(hinge,box,steel,.66,1.15,.073,1.05,1.86,.025);
+  mesh(hinge,ball,orange,1.19,1.12,.13,.074);
+  const table=group(scene);
+  mesh(table,box,paint(0x735142),0,1.03,0,1.2,.14,.67);
+  for(const x of [-.48,.48]) for(const z of [-.25,.25])
+    mesh(table,box,steel,x,.5,z,.09,1,.09);
+  return { phone, phoneScreen, roomdoor, hinge, table, beacon, beaconLamp, gate, door, lock, button, cap, screen, network, signal,
+    radio, radioLamp, buoy, hatch, beam, handhold };
+}
+
+// An analytical two-link arm places the hand at the authored contact point.
+// The forearm and wrist are rotated separately; the fingertip is the endpoint
+// during the press, and the palm is the endpoint during grip/impact.
+function reach(rig, arm, hand, progress, side) {
+  const target = rig.base.worldToLocal(vec(sample(hand.position, progress)));
+  const shoulder = arm.shoulder.position;
+  const delta = target.clone().sub(shoulder);
+  const finger = hand.shape === 'finger';
+  const extra = finger ? .135 : hand.shape === 'fist' ? .064 : 0;
+  const upper = .37, lower = .29 + extra;
+  const axis = delta.clone().normalize();
+  if (axis.lengthSq() < .9) axis.set(0, -1, 0);
+  const length = T.MathUtils.clamp(delta.length(), .13, upper + lower - .001);
+  const projection = (upper * upper - lower * lower + length * length) / (2 * length);
+  const bend = new T.Vector3(side * .6, -.72, -.07);
+  bend.addScaledVector(axis, -bend.dot(axis));
+  if (bend.lengthSq() < .01) bend.set(0, 0, 1).addScaledVector(axis, -axis.z);
+  const elbow = shoulder.clone().addScaledVector(axis, projection)
+    .addScaledVector(bend.normalize(), Math.sqrt(Math.max(0, upper * upper - projection * projection)));
+  arm.shoulder.quaternion.setFromUnitVectors(down, elbow.clone().sub(shoulder).normalize());
+  const forearm = shoulder.clone().addScaledVector(axis, length).sub(elbow).normalize()
+    .applyQuaternion(arm.shoulder.quaternion.clone().invert());
+  arm.elbow.quaternion.setFromUnitVectors(down, forearm);
+  arm.wrist.rotation.z = hand.shape === 'grip' ? side * .21 : 0;
+  arm.finger.visible = finger;
+}
+
+const bodyPoses = {
+  stand: [0, .03, 0], reach: [-.11, .18, .14], brace: [-.8, .98, .46],
+  swim: [-.53, .69, .25], kneel: [-1.02, 1.34, .62], float: [-.52, .63, .32], pull: [-.91, 1.12, .53],
+  walk: [-.09,.22,.18], run: [-.26,.38,.46], listen: [0,.06,.16],
+};
+
+function perform(rig, track, u, time) {
+  rig.base.visible = Boolean(track);
+  if (!track) return;
+  rig.base.position.fromArray(sample(track.position, u));
+  rig.base.rotation.set(...(sample(track.tilt, u) ?? [0, 0, 0]));
+  rig.base.rotation.y += sample(track.yaw, u);
+  rig.head.rotation.set(...(sample(track.head, u) ?? [0, 0, 0]));
+  rig.base.updateMatrixWorld(true);
+  const [hipAngle, kneeAngle, armAngle] = bodyPoses[track.pose];
+  const swimming = track.pose === 'swim' || track.pose === 'float';
+  const locomotion = track.pose === 'walk' || track.pose === 'run';
+  const kick = swimming ? Math.sin(u * 13.5) * .37 : locomotion ? Math.sin(time * (track.pose==='run'?14:8)) * (track.pose==='run'?.64:.35) : 0;
+  if(locomotion) rig.base.position.y += Math.abs(kick)*.07;
+  for (let index = 0; index < 2; index++) {
+    const side = index ? 1 : -1;
+    const leg = rig.legs[index], arm = rig.arms[index];
+    leg.hip.rotation.set(hipAngle + side * kick, 0, side * .113);
+    leg.knee.rotation.x = kneeAngle + Math.max(side * kick, 0) * .78;
+    arm.shoulder.rotation.set(-armAngle + side * kick * .3, 0, side * (.17 + armAngle * .35));
+    arm.elbow.rotation.set(-.24 - armAngle * .31, 0, 0);
+    arm.wrist.rotation.set(0, 0, 0);
+    arm.finger.visible = false;
+    const hand = index ? track.right : track.left;
+    if (hand) reach(rig, arm, hand, u, side);
+    rig.eyebrows[index].rotation.z = side * ({ worry: -.35, fear: -.48, focus: .30, surprise: -.12, relief: -.07 }[track.mood] ?? 0);
+    rig.eyebrows[index].position.y = track.mood === 'surprise' ? .164 : .118;
+    rig.eyes[index].scale.y = time % 3.9 > 3.79 ? .13 : ({ fear: 1.41, surprise: 1.47, focus: .75, relief: .79 }[track.mood] ?? 1);
+  }
+  rig.mouth.scale.y = ({ surprise: .052, fear: .034, relief: .023 }[track.mood] ?? .014);
+  rig.mouth.scale.x = track.mood === 'relief' ? .084 : .056;
+}
+
+function createMotes(scene) {
+  const count = 114;
+  const data = new Float32Array(count * 3);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.BufferAttribute(data, 3));
+  const material = new T.PointsMaterial({ color: 0xb7fbe8, size: .045, transparent: true, opacity: .62, depthWrite: false });
+  const points = new T.Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+  return (time, event, elapsed) => {
+    const active = event && elapsed < .5;
+    const intense = active && event.effect === 'current';
+    for (let i = 0; i < count; i++) {
+      const n = i * 19.791;
+      const a = ((i * .381966 + time * (intense ? .42 : .016)) % 1);
+      if (active && event.effect !== 'current' && i < 32) {
+        const offset = .07 + elapsed * 1.8;
+        data[i * 3] = event.position[0] + Math.cos(n) * offset;
+        data[i * 3 + 1] = event.position[1] + Math.sin(n) * offset + elapsed;
+        data[i * 3 + 2] = event.position[2] + .21 + Math.cos(n * .31) * offset;
+      } else {
+        data[i * 3] = Math.sin(n) * 5.1;
+        data[i * 3 + 1] = ((i * .61803 + time * .09) % 1) * 4.3;
+        data[i * 3 + 2] = a * 13.5 - 11;
+      }
+    }
+    material.size = intense ? .085 : active ? .065 : .036;
+    geometry.attributes.position.needsUpdate = true;
+  };
+}
+
+export function createDirectedWorld(canvas, board, width, height, actor) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: width < 1000, preserveDrawingBuffer: true });
+  renderer.setSize(width, height, false);
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.24;
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x102c3c);
+  const terrestrial=board.world!=='ocean';
+  renderer.shadowMap.enabled=terrestrial;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  scene.fog = new T.Fog(0x102c3c, 5.8, 28);
+  const camera = new T.PerspectiveCamera(40, width / height, .045, 48);
+  scene.add(new T.HemisphereLight(0xb8eaff, 0x423154, 2.1));
+  const key = new T.DirectionalLight(0xabeaff, 2.13);
+  key.position.set(3, 7, 3);
+  if(terrestrial){key.castShadow=true; key.shadow.mapSize.set(512,512); key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0005;}
+  scene.add(key);
+  const rim = new T.DirectionalLight(0x8cdcca, 1.73);
+  rim.position.set(-4, 3, -5);
+  scene.add(rim);
+  const hot = new T.PointLight(0xff8d46, 2.2, 5);
+  hot.position.set(.6, 2.7, 1.6);
+  scene.add(hot);
+  const palette = { steel: paint(0x477083, { metalness: .27 }), stone: paint(0x315268),
+    dark: paint(0x12273a), floor: paint(0x0e3448), orange: glow(0xffac61), cyan: glow(0x94ffdf) };
+  const sets = Object.fromEntries(STAGES.map(name => [name, group(scene)]));
+  for (const [name, set] of Object.entries(sets)) architecture(set, name, palette);
+  const city = group(scene);
+  const windows = makeCity(city, palette);
+  const props = objects(scene, palette);
+  const actors = {
+    iris: actor(scene, board.world, board.character, true),
+    brother: actor(scene, board.world, { suit: '#337ccb', skin: '#ae7456', hair: '#24233c', hairStyle: 'short' }, true),
+  };
+  if(terrestrial){
+    for(const rig of Object.values(actors)) rig.base.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    for(const set of Object.values(sets)) set.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
+  }
+  const particulate = createMotes(scene);
+  const cableBuffer = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(), new T.Vector3()]);
+  const cable = new T.Line(cableBuffer, new T.LineBasicMaterial({ color: 0xffb870 }));
+  cable.frustumCulled = false;
+  scene.add(cable);
+  const defaultBeat = board.scenes[0].blocking[0];
+
+  function frame(_action, time, _phase, beat = defaultBeat, u = .5) {
+    for (const [name, set] of Object.entries(sets)) set.visible = name === beat.stage;
+    city.visible = ['street', 'bridge', 'dock'].includes(beat.stage);
+    const fog = { street: 0x103a4c, tunnel: 0x201b35, archive: 0x27334b,
+      bridge: 0x103549, dock: 0x22475a, chamber: 0x293c4b, room: 0x242237, hall: 0x1b202b };
+    scene.background.setHex(fog[beat.stage]);
+    scene.fog.color.copy(scene.background);
+    key.color.setHex(['chamber','room'].includes(beat.stage) ? 0xffd1ad : 0xb5e9ff);
+    for (const [id, rig] of Object.entries(actors)) perform(rig, beat.cast.find(track => track.id === id), u, time);
+    for (const id of PROPS)
+      props[id].visible = false;
+    for (const prop of beat.props ?? []) {
+      props[prop.id].visible = true;
+      props[prop.id].position.fromArray(sample(prop.position, u));
+      props[prop.id].rotation.set(0, sample(prop.spin, u) ?? 0, 0);
+    }
+    props.door.position.x = (sample(beat.gate, u) ?? 0) * 2.21;
+    props.hinge.rotation.y = -(sample(beat.gate,u)??0)*Math.PI*.54;
+    const power = sample(beat.power, u) ?? 0;
+    for (let i = 0; i < windows.length; i++) {
+      const activated = T.MathUtils.smoothstep(power, i / windows.length, (i + 1) / windows.length);
+      windows[i].lamp.emissiveIntensity = .035 + activated * 2.5;
+      windows[i].top.scale.setScalar(.071 + activated * .09);
+    }
+    const lastEvent = beat.events.filter(event => event.at <= u).at(-1);
+    const elapsed = lastEvent ? u - lastEvent.at : 1;
+    const flash = Math.max(0, 1 - elapsed * 12);
+    props.lock.scale.setScalar(.057 + flash * .067);
+    props.beaconLamp.scale.setScalar(.13 + flash * .12);
+    props.radioLamp.scale.setScalar(.032 + flash * .05);
+    props.phoneScreen.material = lastEvent?.sound==='ring' && flash>.15 ? palette.orange : palette.cyan;
+    props.cap.position.z = .27 - (sample(beat.button, u) ?? 0) * .038;
+    props.screen.scale.y = .15 + power * .05;
+    props.signal.rotation.set(.18, u * pi, 0);
+    props.signal.scale.setScalar(.52 + power * .43);
+    hot.intensity = 1.6 + flash * 4.6;
+    cable.visible = props.buoy.visible && ['dock', 'chamber'].includes(beat.stage);
+    if (cable.visible) {
+      const array = cableBuffer.attributes.position.array;
+      array.set(beat.stage === 'dock' ? [-.25, .83, 1.48] : [-.2, .41, 2.0], 0);
+      array.set([props.buoy.position.x * .68, Math.max(.13, props.buoy.position.y * .72), props.buoy.position.z + .48], 3);
+      props.buoy.position.toArray(array, 6);
+      cableBuffer.attributes.position.needsUpdate = true;
+    }
+    particulate(time, lastEvent?.effect ? lastEvent : undefined, elapsed);
+    camera.fov = beat.camera.lens;
+    camera.updateProjectionMatrix();
+    camera.position.fromArray(sample(beat.camera.position, u));
+    camera.lookAt(vec(sample(beat.camera.target, u)));
+    renderer.render(scene, camera);
+  }
+
+  return {
+    frame,
+    dispose() {
+      const unique = new Set();
+      scene.traverse(object => {
+        if (object.material) unique.add(object.material);
+        if (object.geometry) unique.add(object.geometry);
+      });
+      for (const resource of unique) resource.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}

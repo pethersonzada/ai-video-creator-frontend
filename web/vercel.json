@@ -1,0 +1,13 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "internal-sprint-final": false
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/studio",
+      "destination": "/studio.html"
+    }
+  ]
+}

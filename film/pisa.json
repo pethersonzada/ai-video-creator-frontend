@@ -1,0 +1,12 @@
+{
+  "title": "Por que a Torre de Pisa nunca caiu?",
+  "duration": 65,
+  "scenes": [
+    {"shot":"plaza","label":"O CASO DE PISA","headline":"Por que ela não caiu?","captions":["A Torre de Pisa quase tombou.","E para salvá-la, os engenheiros fizeram algo estranho:","tiraram terra debaixo dela."]},
+    {"shot":"build","camera":"pan","tilt":[-0.096,-0.096,-0.096,0,0],"label":"PISA, ITÁLIA · 1173","headline":"Um chão que cede","captions":["A construção começou em mil cento e setenta e três.","A fundação se apoiava sobre um solo macio.","Um lado afundou mais que o outro.","A torre começou a inclinar ainda durante a construção."]},
+    {"shot":"balance","tilt":[0,0,0.12,0.12,0],"label":"A FÍSICA","headline":"A linha do peso","captions":["Imagine uma linha descendo do centro de massa da torre.","Num modelo simples, se ela passa da borda da base,","o peso faz a estrutura tombar.","Em Pisa, o próprio solo deformava e agravava o risco."]},
+    {"shot":"closed","camera":"pull","label":"PISA · 1990","headline":"A torre foi fechada","captions":["Em mil novecentos e noventa, a torre foi fechada ao público.","Endireitar tudo mudaria o monumento.","Os engenheiros precisavam reduzir a inclinação com cuidado."]},
+    {"shot":"drill","tilt":[0,0,0,-0.0105,-0.0105],"label":"A INTERVENÇÃO · 1999–2001","headline":"Tirar terra para salvar","captions":["Eles retiraram pequenas quantidades de terra sob o lado norte,","o lado mais alto da fundação.","Ao ceder um pouco, esse lado fez a torre girar de volta.","Cada movimento foi monitorado."]},
+    {"shot":"return","camera":"pull","label":"PISA · 2001","headline":"Ainda inclinada","captions":["A inclinação diminuiu cerca de dez por cento.","A torre reabriu em dezembro de dois mil e um.","Ela continua inclinada.","O solo que criou o problema também ajudou a resolver."]}
+  ]
+}

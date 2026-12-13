@@ -1,0 +1,87 @@
+name: Sprint validation outside Vercel
+on:
+  pull_request:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/sprint-validation.yml']
+  push:
+    branches: [internal-sprint-final]
+permissions:
+  contents: read
+concurrency:
+  group: sprint-validation-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Locked dependencies and tests
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          test -f dist/studio.html
+          test -f dist/index.html
+      - name: Browser smoke and HTTPS
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run preview -- --host 127.0.0.1 > /tmp/studio-vite.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node studio/sprint-smoke.mjs
+          curl -fsS https://137-131-243-114.sslip.io/health
+          curl -fsS https://137-131-243-114.sslip.io/ready
+          curl -fsS -D /tmp/cors -o /dev/null -X OPTIONS -H 'Origin: https://ai-video-creator-pearl.vercel.app' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://137-131-243-114.sslip.io/api/projects
+          grep -i '^access-control-allow-origin: https://ai-video-creator-pearl.vercel.app' /tmp/cors
+          test "$(curl -sS -o /dev/null -w '%{http_code}' https://137-131-243-114.sslip.io/api/projects)" = 401
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sprint-visual-and-static-build
+          path: |
+            sprint-artifacts/
+            web/dist/
+          retention-days: 3
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and render using browser studio
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run preview -- --host 127.0.0.1 > /tmp/studio-vite.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          EXPORT_PILOT=1 node studio/sprint-smoke.mjs
+          ffprobe -v error -show_streams -show_format -of json ../sprint-artifacts/dez-minutos-sem-resposta.mp4 > ../sprint-artifacts/ffprobe.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('../sprint-artifacts/ffprobe.json'))
+          v=next(s for s in d['streams'] if s['codec_type']=='video')
+          a=next(s for s in d['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['codec_name'],a['codec_name'])==(720,1280,'h264','aac')
+          assert v['r_frame_rate']=='30/1'
+          assert 65 <= float(d['format']['duration']) <= 90
+          print('PASS: FFprobe 720x1280 H264 AAC 30 fps, 65–90 seconds')
+          PY
+          ffmpeg -v error -ss 25 -i ../sprint-artifacts/dez-minutos-sem-resposta.mp4 -frames:v 1 ../sprint-artifacts/film-frame.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-film-and-ffprobe
+          path: sprint-artifacts/
+          retention-days: 7

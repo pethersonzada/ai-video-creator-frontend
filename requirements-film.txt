@@ -1,0 +1,4 @@
+numpy>=2,<3
+Pillow>=11,<14
+piper-tts>=1.9,<2
+streamlit>=1.40,<2

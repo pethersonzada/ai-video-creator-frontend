@@ -1,0 +1,3148 @@
+{
+ "title": "A última luz do abismo",
+ "world": "ocean",
+ "kind": "fiction",
+ "duration": 65,
+ "character": {
+  "name": "Íris",
+  "suit": "#df583e",
+  "skin": "#ae7456",
+  "hair": "#372938",
+  "hairStyle": "crest"
+ },
+ "scenes": [
+  {
+   "action": "arrive",
+   "label": "O último pulso",
+   "lines": [
+    "Uma luz piscou no fundo do mar.",
+    "O rádio no peito de Íris respondeu com o mesmo pulso.",
+    "Íris se virou para a entrada de um túnel.",
+    "A corrente já dobrava as partículas junto da passagem."
+   ],
+   "direction": {
+    "set": "street",
+    "camera": "wide",
+    "expression": "worry",
+    "gesture": "point",
+    "light": "#61cbd8",
+    "effect": "bubbles",
+    "sound": "ping",
+    "props": [
+     {
+      "type": "beacon",
+      "x": 0.8,
+      "z": -1.7,
+      "scale": 1.1
+     },
+     {
+      "type": "debris",
+      "x": -1.9,
+      "z": -3.6,
+      "scale": 1.3
+     }
+    ]
+   },
+   "blocking": [
+    {
+     "id": "beacon-pulses",
+     "action": "O emissor pisca três vezes entre as ruínas; Íris interrompe a descida.",
+     "stage": "street",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         2.1,
+         2.25,
+         4.6
+        ]
+       ],
+       [
+        1,
+        [
+         1.78,
+         1.91,
+         3.88
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.23,
+         1.37,
+         -0.55
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.61,
+          0.44,
+          0.36
+         ]
+        ],
+        [
+         1,
+         [
+          -0.48,
+          0.04,
+          0.25
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.73
+        ],
+        [
+         1,
+         1.95
+        ]
+       ],
+       "pose": "swim",
+       "mood": "worry",
+       "tilt": [
+        [
+         0,
+         [
+          -0.17,
+          0,
+          0.24
+         ]
+        ],
+        [
+         1,
+         [
+          0,
+          0,
+          0.05
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "beacon",
+       "position": [
+        [
+         0,
+         [
+          0.92,
+          0,
+          -0.82
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.21,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.92,
+        0.85,
+        -0.82
+       ]
+      },
+      {
+       "at": 0.37,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.92,
+        0.85,
+        -0.82
+       ]
+      },
+      {
+       "at": 0.53,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.92,
+        0.85,
+        -0.82
+       ]
+      }
+     ]
+    },
+    {
+     "id": "radio-answers",
+     "action": "Close do rádio no peito de Íris repetindo as três luzes, com a mão sobre o aparelho.",
+     "stage": "street",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         0.11,
+         2.06,
+         1.93
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.03,
+         1.63,
+         0.7
+        ]
+       ]
+      ],
+      "lens": 35
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.04,
+          0.08,
+          0.55
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0
+        ]
+       ],
+       "pose": "stand",
+       "mood": "surprise",
+       "head": [
+        [
+         0,
+         [
+          0.2,
+          0.08,
+          0
+         ]
+        ],
+        [
+         1,
+         [
+          0.35,
+          -0.12,
+          0.02
+         ]
+        ]
+       ],
+       "right": {
+        "shape": "grip",
+        "object": "radio",
+        "position": [
+         [
+          0,
+          [
+           0.17,
+           1.51,
+           0.92
+          ]
+         ],
+         [
+          1,
+          [
+           0.17,
+           1.64,
+           0.9
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "radio",
+       "position": [
+        [
+         0,
+         [
+          0.04,
+          1.63,
+          0.88
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.22,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.04,
+        1.63,
+        0.86
+       ]
+      },
+      {
+       "at": 0.4,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.04,
+        1.63,
+        0.86
+       ]
+      },
+      {
+       "at": 0.57,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.04,
+        1.63,
+        0.86
+       ]
+      }
+     ]
+    },
+    {
+     "id": "follow-source",
+     "action": "Íris vira a cabeça, ergue o rádio e enquadra a entrada da passagem.",
+     "stage": "street",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -1.62,
+         2.32,
+         4.2
+        ]
+       ],
+       [
+        1,
+        [
+         -1.29,
+         2.21,
+         3.81
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.59,
+         -0.62
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.49,
+          0.03,
+          0.27
+         ]
+        ],
+        [
+         1,
+         [
+          -0.38,
+          0.1,
+          -0.42
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.55
+        ],
+        [
+         1,
+         2.99
+        ]
+       ],
+       "pose": "swim",
+       "mood": "focus",
+       "head": [
+        [
+         0,
+         [
+          0,
+          0.37,
+          0
+         ]
+        ],
+        [
+         1,
+         [
+          0.08,
+          0,
+          0
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "beacon",
+       "position": [
+        [
+         0,
+         [
+          0.92,
+          0,
+          -0.82
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.48,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.92,
+        0.85,
+        -0.82
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tunnel-entry",
+     "action": "Íris passa pelo primeiro aro; o fluxo atravessa o quadro, rumo à câmera.",
+     "stage": "tunnel",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.34,
+         2.05,
+         4.5
+        ]
+       ],
+       [
+        1,
+        [
+         1.14,
+         1.98,
+         4.07
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.36,
+         -0.63
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.48,
+          0.12,
+          1.6
+         ]
+        ],
+        [
+         1,
+         [
+          -0.43,
+          0.26,
+          0.69
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.98
+        ]
+       ],
+       "pose": "swim",
+       "mood": "focus",
+       "tilt": [
+        [
+         0,
+         [
+          0.19,
+          0,
+          -0.12
+         ]
+        ],
+        [
+         1,
+         [
+          0.4,
+          0,
+          0.02
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "gate",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0,
+          -0.64
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "beam",
+       "position": [
+        [
+         0,
+         [
+          -0.64,
+          1.27,
+          0.73
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "handhold",
+       "position": [
+        [
+         0,
+         [
+          -0.64,
+          1.36,
+          0.55
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.3,
+       "sound": "current",
+       "effect": "current",
+       "position": [
+        0,
+        1.3,
+        0
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "action": "search",
+   "label": "Três batidas",
+   "lines": [
+    "A corrente arrancou Íris da entrada e a arrastou de volta.",
+    "Ela agarrou o aro e bateu três vezes no metal.",
+    "Do outro lado, três batidas responderam.",
+    "A trava cedeu. Íris se afastou da comporta."
+   ],
+   "direction": {
+    "set": "tunnel",
+    "camera": "track",
+    "expression": "focus",
+    "gesture": "brace",
+    "light": "#b087f2",
+    "effect": "current",
+    "sound": "metal",
+    "props": [
+     {
+      "type": "gate",
+      "x": 0.3,
+      "z": -3.4,
+      "scale": 1.9
+     }
+    ]
+   },
+   "blocking": [
+    {
+     "id": "current-drags",
+     "action": "A corrente desloca Íris de quase encostada na porta até a entrada, vira seu corpo e dobra suas pernas.",
+     "stage": "tunnel",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.95,
+         2.22,
+         4.65
+        ]
+       ],
+       [
+        1,
+        [
+         1.63,
+         2.06,
+         5.44
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.35,
+         0.3
+        ]
+       ],
+       [
+        1,
+        [
+         -0.45,
+         1.39,
+         1.12
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.25,
+          0.05,
+          0.1
+         ]
+        ],
+        [
+         0.18,
+         [
+          -0.28,
+          0.14,
+          0.01
+         ]
+        ],
+        [
+         0.42,
+         [
+          -0.49,
+          0.49,
+          1.12
+         ]
+        ],
+        [
+         0.73,
+         [
+          -0.72,
+          0.4,
+          2.05
+         ]
+        ],
+        [
+         1,
+         [
+          -0.66,
+          0.15,
+          2.26
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.74
+        ],
+        [
+         1,
+         0.68
+        ]
+       ],
+       "pose": "float",
+       "mood": "fear",
+       "tilt": [
+        [
+         0,
+         [
+          0.16,
+          0,
+          0.15
+         ]
+        ],
+        [
+         0.48,
+         [
+          -0.5,
+          0,
+          -0.72
+         ]
+        ],
+        [
+         1,
+         [
+          -0.36,
+          0,
+          -0.42
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "gate",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0,
+          -0.64
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "beam",
+       "position": [
+        [
+         0,
+         [
+          -0.64,
+          1.27,
+          0.73
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "handhold",
+       "position": [
+        [
+         0,
+         [
+          -0.64,
+          1.36,
+          0.55
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.19,
+       "sound": "current",
+       "effect": "current",
+       "position": [
+        -0.2,
+        1.3,
+        0.5
+       ]
+      },
+      {
+       "at": 0.58,
+       "sound": "current",
+       "effect": "current",
+       "position": [
+        -0.2,
+        1.3,
+        0.5
+       ]
+      }
+     ]
+    },
+    {
+     "id": "three-knocks",
+     "action": "Íris se escora, leva o punho à comporta e toca o metal três vezes com recuo entre os impactos.",
+     "stage": "tunnel",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -1.06,
+         1.93,
+         0.31
+        ]
+       ],
+       [
+        1,
+        [
+         -0.98,
+         1.85,
+         0.28
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.045,
+         1.53,
+         -0.31
+        ]
+       ]
+      ],
+      "lens": 42
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.32,
+          0,
+          0.085
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         3.14
+        ]
+       ],
+       "pose": "brace",
+       "mood": "focus",
+       "head": [
+        [
+         0,
+         [
+          0.04,
+          -0.32,
+          0.07
+         ]
+        ]
+       ],
+       "right": {
+        "shape": "fist",
+        "object": "gate",
+        "position": [
+         [
+          0,
+          [
+           0.04,
+           1.43,
+           -0.17
+          ]
+         ],
+         [
+          0.17,
+          [
+           0.04,
+           1.55,
+           -0.17
+          ]
+         ],
+         [
+          0.24,
+          [
+           0.035,
+           1.6,
+           -0.452
+          ]
+         ],
+         [
+          0.34,
+          [
+           0.04,
+           1.53,
+           -0.15
+          ]
+         ],
+         [
+          0.48,
+          [
+           0.035,
+           1.6,
+           -0.452
+          ]
+         ],
+         [
+          0.57,
+          [
+           0.04,
+           1.53,
+           -0.15
+          ]
+         ],
+         [
+          0.72,
+          [
+           0.035,
+           1.6,
+           -0.452
+          ]
+         ],
+         [
+          0.84,
+          [
+           0.04,
+           1.44,
+           -0.14
+          ]
+         ],
+         [
+          1,
+          [
+           0.04,
+           1.38,
+           -0.13
+          ]
+         ]
+        ]
+       },
+       "left": {
+        "shape": "grip",
+        "object": "handhold",
+        "position": [
+         [
+          0,
+          [
+           0.46,
+           1.55,
+           -0.13
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "gate",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0,
+          -0.64
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "handhold",
+       "position": [
+        [
+         0,
+         [
+          0.62,
+          1.55,
+          -0.13
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.24,
+       "sound": "knock",
+       "effect": "contact",
+       "position": [
+        0.035,
+        1.6,
+        -0.452
+       ]
+      },
+      {
+       "at": 0.48,
+       "sound": "knock",
+       "effect": "contact",
+       "position": [
+        0.035,
+        1.6,
+        -0.452
+       ]
+      },
+      {
+       "at": 0.72,
+       "sound": "knock",
+       "effect": "contact",
+       "position": [
+        0.035,
+        1.6,
+        -0.452
+       ]
+      }
+     ]
+    },
+    {
+     "id": "three-answers",
+     "action": "Close do metal. O indicador da fechadura treme e pisca em três respostas; Íris recua e escuta.",
+     "stage": "tunnel",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -0.88,
+         1.9,
+         1.58
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.04,
+         1.58,
+         -0.48
+        ]
+       ]
+      ],
+      "lens": 35
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.52,
+          0,
+          0.15
+         ]
+        ],
+        [
+         1,
+         [
+          0.62,
+          -0.01,
+          0.2
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         3.11
+        ]
+       ],
+       "pose": "brace",
+       "mood": "surprise",
+       "head": [
+        [
+         0,
+         [
+          0.09,
+          0.36,
+          -0.14
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "gate",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0,
+          -0.64
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.28,
+       "sound": "answer",
+       "effect": "contact",
+       "position": [
+        0.03,
+        1.59,
+        -0.47
+       ]
+      },
+      {
+       "at": 0.49,
+       "sound": "answer",
+       "effect": "contact",
+       "position": [
+        0.03,
+        1.59,
+        -0.47
+       ]
+      },
+      {
+       "at": 0.7,
+       "sound": "answer",
+       "effect": "contact",
+       "position": [
+        0.03,
+        1.59,
+        -0.47
+       ]
+      }
+     ]
+    },
+    {
+     "id": "gate-unlocks",
+     "action": "O aro acende e a folha desliza lateralmente; Íris solta o apoio e se afasta para liberar a passagem.",
+     "stage": "tunnel",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.41,
+         2.24,
+         4.05
+        ]
+       ],
+       [
+        1,
+        [
+         1.26,
+         2.06,
+         3.67
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.35,
+         -0.59
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.34,
+          0.0,
+          0.1
+         ]
+        ],
+        [
+         1,
+         [
+          -0.71,
+          0.09,
+          0.37
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         3.1
+        ],
+        [
+         1,
+         2.6
+        ]
+       ],
+       "pose": "swim",
+       "mood": "surprise",
+       "tilt": [
+        [
+         0,
+         [
+          0,
+          0,
+          0
+         ]
+        ],
+        [
+         1,
+         [
+          0.08,
+          0,
+          0.27
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "gate",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0,
+          -0.64
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "handhold",
+       "position": [
+        [
+         0,
+         [
+          -0.64,
+          1.36,
+          0.55
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.31,
+       "sound": "gate",
+       "effect": "bubbles",
+       "position": [
+        0.12,
+        0.62,
+        -0.51
+       ]
+      }
+     ],
+     "gate": [
+      [
+       0,
+       0
+      ],
+      [
+       0.27,
+       0
+      ],
+      [
+       0.79,
+       1
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "action": "reach",
+   "label": "A memória da água",
+   "lines": [
+    "Além da comporta havia um transmissor aceso.",
+    "No visor, o pulso de socorro se repetia.",
+    "Ao lado do visor, Íris viu um botão vermelho.",
+    "Ela estendeu o dedo e apertou."
+   ],
+   "direction": {
+    "set": "archive",
+    "camera": "close",
+    "expression": "surprise",
+    "gesture": "point",
+    "light": "#ffd287",
+    "effect": "dust",
+    "sound": "ping",
+    "props": [
+     {
+      "type": "transmitter",
+      "x": 0.8,
+      "z": -1.7,
+      "scale": 1
+     }
+    ]
+   },
+   "blocking": [
+    {
+     "id": "machine-revealed",
+     "action": "No contraplano da porta aberta, Íris cruza o quadro e descobre um painel com um visor aceso.",
+     "stage": "archive",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.83,
+         2.4,
+         4.4
+        ]
+       ],
+       [
+        1,
+        [
+         1.38,
+         2.22,
+         3.32
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.39,
+         -0.98
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.69,
+          0.21,
+          1.33
+         ]
+        ],
+        [
+         1,
+         [
+          -0.46,
+          0.02,
+          0.13
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.94
+        ]
+       ],
+       "pose": "swim",
+       "mood": "surprise",
+       "head": [
+        [
+         0,
+         [
+          -0.03,
+          -0.13,
+          0
+         ]
+        ],
+        [
+         1,
+         [
+          0.31,
+          -0.43,
+          -0.06
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "button",
+       "position": [
+        [
+         0,
+         [
+          0.13,
+          0,
+          -0.65
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "network",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0.12,
+          -2.12
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.57,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0.05,
+        1.6,
+        -0.41
+       ]
+      }
+     ]
+    },
+    {
+     "id": "distress-loop",
+     "action": "Close do visor e do pulso que ecoa no rádio, com as três repetições em cena.",
+     "stage": "archive",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -0.54,
+         1.93,
+         1.26
+        ]
+       ],
+       [
+        1,
+        [
+         -0.49,
+         1.85,
+         1.18
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         -0.1,
+         1.55,
+         -0.37
+        ]
+       ]
+      ],
+      "lens": 32
+     },
+     "cast": [],
+     "props": [
+      {
+       "id": "button",
+       "position": [
+        [
+         0,
+         [
+          0.13,
+          0,
+          -0.65
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.22,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        -0.1,
+        1.55,
+        -0.36
+       ]
+      },
+      {
+       "at": 0.42,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        -0.1,
+        1.55,
+        -0.36
+       ]
+      },
+      {
+       "at": 0.62,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        -0.1,
+        1.55,
+        -0.36
+       ]
+      }
+     ]
+    },
+    {
+     "id": "button-insert",
+     "action": "Close isolado do botão vermelho; só depois entra a luva de Íris no quadro, parando diante do botão.",
+     "stage": "archive",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -0.76,
+         1.88,
+         0.02
+        ]
+       ],
+       [
+        1,
+        [
+         -0.71,
+         1.84,
+         -0.02
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.165,
+         1.587,
+         -0.355
+        ]
+       ]
+      ],
+      "lens": 32
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.46,
+          0,
+          0.07
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         3.14
+        ]
+       ],
+       "pose": "reach",
+       "mood": "focus",
+       "right": {
+        "shape": "finger",
+        "object": "button",
+        "position": [
+         [
+          0,
+          [
+           0.23,
+           1.44,
+           0.13
+          ]
+         ],
+         [
+          1,
+          [
+           0.17,
+           1.54,
+           -0.12
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "button",
+       "position": [
+        [
+         0,
+         [
+          0.13,
+          0,
+          -0.65
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": []
+    },
+    {
+     "id": "finger-press",
+     "action": "O indicador avança até a superfície, deprime fisicamente o botão e recua. O painel muda de estado.",
+     "stage": "archive",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -0.91,
+         1.94,
+         0.12
+        ]
+       ],
+       [
+        1,
+        [
+         -0.83,
+         1.86,
+         0.07
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.166,
+         1.585,
+         -0.345
+        ]
+       ]
+      ],
+      "lens": 35
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          0.47,
+          0,
+          0.08
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         3.14
+        ]
+       ],
+       "pose": "reach",
+       "mood": "focus",
+       "right": {
+        "shape": "finger",
+        "object": "button",
+        "position": [
+         [
+          0,
+          [
+           0.164,
+           1.54,
+           -0.09
+          ]
+         ],
+         [
+          0.24,
+          [
+           0.164,
+           1.57,
+           -0.19
+          ]
+         ],
+         [
+          0.31,
+          [
+           0.164,
+           1.59,
+           -0.324
+          ]
+         ],
+         [
+          0.39,
+          [
+           0.164,
+           1.59,
+           -0.368
+          ]
+         ],
+         [
+          0.47,
+          [
+           0.164,
+           1.59,
+           -0.378
+          ]
+         ],
+         [
+          0.59,
+          [
+           0.164,
+           1.58,
+           -0.322
+          ]
+         ],
+         [
+          0.73,
+          [
+           0.16,
+           1.52,
+           -0.07
+          ]
+         ],
+         [
+          1,
+          [
+           0.13,
+           1.48,
+           0.04
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "button",
+       "position": [
+        [
+         0,
+         [
+          0.13,
+          0,
+          -0.65
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.39,
+       "sound": "click",
+       "effect": "contact",
+       "position": [
+        0.164,
+        1.59,
+        -0.323
+       ]
+      },
+      {
+       "at": 0.59,
+       "sound": "wake",
+       "effect": "sparks",
+       "position": [
+        0.13,
+        1.65,
+        -0.38
+       ]
+      }
+     ],
+     "power": [
+      [
+       0,
+       0
+      ],
+      [
+       0.38,
+       0
+      ],
+      [
+       0.64,
+       1
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "button": [
+      [
+       0,
+       0
+      ],
+      [
+       0.31,
+       0
+      ],
+      [
+       0.39,
+       0.84
+      ],
+      [
+       0.47,
+       1
+      ],
+      [
+       0.59,
+       0
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "action": "reveal",
+   "label": "A cidade acorda",
+   "lines": [
+    "O pulso saiu do painel e correu pela primeira torre.",
+    "Uma a uma, as torres repassaram o sinal até o cais.",
+    "Sob o cais, uma mão respondeu ao sinal.",
+    "Íris seguiu o clarão que vinha da abertura."
+   ],
+   "direction": {
+    "set": "bridge",
+    "camera": "rise",
+    "expression": "focus",
+    "gesture": "signal",
+    "light": "#65ffe0",
+    "effect": "sparks",
+    "sound": "surge",
+    "props": [
+     {
+      "type": "transmitter",
+      "x": 0.8,
+      "z": -1.7,
+      "scale": 1.1
+     },
+     {
+      "type": "pillar",
+      "x": -2.1,
+      "z": -5,
+      "scale": 1.6
+     },
+     {
+      "type": "pillar",
+      "x": 2.4,
+      "z": -5.7,
+      "scale": 1.8
+     }
+    ]
+   },
+   "blocking": [
+    {
+     "id": "pulse-leaves-panel",
+     "action": "Na saída do painel, o emissor gira e o primeiro prédio acende, no mesmo tom da luz do transmissor.",
+     "stage": "bridge",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         2.2,
+         2.68,
+         5.3
+        ]
+       ],
+       [
+        1,
+        [
+         2,
+         3.06,
+         5.35
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.14,
+         1.77,
+         -2.8
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.61,
+          0.01,
+          0.37
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.9
+        ]
+       ],
+       "pose": "stand",
+       "mood": "surprise",
+       "head": [
+        [
+         0,
+         [
+          -0.1,
+          0.31,
+          0.04
+         ]
+        ],
+        [
+         1,
+         [
+          -0.32,
+          0.5,
+          -0.12
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "network",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0.12,
+          -2.12
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.43,
+       "sound": "wake",
+       "effect": "signal",
+       "position": [
+        0,
+        1.53,
+        -2.15
+       ]
+      }
+     ],
+     "power": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0.28
+      ]
+     ]
+    },
+    {
+     "id": "city-wakes",
+     "action": "Travelling sobre a avenida. Dez torres acendem sucessivamente da mais próxima à mais distante.",
+     "stage": "bridge",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         0.85,
+         3.38,
+         4.84
+        ]
+       ],
+       [
+        1,
+        [
+         0.55,
+         4.45,
+         3.66
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0,
+         1.72,
+         -8.35
+        ]
+       ],
+       [
+        1,
+        [
+         0,
+         1.95,
+         -11.2
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [],
+     "props": [
+      {
+       "id": "network",
+       "position": [
+        [
+         0,
+         [
+          0,
+          0.12,
+          -2.12
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.22,
+       "sound": "wake",
+       "effect": "sparks",
+       "position": [
+        0,
+        1.4,
+        -2
+       ]
+      },
+      {
+       "at": 0.59,
+       "sound": "ping",
+       "effect": "signal",
+       "position": [
+        0,
+        2,
+        -7
+       ]
+      }
+     ],
+     "power": [
+      [
+       0,
+       0.28
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    },
+    {
+     "id": "hand-from-chamber",
+     "action": "Corte da luz distante para o mesmo pulso num rádio, junto à mão do irmão que alcança o aparelho.",
+     "stage": "chamber",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         0.93,
+         1.93,
+         2.18
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.1,
+         1.22,
+         -0.63
+        ]
+       ]
+      ],
+      "lens": 40
+     },
+     "cast": [
+      {
+       "id": "brother",
+       "position": [
+        [
+         0,
+         [
+          -0.12,
+          -0.28,
+          -0.93
+         ]
+        ],
+        [
+         1,
+         [
+          -0.07,
+          -0.25,
+          -0.95
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.15
+        ]
+       ],
+       "pose": "kneel",
+       "mood": "fear",
+       "right": {
+        "shape": "grip",
+        "object": "radio",
+        "position": [
+         [
+          0,
+          [
+           0.19,
+           1.05,
+           -0.63
+          ]
+         ],
+         [
+          1,
+          [
+           0.24,
+           1.1,
+           -0.57
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "radio",
+       "position": [
+        [
+         0,
+         [
+          0.24,
+          1.1,
+          -0.59
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.54,
+       "sound": "answer",
+       "effect": "signal",
+       "position": [
+        0.24,
+        1.1,
+        -0.5
+       ]
+      }
+     ]
+    },
+    {
+     "id": "iris-follows",
+     "action": "Íris gira e nada em direção ao alçapão. Um lampejo marca a direção da abertura.",
+     "stage": "dock",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.7,
+         2.33,
+         4.67
+        ]
+       ],
+       [
+        1,
+        [
+         1.36,
+         2.04,
+         3.55
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.06,
+         1.28,
+         -0.9
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.69,
+          0.18,
+          1.19
+         ]
+        ],
+        [
+         1,
+         [
+          0.11,
+          0.04,
+          -0.12
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.85
+        ],
+        [
+         1,
+         2.61
+        ]
+       ],
+       "pose": "swim",
+       "mood": "worry",
+       "tilt": [
+        [
+         0,
+         [
+          0.38,
+          0,
+          0.11
+         ]
+        ],
+        [
+         1,
+         [
+          0.04,
+          0,
+          0.03
+         ]
+        ]
+       ]
+      }
+     ],
+     "props": [
+      {
+       "id": "hatch",
+       "position": [
+        [
+         0,
+         [
+          0.59,
+          0.1,
+          -1.42
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.48,
+       "sound": "answer",
+       "effect": "signal",
+       "position": [
+        0.59,
+        0.25,
+        -1.42
+       ]
+      }
+     ],
+     "power": [
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "action": "leave",
+   "label": "Estou ouvindo",
+   "lines": [
+    "Era o irmão. Estava vivo, preso sob o cais.",
+    "Íris soltou a boia e lançou a corda pela abertura.",
+    "Ele agarrou a boia. Íris puxou até os dois se encontrarem.",
+    "A cidade apagou. Entre os dois, a luz ficou acesa."
+   ],
+   "direction": {
+    "set": "surface",
+    "camera": "rise",
+    "expression": "relief",
+    "gesture": "signal",
+    "light": "#ffd1ab",
+    "effect": "bubbles",
+    "sound": "calm",
+    "props": [
+     {
+      "type": "buoy",
+      "x": 0.85,
+      "z": -1.7,
+      "scale": 1.25
+     }
+    ]
+   },
+   "blocking": [
+    {
+     "id": "brother-alive",
+     "action": "Contraplano: o irmão levanta a cabeça, respira e estende a mão. Íris aparece na mesma imagem junto da abertura.",
+     "stage": "chamber",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         0.58,
+         2.38,
+         3.56
+        ]
+       ],
+       [
+        1,
+        [
+         0.45,
+         2.08,
+         3.26
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.02,
+         1.45,
+         -0.31
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.65,
+          -0.29,
+          0.64
+         ]
+        ],
+        [
+         1,
+         [
+          -0.62,
+          -0.24,
+          0.36
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.29
+        ]
+       ],
+       "pose": "kneel",
+       "mood": "surprise",
+       "head": [
+        [
+         0,
+         [
+          0.06,
+          -0.28,
+          -0.1
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "brother",
+       "position": [
+        [
+         0,
+         [
+          0.47,
+          -0.27,
+          -0.61
+         ]
+        ],
+        [
+         1,
+         [
+          0.41,
+          -0.15,
+          -0.72
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         -0.22
+        ]
+       ],
+       "pose": "kneel",
+       "mood": "relief",
+       "head": [
+        [
+         0,
+         [
+          0.36,
+          0.08,
+          -0.07
+         ]
+        ],
+        [
+         1,
+         [
+          -0.13,
+          -0.18,
+          0.06
+         ]
+        ]
+       ],
+       "right": {
+        "shape": "grip",
+        "object": "handhold",
+        "position": [
+         [
+          0,
+          [
+           0.69,
+           1.02,
+           -0.3
+          ]
+         ],
+         [
+          1,
+          [
+           0.48,
+           1.28,
+           -0.18
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "radio",
+       "position": [
+        [
+         0,
+         [
+          0.83,
+          0.73,
+          -0.6
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.51,
+       "sound": "breath",
+       "effect": "bubbles",
+       "position": [
+        0.49,
+        1.35,
+        -0.48
+       ]
+      }
+     ]
+    },
+    {
+     "id": "buoy-flight",
+     "action": "A boia parte da mão de Íris, descreve um arco, gira e cruza o aro da abertura enquanto a corda se estende.",
+     "stage": "dock",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         1.72,
+         2.8,
+         4.0
+        ]
+       ],
+       [
+        1,
+        [
+         1.18,
+         2.26,
+         3.3
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.2,
+         1.55,
+         0.12
+        ]
+       ],
+       [
+        1,
+        [
+         0.47,
+         0.89,
+         -0.86
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.25,
+          0,
+          0.78
+         ]
+        ],
+        [
+         1,
+         [
+          -0.28,
+          0,
+          0.68
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.87
+        ]
+       ],
+       "pose": "reach",
+       "mood": "focus",
+       "right": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           -0.15,
+           1.53,
+           0.52
+          ]
+         ],
+         [
+          0.17,
+          [
+           -0.08,
+           1.62,
+           0.35
+          ]
+         ],
+         [
+          0.35,
+          [
+           0.09,
+           1.83,
+           0.17
+          ]
+         ],
+         [
+          0.54,
+          [
+           0.11,
+           1.59,
+           0.24
+          ]
+         ],
+         [
+          1,
+          [
+           0.02,
+           1.46,
+           0.38
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "hatch",
+       "position": [
+        [
+         0,
+         [
+          0.59,
+          0.1,
+          -1.42
+         ]
+        ]
+       ]
+      },
+      {
+       "id": "buoy",
+       "position": [
+        [
+         0,
+         [
+          -0.15,
+          1.53,
+          0.52
+         ]
+        ],
+        [
+         0.17,
+         [
+          -0.08,
+          1.62,
+          0.35
+         ]
+        ],
+        [
+         0.35,
+         [
+          0.09,
+          1.83,
+          0.17
+         ]
+        ],
+        [
+         0.55,
+         [
+          0.4,
+          2.08,
+          -0.61
+         ]
+        ],
+        [
+         0.72,
+         [
+          0.59,
+          1.01,
+          -1.42
+         ]
+        ],
+        [
+         0.86,
+         [
+          0.59,
+          0.29,
+          -1.42
+         ]
+        ],
+        [
+         1,
+         [
+          0.59,
+          0.19,
+          -1.42
+         ]
+        ]
+       ],
+       "spin": [
+        [
+         0,
+         0
+        ],
+        [
+         0.35,
+         0.31
+        ],
+        [
+         1,
+         4.85
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.35,
+       "sound": "latch",
+       "effect": "contact",
+       "position": [
+        0.09,
+        1.83,
+        0.17
+       ]
+      },
+      {
+       "at": 0.82,
+       "sound": "splash",
+       "effect": "bubbles",
+       "position": [
+        0.59,
+        0.29,
+        -1.42
+       ]
+      }
+     ]
+    },
+    {
+     "id": "rescue-pull",
+     "action": "O irmão fecha as duas mãos na boia; os corpos e a boia avançam juntos enquanto Íris recua e puxa a corda.",
+     "stage": "chamber",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         -0.4,
+         2.2,
+         3.87
+        ]
+       ],
+       [
+        1,
+        [
+         -0.36,
+         2.37,
+         3.27
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.06,
+         1.12,
+         -0.21
+        ]
+       ],
+       [
+        1,
+        [
+         0.02,
+         1.46,
+         0.28
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.62,
+          -0.05,
+          0.67
+         ]
+        ],
+        [
+         1,
+         [
+          -0.67,
+          -0.04,
+          1.18
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         2.85
+        ]
+       ],
+       "pose": "pull",
+       "mood": "focus",
+       "right": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           -0.49,
+           1.27,
+           0.32
+          ]
+         ],
+         [
+          1,
+          [
+           -0.43,
+           1.24,
+           0.78
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "id": "brother",
+       "position": [
+        [
+         0,
+         [
+          0.4,
+          -0.31,
+          -0.96
+         ]
+        ],
+        [
+         1,
+         [
+          0.18,
+          -0.09,
+          0.3
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.03
+        ]
+       ],
+       "pose": "pull",
+       "mood": "relief",
+       "right": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           0.6,
+           1.06,
+           -0.7
+          ]
+         ],
+         [
+          1,
+          [
+           0.38,
+           1.29,
+           0.52
+          ]
+         ]
+        ]
+       },
+       "left": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           0.18,
+           1.06,
+           -0.7
+          ]
+         ],
+         [
+          1,
+          [
+           -0.04,
+           1.29,
+           0.52
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "buoy",
+       "position": [
+        [
+         0,
+         [
+          0.39,
+          1.06,
+          -0.7
+         ]
+        ],
+        [
+         1,
+         [
+          0.17,
+          1.29,
+          0.52
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.13,
+       "sound": "latch",
+       "effect": "contact",
+       "position": [
+        0.39,
+        1.06,
+        -0.7
+       ]
+      },
+      {
+       "at": 0.63,
+       "sound": "splash",
+       "effect": "bubbles",
+       "position": [
+        0.24,
+        1.12,
+        0.12
+       ]
+      }
+     ]
+    },
+    {
+     "id": "last-light",
+     "action": "Os dois juntam as mãos sobre a boia diante das torres; as janelas apagam em cadeia e a luz da boia permanece.",
+     "stage": "dock",
+     "camera": {
+      "position": [
+       [
+        0,
+        [
+         0.24,
+         2.47,
+         4.08
+        ]
+       ],
+       [
+        1,
+        [
+         0.2,
+         2.43,
+         4.4
+        ]
+       ]
+      ],
+      "target": [
+       [
+        0,
+        [
+         0.05,
+         1.56,
+         -1.4
+        ]
+       ]
+      ],
+      "lens": 39
+     },
+     "cast": [
+      {
+       "id": "iris",
+       "position": [
+        [
+         0,
+         [
+          -0.5,
+          0.0,
+          0.43
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         0.48
+        ]
+       ],
+       "pose": "stand",
+       "mood": "relief",
+       "head": [
+        [
+         0,
+         [
+          0.14,
+          0.45,
+          0.12
+         ]
+        ],
+        [
+         1,
+         [
+          0.04,
+          0.5,
+          0.07
+         ]
+        ]
+       ],
+       "right": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           -0.21,
+           1.35,
+           0.84
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "id": "brother",
+       "position": [
+        [
+         0,
+         [
+          0.45,
+          0,
+          0.43
+         ]
+        ]
+       ],
+       "yaw": [
+        [
+         0,
+         -0.58
+        ]
+       ],
+       "pose": "stand",
+       "mood": "relief",
+       "head": [
+        [
+         0,
+         [
+          0.22,
+          -0.3,
+          -0.18
+         ]
+        ],
+        [
+         1,
+         [
+          0.05,
+          -0.39,
+          -0.12
+         ]
+        ]
+       ],
+       "left": {
+        "shape": "grip",
+        "object": "buoy",
+        "position": [
+         [
+          0,
+          [
+           0.21,
+           1.35,
+           0.84
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "props": [
+      {
+       "id": "buoy",
+       "position": [
+        [
+         0,
+         [
+          0,
+          1.35,
+          0.84
+         ]
+        ]
+       ]
+      }
+     ],
+     "events": [
+      {
+       "at": 0.64,
+       "sound": "breath",
+       "effect": "bubbles",
+       "position": [
+        0,
+        1.35,
+        0.82
+       ]
+      }
+     ],
+     "power": [
+      [
+       0,
+       1
+      ],
+      [
+       0.2,
+       1
+      ],
+      [
+       0.77,
+       0
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

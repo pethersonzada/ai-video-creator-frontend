@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12191b">
+  <title>Estúdio 3D · AI Video Creator</title>
+</head>
+<body>
+  <main>
+    <section class="controls">
+      <a class="back" href="./">AI Video Creator</a>
+      <h1>Estúdio 3D</h1>
+      <form id="form">
+        <label for="theme">Tema do vídeo</label>
+        <input id="theme" required minlength="3" maxlength="90" value="Dez minutos sem resposta">
+        <div class="options">
+          <div><label for="kind">Roteiro</label><select id="kind"><option value="codex" disabled>Automático · aguardando autorização</option><option value="assisted" selected>Assistido · roteiro em texto</option><option value="fiction">Procedural · modelos narrativos</option><option value="facts">Educativo · resumo Wikipédia</option></select></div>
+          <div><label for="size">MP4 vertical</label><select id="size"><option value="720" selected>720 × 1280 · econômico</option><option value="1080">1080 × 1920 · alta</option></select></div>
+        </div>
+        <div class="options"><div><label for="duration">Duração</label><select id="duration"><option value="0">Natural pela voz</option><option value="45">45 segundos</option><option value="65">65 segundos</option><option value="75" selected>75 segundos</option><option value="90">90 segundos</option></select></div><div><label for="voice">Voz</label><select id="voice"><option value="pt_BR-faber-medium">Faber · português BR</option></select></div></div>
+        <div id="assisted-input"><label for="script">Roteiro narrado (uma fala por linha)</label><textarea id="script" rows="7" placeholder="Cole seu roteiro do ChatGPT"></textarea><p class="hint">Ações reconhecidas: telefone, resposta, escuta, porta, caminhada, corrida e reação. Use [ring], [answer], [listen], [door], [walk], [run] ou [react] se quiser dirigir cada fala. Para outras ações, importe o storyboard avançado.</p></div>
+        <div id="codex-controls" hidden><button type="button" id="chatgpt-login">Continue with ChatGPT</button><button type="button" id="chatgpt-models">Atualizar modelos</button><label for="codex-model">Modelo da conta</label><select id="codex-model"></select><label><input id="plan-only" type="checkbox" style="width:auto"> Confirmei que o uso de créditos adicionais está desativado no ChatGPT.</label><p class="hint">Usa a franquia elegível após consentimento. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Gerenciar uso</a>. Sem API key.</p></div><p class="hint" id="mode-hint">Uma história em cinco cenas com imagens geradas em 3D.</p>
+        <div class="actions">
+          <button type="submit" class="primary" id="make">Gerar MP4</button>
+          <button type="button" id="plan">Criar roteiro e prévia</button>
+          <button type="button" id="cancel" hidden>Cancelar</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <progress id="progress" max="1" hidden></progress>
+        <a id="download" download="video.mp4" class="download" hidden>Baixar MP4</a>
+      </form>
+      <button type="button" id="phone-pilot">Abrir piloto: Dez minutos sem resposta</button>
+      <button type="button" id="cinematic">Abrir A última luz do abismo</button>
+      <details>
+        <summary>Editar ou importar storyboard</summary>
+        <label for="board-file">Abrir storyboard JSON</label>
+        <input type="file" id="board-file" accept="application/json,.json">
+        <label for="board">Storyboard JSON</label>
+        <textarea id="board" rows="12" spellcheck="false"></textarea>
+        <div class="actions">
+          <button type="button" id="use">Usar storyboard</button>
+          <button type="button" id="clear" disabled>Voltar ao tema</button>
+        </div>
+      </details>
+      <details><summary>Publicação e capa</summary><label for="publish-title">Título</label><input id="publish-title" maxlength="100"><label for="publish-description">Descrição</label><textarea id="publish-description" rows="4"></textarea><label for="publish-tags">Hashtags</label><input id="publish-tags"><label><input id="synthetic" type="checkbox" checked style="width:auto"> Revisar necessidade de identificação de conteúdo sintético</label><button id="cover" type="button">Baixar frame da prévia</button><button id="metadata" type="button">Baixar ficha de publicação</button><p class="hint">Revise a originalidade, licenças e regras da plataforma antes de publicar. A voz Piper é sintética.</p></details><p id="source"></p>
+      <p class="hint">A primeira execução carrega o modelo de voz. A narração e o vídeo são processados neste navegador.</p>
+    </section>
+    <section class="stage" aria-label="Prévia do vídeo">
+      <div class="portrait">
+        <canvas id="preview" role="img" aria-label="Prévia ilustrada da cena"></canvas>
+        <video id="video" controls playsinline hidden></video>
+      </div>
+      <div id="scene-control">
+        <label for="scene">Cena da prévia</label>
+        <select id="scene"></select><label for="cue">Acontecimento</label><select id="cue"></select><label for="phase">Posição na ação</label><input id="phase" type="range" min="0" max="100" value="50">
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./studio/main.js"></script>
+</body>
+</html>
