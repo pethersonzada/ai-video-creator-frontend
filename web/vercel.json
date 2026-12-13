@@ -5,7 +5,8 @@
       "feat/multiprovider-zero": false,
       "feat/byok-accounts": false,
       "feat/google-oidc": false,
-      "feat/impeccable-ux-overhaul": false
+      "feat/impeccable-ux-overhaul": false,
+      "lab/kaggle-gpu-probe": false
     }
   },
   "rewrites": [
