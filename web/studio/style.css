@@ -381,4 +381,4 @@ body:not([data-account=signed-in]) .account-poster{min-height:min(670px,78dvh);b
  .account-settings fieldset{padding:.75rem}
 }
 @media(max-width:360px){.composer-footer{flex-wrap:wrap}.composer-footer button{width:100%}.work-actions button{font-size:.67rem}.transport{flex-wrap:wrap}.timeline-range{flex-basis:100%}.home h1{font-size:2.2rem}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;transform:none!important;scroll-behavior:auto!important}.skip-link:not(:focus){visibility:hidden}.skip-link:focus{visibility:visible}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}button.primary:active,.download:active{transform:none}.skip-link:not(:focus){visibility:hidden}.skip-link:focus{visibility:visible}}

@@ -5,6 +5,9 @@ on:
     paths: ['web/studio.html','web/studio/**','DESIGN.md','.github/workflows/visual-review.yml']
 permissions:
   contents: read
+concurrency:
+  group: charcoal-studio-visual-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   screenshots:
     runs-on: ubuntu-24.04
@@ -73,6 +76,7 @@ jobs:
             await page.locator('[data-private]').waitFor();
             await snap('perfil-fixture');
             await page.getByRole('button',{name:'Provedores',exact:true}).click();
+            await page.getByRole('button',{name:'Consultar provedores',exact:true}).click();
             await page.locator('[data-providers] fieldset').first().waitFor();
             await snap('provedores-fixture');
             await page.getByRole('button',{name:'Consumo',exact:true}).click();

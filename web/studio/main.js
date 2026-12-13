@@ -196,6 +196,7 @@ function updateCues(){
   drawScene();
 }
 function setBoard(next) {
+  const thumbnail=get('current-thumb'); thumbnail.hidden=true; thumbnail.getContext('2d').clearRect(0,0,thumbnail.width,thumbnail.height);
   clearMovie();
   board = next;
   editor.value = JSON.stringify(board, null, 2);
