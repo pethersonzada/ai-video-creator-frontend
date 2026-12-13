@@ -1,5 +1,6 @@
 import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from './production-model.js';
 import {waitJob} from './multi.js';
+import {lookupEvidence} from './production-research.js';
 import {makeSeriesZip,MAX_SESSION_MEDIA} from './production-zip.js';
 const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
 function select(parent,label,choices,value){const wrapper=el('label',label,parent),s=el('select',undefined,wrapper);s.setAttribute('aria-label',label);s.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));s.value=value;return s;}
@@ -27,12 +28,15 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   const status=s=>{feedback.textContent=s;};
   const actions=el('div',undefined,body);actions.className='production-actions';
   const cancel=button(actions,'Cancelar tarefa',()=>controller?.abort());cancel.hidden=true;
+  const savedIdeas=select(body,'Ideias salvas',[['','Selecione uma ideia']],'');let ideaRows=[];
   const saved=select(body,'Séries salvas',[['','Selecione uma série']],'');
   const seriesBox=el('div',undefined,body);seriesBox.hidden=true;
   const episode=select(seriesBox,'Episódio',[],'');
   const canon=el('div',undefined,seriesBox);
   const script=area(seriesBox,'Narração do episódio',3500,6);
   const summary=el('p',undefined,seriesBox);
+  const evidenceBox=el('section',undefined,seriesBox);el('h3','Revisão factual e fontes',evidenceBox);
+  const query=area(evidenceBox,'Título exato de artigo da Wikipédia',180,1),excerpt=el('p',undefined,evidenceBox),evidenceNote=area(evidenceBox,'Nota: quais afirmações esta fonte sustenta ou contradiz?',500,3),evidenceList=el('div',undefined,evidenceBox);let found=null;
   const reviewLabel=el('label',undefined,seriesBox),review=el('input',undefined,reviewLabel);review.type='checkbox';reviewLabel.append(' Revisei as afirmações factuais com fontes confiáveis (revisão manual).');
   const episodeActions=el('div',undefined,seriesBox);episodeActions.className='production-actions';
   const seriesStatus=el('p',undefined,seriesBox);seriesStatus.className='hint';
@@ -49,7 +53,12 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
       episode.value=String(selected);if(refresh)script.value=e.plan.script;script.disabled=e.approved||!!controller;
       summary.textContent=e.plan.arc+' · '+e.plan.ending+' · Continuidade: '+e.plan.continuity;
       canon.textContent=current.manifest.outline.cast.map(p=>p.name+' · '+p.voiceId+' · '+p.hairStyle).join(' / ');
-      reviewLabel.hidden=!factual(current.manifest.category);if(refresh)review.checked=current.manifest.factual_review;review.disabled=!!controller;
+      reviewLabel.hidden=evidenceBox.hidden=!factual(current.manifest.category);if(refresh){review.checked=!!e.reviewed;found=null;excerpt.textContent='';evidenceNote.value='';query.value='';}
+      review.disabled=!!controller||e.approved;
+      query.disabled=evidenceNote.disabled=!!controller||e.approved;
+      evidenceList.replaceChildren(...(e.evidence??[]).map(source=>{const row=el('p');const link=el('a',source.title,row);link.href='https://pt.wikipedia.org/w/index.php?oldid='+source.revision;link.target='_blank';link.rel='noopener noreferrer';row.append(' · '+source.note);return row;}));
+      findEvidence.disabled=attachEvidence.disabled=!!controller||e.approved;
+      attachEvidence.disabled=attachEvidence.disabled||!found;
       const output=currentMedia(e);
       seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard')+(output?' · MP4 nesta sessão'+(output.fallback?' · voz alternativa':''):'');
       exportEpisode.disabled=!!controller||!e.board;
@@ -60,7 +69,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
       prev.disabled=next.disabled=!!controller||current.manifest.episodes.some(x=>x.approved);
     }
     for(const b of allButtons)b.disabled=!!controller;
-    saved.disabled=episode.disabled=!!controller;
+    saved.disabled=savedIdeas.disabled=episode.disabled=!!controller;
     for(const input of [category,parts,duration,genre,world,narrator,fullScript,title,theme,hook,synopsis,characters,structure,art,ending,claims])input.disabled=!!controller;
     cancel.hidden=!controller;
   }
@@ -91,11 +100,17 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(result.result?.operation!==req.operation||!result.result.production)throw Error('Resposta de produção inválida.');
     return result.result.production;
   }
-  function add(parent,label,fn,edit=false){const b=button(parent,label,()=>task(fn));if(edit)b.dataset.edit='';else if(parent!==episodeActions)allButtons.push(b);return b;}
+  function add(parent,label,fn,edit=false){const b=button(parent,label,()=>task(fn));if(edit)b.dataset.edit='';else if(parent!==episodeActions&&parent!==evidenceBox)allButtons.push(b);return b;}
+  function fillIdea(idea){activeIdea=idea;ideaBox.hidden=false;title.value=idea.title;theme.value=idea.theme;hook.value=idea.hook;synopsis.value=idea.synopsis;characters.value=idea.characters.join('\n');structure.value=idea.structure.join('\n');art.value=idea.art_direction;ending.value=idea.ending;claims.value=idea.claims.join('\n');}
+  const lines=t=>t.value.split('\n').map(x=>x.trim()).filter(Boolean);
+  async function listIdeas(gen){const rows=await api('/api/production/ideas');if(gen!==epoch)return;ideaRows=rows;savedIdeas.replaceChildren(new Option('Selecione uma ideia',''),...rows.map(r=>new Option(r.idea.title,r.id)));}
+  savedIdeas.onchange=()=>{const item=ideaRows.find(x=>x.id===savedIdeas.value);if(item){category.value=item.category;fillIdea(item.idea);status('Ideia recuperada.');}};
+  add(actions,'Salvar ideia',async(_signal,gen)=>{if(!activeIdea)throw Error('Gere uma ideia primeiro.');await api('/api/production/ideas',{category:category.value,idea:{title:title.value,theme:theme.value,hook:hook.value,synopsis:synopsis.value,characters:lines(characters),structure:lines(structure),art_direction:art.value,ending:ending.value,claims:lines(claims)}});await listIdeas(gen);status('Ideia salva.');});
+  add(actions,'Atualizar ideias',async(_signal,gen)=>{await listIdeas(gen);status('Ideias atualizadas.');});
   add(actions,'Surpreenda-me',async(signal,gen)=>{
     const idea=await generate({operation:'idea',category:category.value,history:activeIdea?[activeIdea.title]:[]},signal);
     if(gen!==epoch)return;
-    activeIdea=idea;ideaBox.hidden=false;title.value=idea.title;theme.value=idea.theme;hook.value=idea.hook;synopsis.value=idea.synopsis;characters.value=idea.characters.join('\n');structure.value=idea.structure.join('\n');art.value=idea.art_direction;ending.value=idea.ending;claims.value=idea.claims.join('\n');
+    fillIdea(idea);
     status(factual(category.value)?'Ideia gerada. Afirmações ainda não verificadas.':'Ideia inédita recebida do provedor.');
   });
   add(actions,'Usar tema da ideia no estúdio',async()=>{
@@ -133,11 +148,13 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     await save(editEpisode(current.manifest,selected,{board:next}),gen);loaded.revision=current.revision;status('Edição salva no episódio.');
   },true);
   add(episodeActions,'Aprovar e bloquear episódio',async(_signal,gen)=>{
-    const m=structuredClone(current.manifest);if(factual(m.category))m.factual_review=review.checked;
-    await save(editEpisode(m,selected,{approved:true}),gen);status('Episódio aprovado e bloqueado.');
+    const m=structuredClone(current.manifest);
+    await save(editEpisode(m,selected,{approved:true,...(factual(m.category)?{reviewed:review.checked}:{})}),gen);status('Episódio aprovado e bloqueado.');
   },true);
   const prev=add(episodeActions,'Mover para cima',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,-1),gen);selected=Math.max(0,old-1);sync();});
   const next=add(episodeActions,'Mover para baixo',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,1),gen);selected=Math.min(current.manifest.episodes.length-1,old+1);sync();});
+  const findEvidence=add(evidenceBox,'Consultar fonte pública',async(signal)=>{found=await lookupEvidence(query.value,signal);excerpt.textContent=found.title+' · '+found.excerpt;status('Fonte localizada. Compare com o roteiro; a consulta não prova automaticamente a afirmação.');});
+  const attachEvidence=add(evidenceBox,'Anexar fonte e nota',async(_signal,gen)=>{if(!found||evidenceNote.value.trim().length<3)throw Error('Consulte uma fonte e escreva a nota de revisão.');const old=current.manifest.episodes[selected].evidence??[];if(old.length>=6)throw Error('Limite de seis fontes por episódio.');const {excerpt:ignored,...ref}=found;await save(editEpisode(current.manifest,selected,{evidence:[...old,{...ref,note:evidenceNote.value.trim()}]}),gen);status('Referência salva; revisão manual ainda necessária.');});
   const exportEpisode=add(episodeActions,'Renderizar este episódio',async()=>{
     const e=current.manifest.episodes[selected];if(!e.board)throw Error('Gere o storyboard primeiro.');
     loadBoard(e.board);loaded={id:current.id,episode:e.id,revision:current.revision};navigate();
@@ -163,6 +180,6 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     media.set(id,{movie,srt,stamp:stamp(board),fallback:voices.some(v=>!['pf_dora','pm_alex','pm_santa'].includes(v))});
     sync(false);status('MP4 do episódio disponível nesta sessão.');
   }
-  function reset(){media.clear();epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));status('Entre na conta para usar a produção por IA.');sync();}
+  function reset(){media.clear();epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));savedIdeas.replaceChildren(new Option('Selecione uma ideia',''));ideaRows=[];found=null;status('Entre na conta para usar a produção por IA.');sync();}
   return {reset,recordMovie,connected(){status('Conta conectada. Use os provedores configurados.');}};
 }

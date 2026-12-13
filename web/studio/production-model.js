@@ -11,12 +11,14 @@ export function editEpisode(manifest,index,patch){
   if(!episode||episode.approved)throw Error('Episódio aprovado ou inexistente.');
   if(patch.script!==undefined){
     if(typeof patch.script!=='string'||patch.script.trim().length<3||patch.script.length>3500)throw Error('Roteiro inválido.');
-    episode.plan.script=patch.script.trim();copy.outline.episodes[index]=structuredClone(episode.plan);delete episode.board;
+    episode.plan.script=patch.script.trim();copy.outline.episodes[index]=structuredClone(episode.plan);delete episode.board;episode.evidence=[];episode.reviewed=false;
   }
-  if(patch.board!==undefined)episode.board=structuredClone(patch.board);
+  if(patch.board!==undefined){episode.board=structuredClone(patch.board);episode.reviewed=false;}
+  if(patch.evidence!==undefined){episode.evidence=structuredClone(patch.evidence);episode.reviewed=false;}
+  if(patch.reviewed!==undefined)episode.reviewed=patch.reviewed===true;
   if(patch.approved){
     if(!episode.board)throw Error('Gere o storyboard primeiro.');
-    if(factual(copy.category)&&!copy.factual_review)throw Error('Revise as informações factuais primeiro.');
+    if(factual(copy.category)&&(!episode.reviewed||!episode.evidence?.length))throw Error('Revise as informações factuais primeiro.');
     episode.approved=true;
   }
   return copy;
