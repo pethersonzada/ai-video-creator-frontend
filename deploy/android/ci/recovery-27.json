@@ -23,15 +23,40 @@
     "distribution_security": 49161051136
   },
   "recovery": {
-    "run_id": 49165647471,
-    "commit": "a4b474c58d96fdb167a0804d04e8b5b8aad6dfd9",
-    "supervisor_blob": "d7a82748793d74924cdad8b987da8866e44d9db7",
-    "previous_failed_run": 49164903272,
+    "run_id": 49166280400,
+    "commit": "51c181d4aba37376bf6c1f439a8fa805ea73afa6",
+    "supervisor_blob": "04c78ed3d6d9818cfa1d493c2d1c260b58455e85",
+    "original_supervisor_blob": "d7a82748793d74924cdad8b987da8866e44d9db7",
+    "change": "AVD display 720x1280, density 320; original application/update/audiovisual tests byte-identical",
     "status": "pending",
     "report_artifact": null
   },
   "publication": {
     "authorized": false,
-    "reason": "Mandatory emulator result pending. Existing Oracle gate requires same-run emulator success; no source revision relabeling or bypass permitted."
-  }
+    "gate_revision": "e2a5f40f3ef60afa9fdaef5268a2e7e47d5f934c",
+    "gate_test_run": 49166307679,
+    "reason": "Mandatory recovery pending; root-owned gate upgrade not installed"
+  },
+  "recovery_history": [
+    {
+      "run_id": 49164903272,
+      "status": "failed",
+      "phase": "preflight",
+      "reason": "52 MiB below minimum disk reserve"
+    },
+    {
+      "run_id": 49165647471,
+      "commit": "a4b474c58d96fdb167a0804d04e8b5b8aad6dfd9",
+      "status": "failed",
+      "artifact_integrity": "passed",
+      "infrastructure": "passed",
+      "boot_seconds": 60.1,
+      "application": "failed",
+      "reason": "WebView evaluation callback timeout",
+      "evidence_artifact": {
+        "id": 16697853092,
+        "sha256": "fb2b126002170580c298fb53dfd7c1470a655cbf1efcecbf2c0b70177f3d8140"
+      }
+    }
+  ]
 }
