@@ -97,7 +97,46 @@ public final class CodecProbe extends Instrumentation {
             return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
         }
     }
+
+    private static final class DownloadFixture extends java.net.HttpURLConnection {
+        private final int status;private final String range;private final byte[] bytes;
+        DownloadFixture(int status,String range,byte[] bytes)throws Exception{
+            super(new java.net.URL("https://example.invalid/fixture"));this.status=status;this.range=range;this.bytes=bytes;
+        }
+        @Override public void connect(){}
+        @Override public void disconnect(){}
+        @Override public boolean usingProxy(){return false;}
+        @Override public int getResponseCode(){return status;}
+        @Override public String getHeaderField(String key){return "Content-Range".equalsIgnoreCase(key)?range:null;}
+        @Override public java.io.InputStream getInputStream(){return new java.io.ByteArrayInputStream(bytes);}
+    }
+    private void resumeProbe()throws Exception{
+        byte[] bytes=new byte[131089];for(int i=0;i<bytes.length;i++)bytes[i]=(byte)(i*17);
+        int half=65536;
+        java.io.File file=new java.io.File(getTargetContext().getCacheDir(),"ci-resume.part.apk");
+        file.delete();
+        try{
+            // Simulate a connection interrupted before its advertised content length.
+            DownloadFixture interrupted=new DownloadFixture(200,null,java.util.Arrays.copyOf(bytes,half));
+            try{AvcUpdate.transfer(interrupted,file,0,bytes.length,()->true,(n,t)->{});throw new AssertionError("Truncated response accepted");}
+            catch(java.io.IOException expected){}
+            require(file.length()==half,"Partial download not retained");
+            DownloadFixture wrong=new DownloadFixture(206,"bytes 1-2/3",new byte[]{1});
+            try{AvcUpdate.transfer(wrong,file,half,bytes.length,()->true,(n,t)->{});throw new AssertionError("Incorrect Range accepted");}
+            catch(java.io.IOException expected){}
+            require(file.length()==half,"Bad Range damaged partial");
+            DownloadFixture resumed=new DownloadFixture(206,"bytes "+half+"-"+(bytes.length-1)+"/"+bytes.length,java.util.Arrays.copyOfRange(bytes,half,bytes.length));
+            AvcUpdate.transfer(resumed,file,half,bytes.length,()->true,(n,t)->{});
+            require(("bytes="+half+"-").equals(resumed.getRequestProperty("Range")),"Range request missing");
+            require(AvcUpdate.fileDigest(file).equals(AvcUpdate.digest(bytes)),"Resumed bytes mismatch");
+            try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(file,"rw")){f.setLength(half);}
+            DownloadFixture restart=new DownloadFixture(200,null,bytes);
+            AvcUpdate.transfer(restart,file,half,bytes.length,()->true,(n,t)->{});
+            require(AvcUpdate.fileDigest(file).equals(AvcUpdate.digest(bytes)),"HTTP 200 restart appended instead of replacing");
+        }finally{file.delete();}
+    }
     private void updateProbe()throws Exception{
+        resumeProbe();
         String cipher=getTargetContext().getSharedPreferences("avc_ci_fixture",0).getString("ciphertext",null);
         require(cipher!=null,"Encrypted fixture lost during N+1 upgrade");
         openApp();
