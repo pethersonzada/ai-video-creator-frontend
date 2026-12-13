@@ -1,0 +1,86 @@
+name: Android emulator recheck (reuse approved APK)
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['.github/workflows/android-emulator-recheck.yml']
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        type: string
+        default: '49143142919'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      RUN_ID: ${{ inputs.candidate_run || '49143142919' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Confirm candidate build and fetch its APKs
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          mkdir -p emulator-evidence
+          timeout 240 bash -c 'until gh run view "$RUN_ID" --json jobs --jq ".jobs[] | select(.name==\"apk\") | .conclusion" | grep -qx success; do sleep 5; done'
+          gh run download "$RUN_ID" --name android-private-candidate --dir candidate
+          gh run download "$RUN_ID" --name android-instrumentation --dir instrumentation
+          (cd candidate;sha256sum -c SHA256SUMS)
+          cat candidate/revision.txt > emulator-evidence/revision.txt
+      - name: Install SDK, small data partition and boot
+        run: |
+          bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Validate real Android install, privacy shell and upgrade
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force --name avc-small --package "system-images;android-35;google_apis;x86_64"
+          cfg="$HOME/.android/avd/avc-small.avd/config.ini"
+          sed -i '/^disk.dataPartition.size=/d' "$cfg"
+          printf '\ndisk.dataPartition.size=2048M\n' >> "$cfg"
+          df -h "$HOME" > emulator-evidence/disk.txt
+          accel=off
+          if [ -e /dev/kvm ];then sudo chmod 666 /dev/kvm;if emulator -accel-check > emulator-evidence/accel.txt 2>&1;then accel=on;fi;fi
+          printf 'accel=%s\n' "$accel" >> emulator-evidence/accel.txt
+          emulator -avd avc-small -partition-size 2048 -memory 2048 -cores 2 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -accel "$accel" > emulator-evidence/boot.log 2>&1 &
+          pid=$!
+          trap 'timeout 8 adb logcat -d -t 300 > emulator-evidence/logcat.txt 2>&1 || true; tail -n 60 emulator-evidence/boot.log || true;kill "$pid" 2>/dev/null||true' EXIT
+          for i in $(seq 1 120);do
+            kill -0 "$pid" || { echo "Emulator exited";exit 1; }
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r'||true)" = 1 ];then break;fi
+            sleep 4
+          done
+          test "$(timeout 10 adb shell getprop sys.boot_completed|tr -d '\r')" = 1
+          adb install -r candidate/ai-video-creator-test.apk
+          adb shell am start -n com.petherson.avc/.MainActivity
+          sleep 12
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml emulator-evidence/login.xml
+          grep -q 'Acesse seu estúdio privado.' emulator-evidence/login.xml
+          ! grep -q 'Qual é a sua próxima história' emulator-evidence/login.xml
+          adb shell dumpsys window windows > emulator-evidence/windows.txt
+          python3 - <<'PY'
+          import re,pathlib
+          s=pathlib.Path('emulator-evidence/windows.txt').read_text()
+          chunks=re.split(r'(?=Window #\d+ Window\{)',s)
+          assert any('com.petherson.avc' in chunk and re.search(r'\bSECURE\b',chunk) for chunk in chunks),'FLAG_SECURE not observed in window dump'
+          PY
+          adb shell 'run-as com.petherson.avc sh -c "mkdir -p files; echo retained > files/upgrade-proof.txt"'
+          if adb install -r instrumentation/wrong-signer.apk > emulator-evidence/wrong-signer.txt 2>&1;then exit 1;fi
+          grep -q 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' emulator-evidence/wrong-signer.txt
+          adb install -r instrumentation/update-n-plus-one.apk
+          test "$(adb shell run-as com.petherson.avc cat files/upgrade-proof.txt | tr -d '\r')" = retained
+          if adb install -r candidate/ai-video-creator-test.apk > emulator-evidence/downgrade.txt 2>&1;then exit 1;fi
+          grep -q 'INSTALL_FAILED_VERSION_DOWNGRADE' emulator-evidence/downgrade.txt
+          adb shell dumpsys package com.petherson.avc | grep -E 'versionCode=|versionName=' > emulator-evidence/version.txt
+          printf '%s\n' 'PASS: installed APK, private entry, secure window, same-cert N+1, retained file, rejection of wrong signer and downgrade. No physical device or real OAuth.' > emulator-evidence/result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-small-emulator-evidence
+          path: emulator-evidence/
+          retention-days: 14
