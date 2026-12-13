@@ -1,7 +1,7 @@
 name: Multiprovider studio validation
 on:
   push:
-    branches: [feat/byok-accounts]
+    branches: [feat/google-oidc]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,7 @@ jobs:
           npm test
           npm run build
           test -f dist/studio.html
+          test -f dist/oauth-google.html
       - name: Mobile browser and audiovisual regression under CSP
         run: |
           npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1

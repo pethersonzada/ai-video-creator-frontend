@@ -32,3 +32,5 @@ summary { cursor: pointer; font-weight: 650; }
 @media(max-width:680px){main{padding:16px 14px;gap:20px}.stage{width:min(100%,320px);grid-row:1}.portrait{max-height:65vh;width:auto;margin:auto}h1{margin:12px 0 20px;font-size:2.4rem}.actions{gap:8px}input,select,textarea,button{font-size:16px}} 
 
 .account-settings{grid-column:1/-1;max-width:680px;width:100%;margin:auto;overflow-wrap:anywhere}.account-settings fieldset{min-width:0;border:1px solid #465c5a;border-radius:9px;margin:14px 0;padding:14px}.account-settings button{margin:5px 0}.account-settings h1{font-size:clamp(2.1rem,6vw,3.4rem)}
+
+.google-button{background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:24px;font-weight:500;min-height:44px}.account-settings [data-photo]{border-radius:50%;object-fit:cover;vertical-align:middle}.account-settings [data-google-private]{margin:18px 0;padding:12px;border:1px solid #465c5a;border-radius:10px}

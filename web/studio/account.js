@@ -33,9 +33,14 @@ export function createAccountClient(endpoint,fetcher=fetch){
     session=response.token;
     return {username:response.username,admin:response.admin};
   }
+  function accept(response){
+    if(typeof response.token!=='string'||!response.token)throw Error('Sessão inválida.');
+    session=response.token;revision++;
+    return {username:response.username,admin:response.admin};
+  }
   async function logout(){
     try{if(session)await request('/api/auth/logout',{})}
     finally{session=null;revision++;}
   }
-  return {api:request,authenticate,logout,hasSession:()=>Boolean(session)};
+  return {api:request,authenticate,accept,logout,hasSession:()=>Boolean(session)};
 }

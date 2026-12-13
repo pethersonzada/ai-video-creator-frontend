@@ -8,6 +8,7 @@ export default defineConfig({
       input: {
         legacy: fileURLToPath(new URL('./index.html', import.meta.url)),
         studio: fileURLToPath(new URL('./studio.html', import.meta.url)),
+        oauth: fileURLToPath(new URL('./oauth-google.html', import.meta.url)),
       },
     },
   },

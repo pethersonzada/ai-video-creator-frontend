@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "internal-sprint-final": false,
       "feat/multiprovider-zero": false,
-      "feat/byok-accounts": false
+      "feat/byok-accounts": false,
+      "feat/google-oidc": false
     }
   },
   "rewrites": [
