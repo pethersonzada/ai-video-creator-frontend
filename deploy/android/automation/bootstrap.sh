@@ -7,7 +7,7 @@ umask 077
 owner=ubuntu
 checkout="$(realpath "$1")"
 [[ "$checkout" == /home/ubuntu/avc-release ]]
-revision=98a7ade9ec421983982cbdf50e5ac8c72fad2c75
+revision=5dd01e6bbd1390dd0f5a51922ab25fd8061d13fb
 root=/usr/local/lib/avc-android-release
 state=/var/lib/avc-android-release
 home=/var/lib/avc-android-ssh
@@ -59,7 +59,7 @@ fetch(){
     as_owner git -C "$checkout" show "$revision:$path" > "$tmp/$dest"
     [[ "$(git hash-object "$tmp/$dest")" == "$expected" ]] || { echo "Blob mismatch: $path"; exit 1; }
 }
-fetch deploy/android/automation/publish.py fa987da5cee7808e5721daccf23a8c991e123c77 publish.py
+fetch deploy/android/automation/publish.py 91e4febfb90944e389f1e3db0bf409a610f0f70c publish.py
 fetch deploy/android/automation/sign-local 95638f75668d2184a750a7d861d7b63151ae2f3d sign-local
 fetch deploy/android/publish-release.py d5d74e5aa3cb0cee66c537421253fdfac1d5ef22 publish-release.py
 fetch web/android-source/sign-candidate.sh 9a1dedac35069c30a9d144552fac8edffb8e62a4 sign-candidate.sh
