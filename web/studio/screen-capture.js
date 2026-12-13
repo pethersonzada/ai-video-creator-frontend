@@ -12,7 +12,7 @@ export function mountScreenCapture(settings,preferences){
   const controls=[];
   for(const host of [settings.querySelector('[data-auth-recovery]'),preferences]){
     const box=document.createElement('div');box.className='screen-capture-preference';
-    const label=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.disabled=true;toggle.dataset.screenCapture='';label.append(toggle,' Permitir capturas de tela');
+    const label=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.style.width='auto';toggle.disabled=true;toggle.dataset.screenCapture='';label.append(toggle,' Permitir capturas de tela');
     const status=document.createElement('p');status.setAttribute('role','status');
     const resume=document.createElement('button');resume.type='button';resume.textContent='Retomar capturas';resume.hidden=true;
     box.append(label,status,resume);host.append(box);controls.push({toggle,status,resume});
@@ -78,7 +78,7 @@ export function mountScreenCapture(settings,preferences){
     }finally{busy=false;render();}
   }
   async function protect(){
-    if(busy)return false;
+    if(busy||!initialized)return false;
     if(!locked&&guard)return true;
     busy=true;render();
     try{
@@ -95,11 +95,11 @@ export function mountScreenCapture(settings,preferences){
     const field=event.target.closest?.(fields);
     if(!locked||(!action&&!field))return;
     event.preventDefault();event.stopImmediatePropagation();
-    if(busy)return;
+    if(busy||!initialized)return;
     void protect().then(ok=>{if(ok){if(action)action.click();else{field.focus();}}});
   },true);
   settings.addEventListener('focusin',event=>{
-    if(locked&&event.target.matches(fields)&&!busy){
+    if(locked&&event.target.matches(fields)&&!busy&&initialized){
       const input=event.target;input.blur();
       void protect().then(ok=>{if(ok)input.focus();});
     }
