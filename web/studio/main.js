@@ -516,7 +516,23 @@ try{
     }catch(e){notice.textContent=e.message}
   }
   async function startGoogle(password){if(native&&vault?.appLinks){const link=await vault.appLinks();if(link.stateObservable&&!link.verified)throw Error('Login Google indisponível: associação App Links pendente. Entre com sua senha.');}const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));if(native){if(!vault)throw Error('Autenticação Android indisponível.');await vault.openOAuth({url:result.url,state:result.state,browser});}else redirectGoogle(result,browser);}
-  client.api('/api/auth/google/status',undefined,false).then(r=>{googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';if(account)profile()}).catch(()=>{settings.querySelector('[data-google-status]').textContent='Google indisponível.'});
+  let googleStatusPending=false;
+  async function refreshGoogleStatus(){
+    if(googleStatusPending)return;
+    googleStatusPending=true;
+    try{
+      const r=await client.api('/api/auth/google/status',undefined,false);
+      googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;
+      settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';
+      if(account&&googleEnabled)profile();
+    }catch{
+      googleEnabled=false;googleLogin.disabled=true;
+      settings.querySelector('[data-google-status]').textContent='Google indisponível. Verifique sua conexão.';
+    }finally{googleStatusPending=false;}
+  }
+  refreshGoogleStatus();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!googleEnabled)refreshGoogleStatus();});
+  window.addEventListener('online',()=>{if(!googleEnabled)refreshGoogleStatus();});
   googleLogin.onclick=async()=>{if(busy||active)return;busy=true;try{await startGoogle()}catch(e){notice.textContent=e.message}finally{busy=false}};
   confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});client.accept(result);account=await client.api('/api/auth/status');await client.persist();await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
   function cancelEnroll(){enrollment=null;auth.reset();}
