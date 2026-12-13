@@ -1,0 +1,146 @@
+import * as T from 'three';
+import {compilePlan,IDENTITIES,locate,smooth} from './plan.js';
+import {makeInkActor} from './ink.js';
+import {createStage,createProp,groundShadow} from './stages.js';
+import {loadVolume} from './volume.js';
+import sample from './sample.json';
+
+window.Atelier={async create(plan=sample,options={}){
+  const {architecture='hybrid',width=432,height=768,economy=false,backend='webgl'}=options;
+  if(!['cutout','volume','hybrid'].includes(architecture))throw Error('Arquitetura inválida');
+  const author=compilePlan(plan);
+  let renderer;
+  if(backend==='webgpu'){
+    const {WebGPURenderer}=await import('three/webgpu');
+    renderer=new WebGPURenderer({antialias:!economy,alpha:false});
+    await renderer.init();
+  }else renderer=new T.WebGLRenderer({antialias:!economy,preserveDrawingBuffer:true,alpha:false});
+  renderer.setSize(width,height,false);renderer.setPixelRatio(1);
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NoToneMapping;
+  renderer.shadowMap.enabled=!economy;renderer.shadowMap.type=T.PCFShadowMap;
+  // Cards have their own moving contact shadow. Cache the architecture shadow map per cut.
+  if(backend==='webgl'&&architecture!=='volume')renderer.shadowMap.autoUpdate=false;
+  const scene=new T.Scene();
+  scene.background=new T.Color('#343454');
+  const camera=new T.PerspectiveCamera(35,width/height,.055,55);
+  const ambient=new T.HemisphereLight('#f1c5aa','#57476d',2.05);scene.add(ambient);
+  const key=new T.DirectionalLight('#ffdcad',1.47);key.position.set(-3.5,6,3.1);
+  key.castShadow=!economy;
+  key.shadow.mapSize.set(economy?256:1024,economy?256:1024);
+  Object.assign(key.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:.1,far:20});
+  key.shadow.bias=-.00021;key.shadow.normalBias=.026;
+  scene.add(key,key.target);
+  const rim=new T.DirectionalLight('#a0b6ef',.60);rim.position.set(2.5,5,-3.5);scene.add(rim);
+  const practical=new T.PointLight('#ffb66f',1.45,3,.95);scene.add(practical);
+  const stages=new Map();
+  for(const name of new Set(author.shots.map(s=>s.stage))){
+    const set=createStage(name);set.visible=false;scene.add(set);stages.set(name,set);
+  }
+  const cast=new Map();
+  for(const identity of new Set(author.shots.flatMap(s=>s.cast.map(a=>a.id)))){
+    const actor=architecture==='volume'?await loadVolume():makeInkActor(IDENTITIES[identity],architecture);
+    actor.shadow=groundShadow();
+    scene.add(actor.root,actor.shadow);
+    cast.set(identity,actor);
+  }
+  const props=new Map();
+  for(const id of new Set(author.shots.flatMap(s=>s.props.map(a=>a.id)))){
+    const prop=createProp(id);prop.traverse(o=>{o.castShadow=false;});props.set(id,prop);scene.add(prop);
+  }
+  const canvas=renderer.domElement;document.body.replaceChildren(canvas);
+  const context=renderer.getContext?.();
+  let identification;
+  if(backend==='webgpu'){
+    const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+    const info=adapter?.info;
+    identification={backend:renderer.backend.isWebGPUBackend?'webgpu':'fallback',vendor:info?.vendor,device:info?.device,description:info?.description,architecture:info?.architecture};
+  }else{
+    const glInfo=context.getExtension('WEBGL_debug_renderer_info');
+    identification={backend:'webgl2',vendor:glInfo?context.getParameter(glInfo.UNMASKED_VENDOR_WEBGL):null,
+      renderer:glInfo?context.getParameter(glInfo.UNMASKED_RENDERER_WEBGL):null,maxTexture:renderer.capabilities.maxTextureSize};
+  }
+  const measurement=context?.getExtension?.('EXT_disjoint_timer_query_webgl2');
+  let gpuPending=null, gpuMs=null;
+  const digest={lastShot:-1};
+  function render(frame,{capture=true,mouth=0,measureGpu=false}={}){
+    const length=author.frames;
+    if(!Number.isInteger(frame)||frame<0||frame>=length)throw Error('Quadro fora do storyboard');
+    const t=performance.now();
+    const index=author.shots.findIndex(s=>frame<s.end),shot=author.shots[index];
+    const time=frame/30,u=(frame-shot.first)/(shot.end-shot.first-1);
+    if(index!==digest.lastShot){
+      for(const [id,g] of stages)g.visible=id===shot.stage;
+      if(!economy)renderer.shadowMap.needsUpdate=true;
+      digest.lastShot=index;
+    }
+    ambient.color.set(shot.stage==='woods'?'#d5dcd3':shot.stage==='press'?'#ffdbc3':'#f8ceb6');
+    ambient.intensity=architecture==='hybrid'?1.66:1.60;
+    key.color.set(shot.stage==='woods'?'#f4d9aa':'#ffdba7');
+    key.intensity=architecture==='hybrid'?1.25:1.44;
+    const positions=new Map();
+    for(const [id,object] of props){
+      const item=shot.props.find(p=>p.id===id);
+      object.visible=Boolean(item);
+      if(!item)continue;
+      object.position.fromArray(item.at);
+      object.rotation.set(0,item.state==='turn'?u*1.25:0,0);
+      if(item.state==='slide')object.position.x+=smooth(u)*.32;
+      if(id==='lantern'){
+        object.userData.glass.emissiveIntensity=item.state==='lit'?.84+.050*Math.sin(time*13):.075;
+        practical.position.copy(object.position).add(new T.Vector3(.04,.07,.08));
+        practical.intensity=item.state==='lit'?1.45:.20;
+      }
+      positions.set(id,object.position.toArray());
+    }
+    if(!positions.has('lantern'))practical.intensity=0;
+    for(const track of shot.cast)positions.set(track.id,locate(track,u));
+    const focal=positions.get(shot.focus);
+    const person=cast.has(shot.focus);
+    const movement=smooth(u);
+    const angle=shot.cut==='reverse'?-.59:shot.cut==='detail'?.55:.15;
+    const drift=shot.motion==='lateral'?(movement-.5)*.27:0;
+    const dolly=shot.motion==='dolly'?1-.13*movement:1;
+    const radius={wide:6.0,medium:3.78,close:1.94,detail:1.39,reverse:3.55}[shot.cut]*dolly*(shot.stage==='orbit'?1.7:1);
+    const health=shot.cut==='close'?1.76:shot.cut==='wide'?1.06:1.18;
+    const lead=shot.cut==='wide'?.26:shot.cut==='close'?.030:.08;
+    const target=new T.Vector3(focal[0]+lead,focal[1]+(person?health:0),focal[2]);
+    camera.position.set(target.x+Math.sin(angle+drift)*radius,target.y+(shot.cut==='wide'?.70:.19),target.z+Math.cos(angle+drift)*radius);
+    camera.lookAt(target);
+    let contact=0;
+    for(const [id,actor] of cast){
+      const track=shot.cast.find(a=>a.id===id);
+      actor.root.visible=actor.shadow.visible=Boolean(track);
+      if(!track)continue;
+      contact=Math.max(contact,actor.pose(track,u,time,positions.get(track.target)??null,shot.speaker===id,mouth,angle));
+      actor.shadow.position.x=actor.root.position.x;actor.shadow.position.z=actor.root.position.z;
+    }
+    const posed=performance.now();
+    if(measurement&&measureGpu){
+      if(gpuPending&&context.getQueryParameter(gpuPending,context.QUERY_RESULT_AVAILABLE)){
+        if(!context.getParameter(measurement.GPU_DISJOINT_EXT))gpuMs=context.getQueryParameter(gpuPending,context.QUERY_RESULT)/1e6;
+        else gpuMs=null;
+        context.deleteQuery(gpuPending);gpuPending=null;
+      }
+      if(!gpuPending){
+        gpuPending=context.createQuery();
+        context.beginQuery(measurement.TIME_ELAPSED_EXT,gpuPending);
+      }else measureGpu=false;
+    }
+    renderer.render(scene,camera);
+    if(measurement&&measureGpu)context.endQuery(measurement.TIME_ELAPSED_EXT);
+    const submitted=performance.now();
+    const image=capture?canvas.toDataURL('image/webp',.92):null;
+    const captured=performance.now();
+    return {image,contact,poseMs:posed-t,submitMs:submitted-posed,readbackMs:captured-submitted,
+      rasterGpuMs:gpuMs,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  }
+  window.atelier={render,author,identification};
+  render(0,{capture:false});
+  return {length:author.frames,identification};
+}};
+if(new URLSearchParams(location.search).has('preview')){
+  await window.Atelier.create();
+  const started=performance.now();
+  const play=()=>{window.atelier.render(Math.floor((performance.now()-started)*.03)%window.atelier.author.frames,{capture:false});requestAnimationFrame(play);};
+  play();
+}

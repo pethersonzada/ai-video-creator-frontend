@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {compilePlan,beat,armIK,locate} from './plan.js';
+
+const source=JSON.parse(await fs.readFile(new URL('./sample.json',import.meta.url)));
+test('plans use frame-exact cuts and original catalogue',()=>{
+  const compiled=compilePlan(source);
+  assert.equal(compiled.frames,211);
+  assert.equal(compiled.shots[1].first,compiled.shots[0].end);
+  assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],focus:'javascript:run'}]}),/inválido/);
+  assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],speaker:'someone'}]}),/inválido/);
+});
+test('inverse kinematics preserves limb lengths and reports a bad contact',()=>{
+  const r=armIK([0,0],[.50,-.10],.38,.37,-1);
+  assert.ok(Math.abs(Math.hypot(...r.elbow)-.38)<1e-9);
+  assert.ok(Math.abs(Math.hypot(r.end[0]-r.elbow[0],r.end[1]-r.elbow[1])-.37)<1e-9);
+  assert.equal(r.miss,0);
+  assert.ok(armIK([0,0],[2,0],.38,.37,-1).miss>1);
+});
+test('movement has anticipation, impulse and follow-through with exact endpoints',()=>{
+  assert.ok(beat(.22,'startle').anticipate>.65);
+  assert.ok(beat(.51,'startle').action>.9);
+  assert.ok(beat(.69,'startle').recoil>.8);
+  const track={at:[-1,0,3],to:[2,0,0]};
+  assert.deepEqual(locate(track,0),track.at);
+  assert.deepEqual(locate(track,1),track.to);
+});

@@ -1,0 +1,338 @@
+{
+  "version": "atelier-1",
+  "title": "As letras que voltavam para a gaveta",
+  "shots": [
+    {
+      "stage": "press",
+      "seconds": 6.3,
+      "cut": "wide",
+      "focus": "teo",
+      "caption": "Imagine ter de cortar uma página inteira em madeira e refazer o bloco por causa de uma letra.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.9,
+            0,
+            0.2
+          ],
+          "act": "walk",
+          "target": "type",
+          "side": 1,
+          "to": [
+            -0.55,
+            0,
+            0.2
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 5.3,
+      "cut": "detail",
+      "focus": "type",
+      "caption": "Com tipos móveis, a unidade muda. Cada pequeno bloco carrega seu próprio caractere.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "take",
+          "target": "type",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 6.4,
+      "cut": "medium",
+      "focus": "teo",
+      "caption": "O tipógrafo monta a linha com peças separadas. Se uma letra está errada, basta trocá-la.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "point",
+          "target": "type",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "press",
+      "seconds": 5.6,
+      "cut": "detail",
+      "focus": "paper",
+      "caption": "A tinta passa para o papel pelo relevo dessas peças. A forma das letras fica no papel.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "take",
+          "target": "paper",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        },
+        {
+          "id": "paper",
+          "at": [
+            0.18,
+            1.06,
+            0.32
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 6.2,
+      "cut": "reverse",
+      "focus": "teo",
+      "caption": "O conjunto pode imprimir a mesma página muitas vezes. Quando termina a tiragem, cada peça volta à gaveta.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "resolve",
+          "target": "paper",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "paper",
+          "at": [
+            0.18,
+            1.06,
+            0.32
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "press",
+      "seconds": 6.4,
+      "cut": "wide",
+      "focus": "teo",
+      "caption": "A história dessa técnica começa antes de Gutenberg. Na Coreia, o Jikji foi impresso com tipos móveis metálicos em mil trezentos e setenta e sete.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "discover",
+          "target": "type",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 6.2,
+      "cut": "medium",
+      "focus": "teo",
+      "caption": "Na Europa do século quinze, a oficina de Gutenberg reuniu tipos de metal, tinta e prensa numa nova forma de produzir livros.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "point",
+          "target": "type",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "type",
+          "at": [
+            0.21,
+            1.01,
+            0.33
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "press",
+      "seconds": 5.4,
+      "cut": "detail",
+      "focus": "paper",
+      "caption": "Dois contextos diferentes e a mesma ideia transformadora. Reutilizar as letras, em vez de refazer a página.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "take",
+          "target": "paper",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "paper",
+          "at": [
+            0.18,
+            1.06,
+            0.32
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 4.3,
+      "cut": "close",
+      "focus": "teo",
+      "caption": "As letras voltavam para a gaveta. As palavras saíam pelo mundo.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "teo",
+          "at": [
+            -0.55,
+            0,
+            0.2
+          ],
+          "act": "resolve",
+          "target": "paper",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "paper",
+          "at": [
+            0.18,
+            1.06,
+            0.32
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "press",
+      "seconds": 2.8,
+      "cut": "detail",
+      "focus": "paper",
+      "caption": "",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "paper",
+          "at": [
+            0.18,
+            1.06,
+            0.32
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    }
+  ]
+}

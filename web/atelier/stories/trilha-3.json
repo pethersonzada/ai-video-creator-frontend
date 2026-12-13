@@ -1,0 +1,202 @@
+{
+  "version": "atelier-1",
+  "title": "A luz que esperava • 3. O escuro",
+  "shots": [
+    {
+      "stage": "woods",
+      "seconds": 4.9,
+      "cut": "wide",
+      "focus": "ina",
+      "caption": "Ina entendeu. A luz acesa dava aos dois um caminho de volta para a mesma noite.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "discover",
+          "target": "lantern",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "listen",
+          "target": "ina",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 3.6,
+      "cut": "medium",
+      "focus": "ina",
+      "caption": "Me dá a mão. A gente sai sem seguir a luz.",
+      "speaker": "ina",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "speak",
+          "target": "nico",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "listen",
+          "target": "ina",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "woods",
+      "seconds": 3.4,
+      "cut": "detail",
+      "focus": "lantern",
+      "caption": "Ela cobriu a chama.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "take",
+          "target": "lantern",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 4.7,
+      "cut": "wide",
+      "focus": "nico",
+      "caption": "Eles andaram no escuro. Pela primeira vez, a lanterna ficou para trás.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "walk",
+          "target": "nico",
+          "side": -1,
+          "to": [
+            -0.98,
+            0,
+            -0.35
+          ]
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "walk",
+          "target": "ina",
+          "side": -1,
+          "to": [
+            0.16,
+            0,
+            -0.72
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "woods",
+      "seconds": 2.0,
+      "cut": "detail",
+      "focus": "lantern",
+      "caption": "",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "dolly"
+    }
+  ]
+}

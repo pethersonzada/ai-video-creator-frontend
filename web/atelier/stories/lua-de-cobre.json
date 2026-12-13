@@ -1,0 +1,365 @@
+{
+  "version": "atelier-1",
+  "title": "Por que a Lua fica vermelha?",
+  "shots": [
+    {
+      "stage": "observatory",
+      "seconds": 6.2,
+      "cut": "wide",
+      "focus": "lia",
+      "caption": "A Terra tampa a luz do Sol. Então por que a Lua não desaparece durante um eclipse total?",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "lia",
+          "at": [
+            -0.93,
+            0,
+            0.22
+          ],
+          "act": "walk",
+          "target": "lens",
+          "side": 1,
+          "to": [
+            -0.5,
+            0,
+            0.21
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "lens",
+          "at": [
+            0.12,
+            1.17,
+            0.35
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "observatory",
+      "seconds": 5.6,
+      "cut": "detail",
+      "focus": "lens",
+      "caption": "Imagine a Terra como este disco. Vista da Lua, ela se alinha entre a superfície lunar e o Sol.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "lia",
+          "at": [
+            -0.5,
+            0,
+            0.21
+          ],
+          "act": "take",
+          "target": "lens",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "lens",
+          "at": [
+            0.12,
+            1.17,
+            0.35
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 5.9,
+      "cut": "wide",
+      "focus": "earth",
+      "caption": "Quando a Lua entra na parte mais escura da sombra, a Terra bloqueia a luz solar direta.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "sun",
+          "at": [
+            -0.99,
+            1.17,
+            -1.39
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "earth",
+          "at": [
+            -0.05,
+            1.19,
+            -0.7
+          ],
+          "state": "turn"
+        },
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 5.6,
+      "cut": "medium",
+      "focus": "earth",
+      "caption": "Mas a Terra não termina no chão. Ao redor do planeta, existe uma camada de ar.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "sun",
+          "at": [
+            -0.99,
+            1.17,
+            -1.39
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "earth",
+          "at": [
+            -0.05,
+            1.19,
+            -0.7
+          ],
+          "state": "turn"
+        },
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 6.6,
+      "cut": "wide",
+      "focus": "rays",
+      "caption": "Pelas bordas, parte da luz atravessa essa atmosfera. O ar desvia a luz para dentro da sombra.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "sun",
+          "at": [
+            -0.99,
+            1.17,
+            -1.39
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "earth",
+          "at": [
+            -0.05,
+            1.19,
+            -0.7
+          ],
+          "state": "turn"
+        },
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "rays",
+          "at": [
+            -0.05,
+            1.19,
+            -0.26
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 5.5,
+      "cut": "detail",
+      "focus": "rays",
+      "caption": "Os tons azulados se espalham com mais facilidade. Os tons vermelhos atravessam melhor.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "sun",
+          "at": [
+            -0.99,
+            1.17,
+            -1.39
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "earth",
+          "at": [
+            -0.05,
+            1.19,
+            -0.7
+          ],
+          "state": "turn"
+        },
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "rays",
+          "at": [
+            -0.05,
+            1.19,
+            -0.26
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 6.3,
+      "cut": "detail",
+      "focus": "moon",
+      "caption": "O que chega à Lua é fraco e avermelhado. É um efeito parecido com a luz de um pôr do sol.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        },
+        {
+          "id": "earth",
+          "at": [
+            -0.05,
+            1.19,
+            -0.7
+          ],
+          "state": "turn"
+        },
+        {
+          "id": "rays",
+          "at": [
+            -0.05,
+            1.19,
+            -0.26
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "observatory",
+      "seconds": 6.0,
+      "cut": "close",
+      "focus": "lia",
+      "caption": "A Lua não tem luz própria. Naquela noite, ela reflete o vermelho dos céus da Terra.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "lia",
+          "at": [
+            -0.5,
+            0,
+            0.21
+          ],
+          "act": "resolve",
+          "target": "lens",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "lens",
+          "at": [
+            0.12,
+            1.17,
+            0.35
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 4.0,
+      "cut": "medium",
+      "focus": "moon",
+      "caption": "É o nosso mundo que tinge a Lua de cobre.",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "orbit",
+      "seconds": 3.1,
+      "cut": "detail",
+      "focus": "moon",
+      "caption": "",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "moon",
+          "at": [
+            0.85,
+            1.12,
+            0.0
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    }
+  ]
+}

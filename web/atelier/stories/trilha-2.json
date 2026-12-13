@@ -1,0 +1,226 @@
+{
+  "version": "atelier-1",
+  "title": "A luz que esperava • 2. A volta",
+  "shots": [
+    {
+      "stage": "woods",
+      "seconds": 4.9,
+      "cut": "wide",
+      "focus": "ina",
+      "caption": "Eles deixaram a chave e seguiram em frente. Minutos depois, a mesma lanterna estava no meio da trilha.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -1.52,
+            0,
+            0.18
+          ],
+          "act": "walk",
+          "target": "lantern",
+          "side": 1,
+          "to": [
+            -0.55,
+            0,
+            0.18
+          ]
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "discover",
+          "target": "lantern",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "woods",
+      "seconds": 4.1,
+      "cut": "detail",
+      "focus": "key",
+      "caption": "Desta vez, havia duas chaves. Uma delas estava torta.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "discover",
+          "target": "key",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "listen",
+          "target": "key",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        },
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 3.9,
+      "cut": "reverse",
+      "focus": "nico",
+      "caption": "Se a minha chave está inteira... de quem é essa?",
+      "speaker": "nico",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "listen",
+          "target": "nico",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "speak",
+          "target": "key",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        },
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 3.0,
+      "cut": "close",
+      "focus": "ina",
+      "caption": "É a sua. Da próxima volta.",
+      "speaker": "ina",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "speak",
+          "target": "nico",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "listen",
+          "target": "ina",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 1.8,
+      "cut": "detail",
+      "focus": "lantern",
+      "caption": "",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "dolly"
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "version": "atelier-1",
+  "title": "A luz que esperava • 1. A marca",
+  "shots": [
+    {
+      "stage": "woods",
+      "seconds": 4.1,
+      "cut": "wide",
+      "focus": "ina",
+      "caption": "A lanterna de Ina tinha apagado uma hora antes. Na trilha, ela encontrou outra igual.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -1.42,
+            0,
+            0.17
+          ],
+          "act": "walk",
+          "target": "lantern",
+          "side": 1,
+          "to": [
+            -0.55,
+            0,
+            0.18
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 3.3,
+      "cut": "detail",
+      "focus": "lantern",
+      "caption": "O vidro tinha o mesmo risco.",
+      "speaker": "narrator",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "discover",
+          "target": "lantern",
+          "side": 1
+        }
+      ],
+      "props": [
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "lateral"
+    },
+    {
+      "stage": "woods",
+      "seconds": 4.0,
+      "cut": "medium",
+      "focus": "nico",
+      "caption": "Ina, olha embaixo. Minha chave está aqui. Eu ainda estou com a minha.",
+      "speaker": "nico",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "listen",
+          "target": "nico",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "speak",
+          "target": "key",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        },
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "dim"
+        }
+      ],
+      "motion": "dolly"
+    },
+    {
+      "stage": "woods",
+      "seconds": 2.6,
+      "cut": "close",
+      "focus": "ina",
+      "caption": "Nico. Não toca nisso.",
+      "speaker": "ina",
+      "cast": [
+        {
+          "id": "ina",
+          "at": [
+            -0.55,
+            0,
+            0.18
+          ],
+          "act": "startle",
+          "target": "key",
+          "side": 1
+        },
+        {
+          "id": "nico",
+          "at": [
+            0.72,
+            0,
+            0.06
+          ],
+          "act": "listen",
+          "target": "ina",
+          "side": -1
+        }
+      ],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        },
+        {
+          "id": "lantern",
+          "at": [
+            0.26,
+            1.13,
+            0.29
+          ],
+          "state": "lit"
+        }
+      ],
+      "motion": "locked"
+    },
+    {
+      "stage": "woods",
+      "seconds": 1.9,
+      "cut": "detail",
+      "focus": "key",
+      "caption": "",
+      "speaker": "narrator",
+      "cast": [],
+      "props": [
+        {
+          "id": "key",
+          "at": [
+            0.24,
+            0.95,
+            0.3
+          ],
+          "state": "still"
+        }
+      ],
+      "motion": "dolly"
+    }
+  ]
+}

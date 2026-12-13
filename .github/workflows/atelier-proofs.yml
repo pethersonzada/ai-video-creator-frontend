@@ -1,0 +1,37 @@
+name: Ateliê — three architecture proofs
+on:
+  push:
+    branches: [feat/cinema-art-proof]
+    paths: ['web/atelier/**', 'atelier-tools/**', '.github/workflows/atelier-proofs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install local render dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender ffmpeg
+          cd web
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Render three matched short films
+        run: |
+          blender -b -t 2 -P atelier-tools/author-rig.py -- "$PWD/web/public/atelier-original.glb"
+          cd web
+          node --test atelier/plan.test.mjs
+          ATELIER_WIDTH=360 node atelier/render.mjs atelier/sample.json
+          ATELIER_WIDTH=540 ATELIER_OUTPUT=../atelier-artifacts/stills node atelier/render.mjs atelier/sample.json --stills
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: atelier-three-proof-films
+          path: atelier-artifacts/
+          retention-days: 14
