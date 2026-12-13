@@ -57,6 +57,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
   const benchmarks=el('div',undefined,panel);
   const refresh=el('button','Consultar provedores',panel);refresh.type='button';
   const theme=el('select',undefined,benchmarks);
+  theme.setAttribute('aria-label','Tema para comparar modelos');
   for(const [i,t] of ['Ligação do futuro','Mensagem atrás da porta','Reencontro inesperado'].entries())theme.add(new Option(t,i));
   const compare=el('button','Comparar modelos no mesmo tema',benchmarks);compare.type='button';
   const cancel=el('button','Cancelar teste',benchmarks);cancel.type='button';cancel.disabled=true;
@@ -69,7 +70,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
     for(const p of data.providers){
       const box=el('fieldset',undefined,area);el('legend',p.id,box);
       if(p.id==='chatgpt'){el('p','Indisponível: autorização oficial pendente.',box);continue}
-      const key=el('input',undefined,box);key.type='password';key.spellcheck=false;key.autocapitalize='none';key.autocomplete='off';key.placeholder=p.configured?'Chave configurada (em branco preserva)':'API key';
+      const key=el('input',undefined,box);key.type='password';key.spellcheck=false;key.autocapitalize='none';key.autocomplete='off';key.setAttribute('aria-label','Chave de API de '+p.id);key.placeholder=p.configured?'Chave configurada (em branco preserva)':'API key';
       const models=[];
       for(const m of p.allowed_models){
         const label=el('label',undefined,box),input=el('input',undefined,label);input.type='checkbox';input.style.width='auto';input.checked=(p.models||[]).includes(m);label.append(document.createTextNode(' '+m));models.push([m,input]);
@@ -80,8 +81,8 @@ export function mountProviderPanel(parent,api,onDisconnect){
       const enabled=check('Ativar provedor',p.enabled);
       const free=check(p.id==='cerebras'?'Autorizo uso de créditos de teste existentes, sem saldo pago, cartão ou cobrança':'Confirmo conta exclusivamente gratuita, sem cobrança nem upgrade',p.free_attested);
       let expiry;
-      if(p.id==='cerebras'){el('label','Validade do crédito de teste (UTC)',box);expiry=el('input',undefined,box);expiry.type='datetime-local';if(p.trial_until)expiry.value=new Date(p.trial_until).toISOString().slice(0,16)}
-      function limit(label,v,max){el('label',label,box);const i=el('input',undefined,box);i.type='number';i.min=1;i.max=max;i.value=v;return i}
+      if(p.id==='cerebras'){const label=el('label','Validade do crédito de teste (UTC)',box);expiry=el('input',undefined,label);expiry.type='datetime-local';if(p.trial_until)expiry.value=new Date(p.trial_until).toISOString().slice(0,16)}
+      function limit(label,v,max){const field=el('label',label,box);const i=el('input',undefined,field);i.type='number';i.min=1;i.max=max;i.value=v;return i}
       const rpm=limit('Limite local por minuto',p.rpm||5,20),rpd=limit('Limite local por 24 horas',p.rpd||20,50);
       el('p','Chamadas 24h: '+(p.calls24h??0)+' · tokens entrada/saída: '+(p.input24h??0)+'/'+(p.output24h??0)+(p.blocked_until?' · bloqueio até '+p.blocked_until:''),box);
       for(const r of data.ratings.filter(r=>r.provider===p.id))el('p',r.model+' · avaliação humana '+r.score.toFixed(1)+'/5 ('+r.samples+' amostras)',box);
@@ -97,7 +98,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
         await execute({provider:'multi',mode:'test',target:p.id,model:m,benchmark:Number(theme.value),duration:75});
       });
       const remove=el('button','Remover credencial',box);remove.type='button';
-      remove.onclick=()=>run(async()=>{key.value='';await api('/api/ai/providers/'+p.id+'/remove',{});await load();});
+      remove.onclick=()=>run(async()=>{if(!window.confirm('Remover a credencial de '+p.id+'?'))return;key.value='';await api('/api/ai/providers/'+p.id+'/remove',{});await load();});
     }
     message.textContent='Configurações privadas carregadas. Limites locais não representam a cota oficial.';
   }
@@ -135,3 +136,4 @@ export function mountProviderPanel(parent,api,onDisconnect){
   onDisconnect?.(()=>{controller?.abort();area.replaceChildren();results.replaceChildren();message.textContent='Sessão encerrada.'});
   return panel;
 }
+
