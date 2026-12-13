@@ -18,7 +18,8 @@ try{
    let json={};
    if(p.endsWith('/google/status'))json={enabled:false};
    else if(p.endsWith('/auth/login'))json={token:'fixture',username:'revisao',admin:false};
-   else if(p.endsWith('/auth/status'))json={username:'revisao',admin:false};
+   else if(p.endsWith('/auth/status'))json={accountId:'12345678-1234-4321-8234-123456789abc',username:'revisao',admin:false};
+   else if(p.endsWith('/production/capabilities'))json={maxParts:6,targets:['auto','groq','openrouter'],budgetUsd:0};
    else if(p.endsWith('/ai/providers'))json={providers:[],ratings:[]};
    else if(p.endsWith('/production/jobs')){job=req;json={id:'fixture-task',status:'succeeded',result:{operation:req.operation,production:req.operation==='idea'?idea:req.operation==='outline'?outline:board}};}
    else if(p.endsWith('/production/series')&&method==='POST'){saved={id:'fixture-series',revision:1,manifest:req.manifest};json=saved;}
@@ -43,6 +44,8 @@ try{
    await page.locator('[data-route-link=inicio]').click();
    await page.locator('.production-panel > summary').click();
    const panel=page.locator('.production-panel');
+   await panel.getByLabel('Partes',{exact:true}).locator('option[value="6"]').waitFor({state:'attached'});
+   const stored=await page.evaluate(async()=>{const {openMediaLibrary}=await import('/studio/production-media.js');const a=await openMediaLibrary('12345678-1234-4321-8234-123456789abc'),b=await openMediaLibrary('22222222-1234-4321-8234-123456789abc');await a.save('fixture-storage','episode-1',{movie:new Blob(['fixture bytes']),stamp:'one',srt:'fixture',fallback:false});const again=await openMediaLibrary('12345678-1234-4321-8234-123456789abc');const hit=await again.get('fixture-storage','episode-1','one');const miss=await b.get('fixture-storage','episode-1','one');const changed=await again.get('fixture-storage','episode-1','changed');await a.removeSeries('fixture-storage');await b.removeSeries('fixture-storage');return {text:await hit.movie.text().catch(()=>''),hit:!!hit,miss:!!miss,changed:!!changed};});assert.ok(stored.hit&&!stored.miss&&!stored.changed);
    await panel.getByRole('button',{name:'Surpreenda-me',exact:true}).click();
    await panel.getByText('Ideia inédita recebida do provedor.').waitFor();
    await panel.getByLabel('Partes',{exact:true}).selectOption('2');

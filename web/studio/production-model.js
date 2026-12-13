@@ -2,7 +2,7 @@
 export const CATEGORIES=[['science','Ciência'],['curiosities','Curiosidades'],['history','História'],['technology','Tecnologia'],['suspense','Suspense'],['horror','Terror'],['scifi','Ficção científica'],['mystery','Mistério'],['comedy','Comédia'],['education','Educação'],['fantasy','Fantasia']];
 export const factual=category=>['science','curiosities','history','technology','education'].includes(category);
 export function makeManifest(outline,category,duration,seed){
-  if(!outline?.episodes?.length||outline.episodes.length>4)throw Error('Plano de série inválido.');
+  if(!outline?.episodes?.length||outline.episodes.length>8)throw Error('Plano de série inválido.');
   return {version:1,category,duration,seed,outline:structuredClone(outline),
     episodes:outline.episodes.map((plan,i)=>({id:'episode-'+(i+1),plan:structuredClone(plan),approved:false})),factual_review:false};
 }

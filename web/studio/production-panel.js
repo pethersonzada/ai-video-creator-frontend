@@ -2,6 +2,7 @@ import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from '.
 import {waitJob} from './multi.js';
 import {lookupEvidence} from './production-research.js';
 import {makeSeriesZip,MAX_SESSION_MEDIA} from './production-zip.js';
+import {openMediaLibrary} from './production-media.js';
 const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
 function select(parent,label,choices,value){const wrapper=el('label',label,parent),s=el('select',undefined,wrapper);s.setAttribute('aria-label',label);s.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));s.value=value;return s;}
 function area(parent,label,max,rows=3){const l=el('label',label,parent),t=el('textarea',undefined,l);t.setAttribute('aria-label',label);t.maxLength=max;t.rows=rows;return t;}
@@ -19,6 +20,8 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     characters=area(ideaBox,'Personagens',1600,2),structure=area(ideaBox,'Estrutura narrativa',3200,3),art=area(ideaBox,'Direção artística',500,2),ending=area(ideaBox,'Desfecho',500,2),claims=area(ideaBox,'Afirmações a verificar (sem checagem externa)',4800,3);
   const controls=el('div',undefined,body);controls.className='production-options';
   const parts=select(controls,'Partes',[1,2,3,4].map(n=>[String(n),String(n)]),'1');
+  const target=select(controls,'Provedor de produção',[['auto','Automático']],'auto');
+  const providerEvidence=el('p','',body);providerEvidence.className='hint';
   const duration=select(controls,'Duração alvo por parte',[30,45,60,75,90].map(n=>[String(n),n+' s']),'60');
   const genre=select(controls,'Gênero do motor',[['suspense','Suspense'],['adventure','Aventura'],['drama','Drama']],'suspense');
   const world=select(controls,'Ambiente',[['auto','Automático'],['city','Cidade'],['forest','Floresta'],['ocean','Oceano'],['space','Espaço'],['lab','Laboratório'],['desert','Deserto']],'auto');
@@ -45,7 +48,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   const episodeActions=el('div',undefined,seriesBox);episodeActions.className='production-actions';
   const seriesStatus=el('p',undefined,seriesBox);seriesStatus.className='hint';
   const allButtons=[];
-  const media=new Map();
+  const media=new Map();let disk=null;
   const key=(series,episode)=>series.id+':'+episode.id;
   const stamp=b=>JSON.stringify(sourceBoard(validateBoard(b)));
   const currentMedia=e=>{const item=media.get(key(current,e));return item&&e.board&&item.stamp===stamp(e.board)?item:null;};
@@ -69,9 +72,11 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
       findEvidence.disabled=attachEvidence.disabled=!!controller||e.approved;
       attachEvidence.disabled=attachEvidence.disabled||!found;
       const output=currentMedia(e);
-      seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard')+(output?' · MP4 nesta sessão'+(output.fallback?' · voz alternativa':''):'');
+      seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard')+(output?(output.durable?' · MP4 salvo neste dispositivo':' · MP4 nesta sessão')+(output.fallback?' · voz alternativa':''):'');
       exportEpisode.disabled=!!controller||!e.board;
       generatePending.disabled=!!controller||!current.manifest.episodes.some(x=>!x.approved&&!x.board);
+      renderPending.disabled=!!controller||!current.manifest.episodes.some(x=>x.board&&!currentMedia(x));
+      removeLocal.disabled=!!controller||!disk;
       downloadEpisode.disabled=!!controller||!output;
       downloadZip.disabled=!!controller||!current.manifest.episodes.every(x=>currentMedia(x));
       for(const b of episodeActions.querySelectorAll('[data-edit]'))b.disabled=!!controller||e.approved;
@@ -82,7 +87,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     for(const b of allButtons)b.disabled=!!controller;
     shortcut.disabled=!!controller;
     saved.disabled=savedIdeas.disabled=episode.disabled=!!controller;
-    for(const input of [category,parts,duration,genre,world,narrator,fullScript,title,theme,hook,synopsis,characters,structure,art,ending,claims])input.disabled=!!controller;
+    for(const input of [category,parts,target,duration,genre,world,narrator,fullScript,title,theme,hook,synopsis,characters,structure,art,ending,claims])input.disabled=!!controller;
     cancel.hidden=!controller;
   }
   function signed(){if(!isSignedIn())throw Error('Entre na conta e configure um provedor autorizado.');if(isBusy())throw Error('Finalize a operação do estúdio primeiro.');}
@@ -108,8 +113,9 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(current)saved.value=current.id;
   }
   async function generate(req,signal){
-    const result=await waitJob(api,req,status,signal,'/api/production/jobs');
+    const result=await waitJob(api,{...req,...(target.value!=='auto'?{target:target.value}:{})},status,signal,'/api/production/jobs');
     if(result.result?.operation!==req.operation||!result.result.production)throw Error('Resposta de produção inválida.');
+    providerEvidence.textContent=result.result.provider&&result.result.model?'Último resultado: '+result.result.provider+' / '+result.result.model+' · tarefa '+result.id:'';
     return result.result.production;
   }
   function add(parent,label,fn,edit=false){const b=button(parent,label,()=>task(fn));if(edit)b.dataset.edit='';else if(parent!==episodeActions&&parent!==evidenceBox&&parent!==voicesBox)allButtons.push(b);return b;}
@@ -143,7 +149,8 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   });
   add(actions,'Nova produção',async()=>{current=null;loaded=null;selected=0;saved.value='';activeIdea=null;ideaBox.hidden=true;fullScript.value='';sync();status('Nova produção. O projeto anterior continua salvo.');});
   add(actions,'Atualizar séries',async(_signal,gen)=>{await list(gen);status('Séries atualizadas.');});
-  saved.onchange=()=>{if(saved.value)task(async(_signal,gen)=>{const data=await api('/api/production/series/'+encodeURIComponent(saved.value));if(gen===epoch){current=data;selected=0;loaded=null;sync();status('Produção recuperada.');}});};
+  async function restoreMedia(gen){if(!disk||!current)return;const series=current;for(const e of series.manifest.episodes){if(!e.board)continue;try{const item=await disk.get(series.id,e.id,stamp(e.board));if(gen!==epoch||current!==series)return;if(item)media.set(key(series,e),item);}catch{}}}
+  saved.onchange=()=>{if(saved.value)task(async(_signal,gen)=>{const data=await api('/api/production/series/'+encodeURIComponent(saved.value));if(gen===epoch){current=data;selected=0;loaded=null;await restoreMedia(gen);sync();status('Produção recuperada.');}});};
   episode.onchange=()=>{selected=Number(episode.value);sync();};
   add(episodeActions,'Salvar narração',async(_signal,gen)=>{await save(editEpisode(current.manifest,selected,{script:script.value}),gen);status('Narração salva; gere novamente o storyboard deste episódio.');},true);
   add(episodeActions,'Gerar storyboard deste episódio',async(signal,gen)=>{
@@ -202,25 +209,37 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     // The Studio owns cancellation and progress during the export; no second renderer.
     await exportMovie();
   });
+  const renderPending=add(episodeActions,'Renderizar episódios pendentes',async(signal,gen)=>{
+    for(const [index,e] of current.manifest.episodes.entries()){
+      if(signal.aborted||gen!==epoch)throw Error('Tarefa cancelada.');
+      if(!e.board||currentMedia(e))continue;
+      selected=index;loadBoard(e.board);loaded={id:current.id,episode:e.id,revision:current.revision};navigate();
+      await exportMovie();if(!current||!currentMedia(e))throw Error('Renderização interrompida. Episódios concluídos preservados.');
+    }
+    status('Episódios pendentes com storyboard renderizados.');
+  });
+  const removeLocal=add(episodeActions,'Apagar mídia local desta série',async()=>{if(!disk)throw Error('Armazenamento local indisponível.');if(!confirm('Apagar apenas os vídeos locais desta série? O manifesto permanece salvo.'))return;await disk.removeSeries(current.id);for(const e of current.manifest.episodes)media.delete(key(current,e));sync(false);status('Mídia local removida.');});
   const downloadEpisode=add(episodeActions,'Baixar MP4 deste episódio',async()=>{
-    const e=current.manifest.episodes[selected],item=currentMedia(e);if(!item)throw Error('Renderize este episódio nesta sessão.');
+    const e=current.manifest.episodes[selected],item=currentMedia(e);if(!item)throw Error('Renderize este episódio primeiro.');
     downloadFile(item.movie,e.id+'.mp4');
   });
   const downloadZip=add(episodeActions,'Baixar série completa em ZIP',async(signal)=>{
     const files=[];
-    for(const e of current.manifest.episodes){const item=currentMedia(e);if(!item)throw Error('Renderize todos os episódios nesta sessão.');files.push({name:e.id+'.mp4',blob:item.movie});if(item.srt)files.push({name:e.id+'.srt',blob:new Blob([item.srt],{type:'text/plain;charset=utf-8'})});}
+    for(const e of current.manifest.episodes){const item=currentMedia(e);if(!item)throw Error('Renderize todos os episódios primeiro.');files.push({name:e.id+'.mp4',blob:item.movie});if(item.srt)files.push({name:e.id+'.srt',blob:new Blob([item.srt],{type:'text/plain;charset=utf-8'})});}
     files.push({name:'manifest.json',blob:new Blob([JSON.stringify(current.manifest,null,2)],{type:'application/json'})});
-    status('Montando ZIP sem recomprimir os vídeos.');const archive=await makeSeriesZip(files,signal);downloadFile(archive,'serie.zip');status('ZIP pronto para baixar.');
+    status('Montando ZIP sem recomprimir os vídeos.');const archive=disk?await disk.zip(current.id,files,makeSeriesZip,signal):await makeSeriesZip(files,signal);downloadFile(archive,'serie.zip');status('ZIP pronto para baixar.');
   });
-  function recordMovie({board,movie,srt,voices}){
+  async function recordMovie({board,movie,srt,voices}){
     if(!current||!loaded||loaded.id!==current.id)return;
     const e=current.manifest.episodes.find(x=>x.id===loaded.episode);if(!e?.board||stamp(board)!==stamp(e.board))return;
-    const id=key(current,e);media.delete(id);
+    const gen=epoch,series=current,id=key(series,e);media.delete(id);
+    const record={movie,srt,stamp:stamp(board),fallback:voices.some(v=>!['pf_dora','pm_alex','pm_santa'].includes(v))};
+    if(disk){try{const item=await disk.save(series.id,e.id,record);if(gen!==epoch)return;media.set(id,item);sync(false);status('MP4 persistido neste dispositivo.');return;}catch(error){if(gen!==epoch)return;status('Disco local indisponível: '+error.message+'; usando coleção de sessão.');}}
     let used=[...media.values()].reduce((n,v)=>n+v.movie.size,0);
     if(used+movie.size>MAX_SESSION_MEDIA){status('MP4 disponível no estúdio; limite de 192 MiB da coleção local excedido.');return;}
-    media.set(id,{movie,srt,stamp:stamp(board),fallback:voices.some(v=>!['pf_dora','pm_alex','pm_santa'].includes(v))});
+    media.set(id,record);
     sync(false);status('MP4 do episódio disponível nesta sessão.');
   }
-  function reset(){media.clear();epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));savedIdeas.replaceChildren(new Option('Selecione uma ideia',''));ideaRows=[];found=null;status('Entre na conta para usar a produção por IA.');sync();}
-  return {reset,recordMovie,connected(){status('Conta conectada. Use os provedores configurados.');}};
+  function reset(){media.clear();disk=null;providerEvidence.textContent='';target.replaceChildren(new Option('Automático','auto'));epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));savedIdeas.replaceChildren(new Option('Selecione uma ideia',''));ideaRows=[];found=null;status('Entre na conta para usar a produção por IA.');sync();}
+  return {reset,recordMovie,async connected(info){const gen=epoch;status('Conta conectada. Use os provedores configurados.');try{const caps=await api('/api/production/capabilities');if(gen!==epoch)return;const limit=Number(caps.maxParts);if(Number.isInteger(limit)&&limit>=1&&limit<=8)parts.replaceChildren(...Array.from({length:limit},(_,i)=>new Option(String(i+1),String(i+1))));if(Array.isArray(caps.targets))target.replaceChildren(...[['auto','Automático'],['groq','Groq · teste explícito'],['openrouter','OpenRouter · teste explícito']].filter(([id])=>caps.targets.includes(id)).map(([id,t])=>new Option(t,id)));}catch{}try{const lib=await openMediaLibrary(info?.accountId);if(gen===epoch)disk=lib;}catch{}}};
 }

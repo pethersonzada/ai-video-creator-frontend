@@ -307,7 +307,7 @@ async function run(exportMovie) {
     player.hidden = download.hidden = false;
     preview.hidden = get('scene-control').hidden = true;
     status('MP4 pronto para baixar.');
-    try{productionPanel?.recordMovie({board,movie,srt,voices});}catch(error){console.warn('Coleção de episódios:',error.message);}
+    try{await productionPanel?.recordMovie({board,movie,srt,voices});}catch(error){console.warn('Coleção de episódios:',error.message);}
   } catch (error) {
     status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
   } finally {
@@ -561,7 +561,7 @@ try{
     client.persist().catch(()=>{notice.textContent='Sessão apenas em memória; armazenamento seguro indisponível.';});
     login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     syncAccount(true);
-    productionPanel?.connected();
+    productionPanel?.connected(info);
     selectSettings(0);
     account=info;login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     library.querySelector('[data-user]').textContent='Conta: '+info.username;
