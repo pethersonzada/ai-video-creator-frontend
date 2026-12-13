@@ -32,7 +32,7 @@ def online():
     except (subprocess.TimeoutExpired,OSError):return False
 def capture(label):
     if online():
-        for name,args in (("logcat",["logcat","-d","-t","1500"]),("services",["shell","service","list"]),("window",["shell","dumpsys","window","windows"])):
+        for name,args in (("logcat",["logcat","-d","-t","1500"]),("ci-trace",["logcat","-d","-s","AVC_CI:I","Capacitor:V","AndroidRuntime:E","chromium:E"]),("services",["shell","service","list"]),("window",["shell","dumpsys","window","windows"])):
             try:
                 _,data=run([ADB,"-s",SERIAL,*args],8,False)
                 (OUT/f"{label}-{name}.log").write_text(data)
@@ -133,7 +133,7 @@ def instrument(mode):
     (OUT/f"{mode}.log").write_text(data)
     ensure(re.search(r"(?m)^INSTRUMENTATION_CODE: 0\s*$",data) is not None and "INSTRUMENTATION_RESULT: error=" not in data,"Instrumentation failed: "+data[-1000:])
 def application():
-    install("ai-video-creator-test.apk");install("app-debug-androidTest.apk")
+    install("ci-test-apks/ai-video-creator-test.apk");install("ci-test-apks/app-debug-androidTest.apk")
     instrument("application")
 def update():
     # App-private file and encrypted fixture data created by instrumentation on N.
@@ -141,10 +141,10 @@ def update():
     ensure(before.strip()=="retained","Missing pre-upgrade data")
     rc,s=adb("install","-r","wrong-signer.apk",seconds=80,check=False);(OUT/"wrong-signer.log").write_text(s)
     ensure(rc!=0 and "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in s,"Wrong signer not rejected")
-    install("update-n-plus-one.apk")
+    install("ci-test-apks/update-n-plus-one.apk")
     _,after=adb("shell","run-as com.petherson.avc cat files/upgrade-proof.txt")
     ensure(after.strip()==before.strip(),"Local file lost after update")
-    rc,s=adb("install","-r","ai-video-creator-test.apk",seconds=80,check=False);(OUT/"downgrade.log").write_text(s)
+    rc,s=adb("install","-r","ci-test-apks/ai-video-creator-test.apk",seconds=80,check=False);(OUT/"downgrade.log").write_text(s)
     ensure(rc!=0 and "INSTALL_FAILED_VERSION_DOWNGRADE" in s,"Downgrade not rejected")
     # Send disposable certificate/manifest to app-private fixture files, never real credentials.
     for name in ("fixture-manifest.json","fixture-cert.der"):
