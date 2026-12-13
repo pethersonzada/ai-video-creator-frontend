@@ -162,7 +162,7 @@ def film(voices,source,out):
         clips=[]
         phones=[]
         for sentence in [caption] if caption else []:
-            wav,hz,visemes=voices.infer(sentence,pace,SPEAKERS[k])
+            wav,hz,visemes=voices.infer(shot.get("spoken") or sentence,shot.get("pace") or pace,shot.get("voiceId") or SPEAKERS.get(k,"pm_santa"))
             pcm=resample(wav,hz)
             shaped,level=loudnorm(pcm,lufs=-19,peak=.64)
             clips.append(shaped)

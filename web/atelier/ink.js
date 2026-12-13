@@ -221,7 +221,7 @@ export function makeInkActor(p,architecture){
       const offset=walking?(stride<.59?.19-stride*.64:-.19+smooth(stride,.59,1)*.38)*strideMix:0;
       const lift=walking&&stride>.59?Math.sin(Math.PI*smooth(stride,.59,1))*.16*strideMix:0;
       const shoe=[leg.side*.19+offset,.088+lift];
-      const hip=[leg.side*.14+.02*Math.sin(time*2.8),.79+(torso.position.y-1.14)*.55];
+      const hip=[leg.side*.14+.02*Math.sin(time*2.8),.817+(torso.position.y-1.14)*.55];
       const solved=armIK(hip,shoe,.39,.37,leg.side);
       align(leg.upper,hip,solved.elbow);align(leg.lower,solved.elbow,solved.end);
       leg.shoe.position.set(...shoe,leg.shoe.position.z);
@@ -245,7 +245,7 @@ export function makeInkActor(p,architecture){
     lips.rotation.z=track.act==='resolve'?.16*impulse.action:0;
     let miss=0;
     for(const arm of arms){
-      const shoulder=[arm.side*.26,1.48+(torso.position.y-1.14)];
+      const shoulder=[arm.side*.26,1.46+(torso.position.y-1.14)];
       const targetLocal=reach?[(target[0]-base[0])/(p.build*sign),target[1]-base[1]]:null;
       const gesture=arm.side===1&&(reach||['point','speak','startle'].includes(track.act));
       const natural=[arm.side*(.32+impulse.anticipate*.06), .89+(jolt?.23:.07)*impulse.action];

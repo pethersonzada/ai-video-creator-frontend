@@ -13,16 +13,17 @@ const validString=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\r\n]/.test(v)
 export function compilePlan(value){
   if(value?.version!=='atelier-1'||!validString(value.title,75)||!value.title.trim()||
       !Array.isArray(value.shots)||!value.shots.length||value.shots.length>32)throw Error('Storyboard de ateliê inválido');
+  const profiles={...IDENTITIES,...value.profiles};
   let cursor=0;
   const shots=value.shots.map((shot,index)=>{
     const {stage,cut,seconds,speaker,caption='',focus,cast=[],props=[],motion='locked'}=shot??{};
     const fail=()=>{throw Error('Plano inválido '+(index+1));};
     if(!STAGES.includes(stage)||!CUTS.includes(cut)||!Number.isFinite(seconds)||seconds<.65||seconds>14||
        !validString(caption,310)||!['locked','dolly','lateral'].includes(motion)||
-       !Array.isArray(cast)||cast.length>3||!Array.isArray(props)||props.length>8)fail();
+       !Array.isArray(cast)||cast.length>4||!Array.isArray(props)||props.length>8)fail();
     const ids=new Set();
     const actors=cast.map(({id,at,to,act='rest',target,side=1})=>{
-      if(ids.has(id)||!Object.hasOwn(IDENTITIES,id)||!point(at)||(to!==undefined&&!point(to))||!ACTS.includes(act)||![-1,1].includes(side))fail();
+      if(ids.has(id)||!Object.hasOwn(profiles,id)||!point(at)||(to!==undefined&&!point(to))||!ACTS.includes(act)||![-1,1].includes(side))fail();
       ids.add(id);
       return {id,at,to,act,target,side};
     });
@@ -38,7 +39,7 @@ export function compilePlan(value){
     return {stage,cut,first,end:cursor,seconds:(cursor-first)/30,speaker,caption,focus,cast:actors,props:items,motion};
   });
   if(cursor>30*150)throw Error('Filme excede o limite do ateliê');
-  return {title:value.title,shots,frames:cursor};
+  return {title:value.title,shots,profiles,frames:cursor};
 }
 export const smooth=(t,a=0,b=1)=>{
   const x=Math.max(0,Math.min(1,(t-a)/(b-a)));

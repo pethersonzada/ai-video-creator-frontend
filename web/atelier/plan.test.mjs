@@ -26,3 +26,19 @@ test('movement has anticipation, impulse and follow-through with exact endpoints
   assert.deepEqual(locate(track,0),track.at);
   assert.deepEqual(locate(track,1),track.to);
 });
+
+test('Cinema shots and isolated episode edits map to persistent drawn profiles',async()=>{
+  const {atelierFromProduction}=await import('./production.js');
+  const cast=[{id:'ana',name:'Ana',suit:'#575382',voiceId:'pf_dora'}];
+  const board={title:'Teste',world:'forest',cast,scenes:[{shots:[
+    {line:'Olhe esta luz.',speaker:'ana',actors:[{id:'ana',at:[0,0,0]}],props:[{id:'radio',at:[.4,1,0]}],camera:{format:'detail',subject:'radio'}},
+    {line:'Continuou.',actors:[{id:'ana'}]},
+  ]}]};
+  const manifest={cast,episodes:[{id:'a',board},{id:'b',board}]};
+  const a=atelierFromProduction(manifest,{episodeId:'a'});
+  const b=atelierFromProduction(manifest,{episodeId:'b'});
+  assert.deepEqual(a,b);
+  assert.equal(a.shots[0].focus,'lantern');
+  assert.equal(a.shots[0].voiceId,'pf_dora');
+  assert.deepEqual(a.shots[1].cast[0].at,[0,0,0]);
+});

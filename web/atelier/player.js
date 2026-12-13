@@ -1,11 +1,11 @@
 import * as T from 'three';
-import {compilePlan,IDENTITIES,locate,smooth} from './plan.js';
+import {compilePlan,locate,smooth} from './plan.js';
 import {makeInkActor} from './ink.js';
 import {createStage,createProp,groundShadow} from './stages.js';
 import {loadVolume} from './volume.js';
 import sample from './sample.json';
 
-window.Atelier={async create(plan=sample,options={}){
+export async function createAtelier(plan=sample,options={}){
   const {architecture='hybrid',width=432,height=768,economy=false,backend='webgl'}=options;
   if(!['cutout','volume','hybrid'].includes(architecture))throw Error('Arquitetura inválida');
   const author=compilePlan(plan);
@@ -38,7 +38,7 @@ window.Atelier={async create(plan=sample,options={}){
   }
   const cast=new Map();
   for(const identity of new Set(author.shots.flatMap(s=>s.cast.map(a=>a.id)))){
-    const actor=architecture==='volume'?await loadVolume():makeInkActor(IDENTITIES[identity],architecture);
+    const actor=architecture==='volume'?await loadVolume():makeInkActor(author.profiles[identity],architecture);
     actor.shadow=groundShadow();
     scene.add(actor.root,actor.shadow);
     cast.set(identity,actor);
@@ -47,7 +47,7 @@ window.Atelier={async create(plan=sample,options={}){
   for(const id of new Set(author.shots.flatMap(s=>s.props.map(a=>a.id)))){
     const prop=createProp(id);prop.traverse(o=>{o.castShadow=false;});props.set(id,prop);scene.add(prop);
   }
-  const canvas=renderer.domElement;document.body.replaceChildren(canvas);
+  const canvas=renderer.domElement;if(options.mount)options.mount.replaceChildren(canvas);
   const context=renderer.getContext?.();
   let identification;
   if(backend==='webgpu'){
@@ -141,9 +141,14 @@ window.Atelier={async create(plan=sample,options={}){
     return {image,contact,poseMs:posed-t,submitMs:submitted-posed,readbackMs:captured-submitted,
       rasterGpuMs:gpuMs,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
   }
-  window.atelier={render,author,identification};
+  const dispose=()=>{renderer.dispose();};
   render(0,{capture:false});
-  return {length:author.frames,identification};
+  return {length:author.frames,identification,render,author,canvas,dispose};
+}
+window.Atelier={async create(plan,options){
+  const instance=await createAtelier(plan,{...options,mount:document.body});
+  window.atelier=instance;
+  return {length:instance.length,identification:instance.identification};
 }};
 if(new URLSearchParams(location.search).has('preview')){
   await window.Atelier.create();

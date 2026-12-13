@@ -132,7 +132,10 @@ export async function renderMovie(board, width, progress, signal, options={}) {
   // Full 720/1080 output and 30 unique frames/s; economy rasterizes 3D at 480
   // with full-resolution captions. High profile retains native 3D and shadow map.
   const internalWidth=profile.internalWidth;
-  const composite=createComposite(canvas,board,width,height,{economical:profile.economical,internalWidth,finish:options.finish});
+  const rendering={economical:profile.economical,internalWidth,finish:options.finish};
+  const composite=options.rendererFactory
+    ? await options.rendererFactory({canvas,board,width,height,timeline,rendering})
+    : createComposite(canvas,board,width,height,rendering);
   let dir, name, fileHandle, target;
   try{
     if(navigator.storage?.getDirectory){
