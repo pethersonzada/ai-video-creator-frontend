@@ -1,0 +1,45 @@
+name: Imported rig cinematic proof (separate art lab)
+on:
+  push:
+    branches: [feat/cinema-art-proof]
+    paths: ['web/art-rig-proof*','.github/workflows/rig-art-proof.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  art:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Acquire pinned licensed sample and run proof
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 @pixiv/three-vrm@3.4.4
+          npx playwright install --with-deps chromium
+          mkdir -p public/rig-proof ../rig-proof-artifacts
+          curl -fLsS --retry 2 --max-time 120 https://raw.githubusercontent.com/vrm-c/vrm-specification/94e82dd346fa6cf0337c4421728640e5252dd38e/samples/VRM1_Constraint_Twist_Sample/vrm/VRM1_Constraint_Twist_Sample.vrm -o public/rig-proof/model.vrm
+          test "$(git hash-object public/rig-proof/model.vrm)" = 8ee8717df1af676c4ab89c2344d5bcd907d039f9
+          printf '%s\n' 'VRM1_Constraint_Twist_Sample © 2022 pixiv Inc. | VRM Public License 1.0 | https://vrm.dev/en/licenses/1.0/ | Source https://github.com/vrm-c/vrm-specification/tree/94e82dd346fa6cf0337c4421728640e5252dd38e/samples/VRM1_Constraint_Twist_Sample | Animated in original environment; no redistribution of model.' > ../rig-proof-artifacts/credits.txt
+          npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/rig-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/art-rig-proof.html >/dev/null && break; sleep 1; done
+          node art-rig-proof.mjs
+          for style in flat cinematic; do
+            ffmpeg -v error -framerate 30 -i ../rig-proof-artifacts/$style/frame-%03d.png -c:v libx264 -pix_fmt yuv420p -movflags +faststart ../rig-proof-artifacts/$style.mp4
+            ffprobe -v error -show_streams -show_format -of json ../rig-proof-artifacts/$style.mp4 > ../rig-proof-artifacts/$style-probe.json
+            ffmpeg -v error -xerror -i ../rig-proof-artifacts/$style.mp4 -f null -
+            rm -r ../rig-proof-artifacts/$style
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: imported-rig-art-proof
+          path: rig-proof-artifacts/
+          retention-days: 14

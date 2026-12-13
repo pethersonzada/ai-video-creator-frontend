@@ -2,6 +2,7 @@ name: Art proof (silent visual comparison)
 on:
   push:
     branches: [feat/cinema-art-proof]
+    paths: ['web/studio/**','web/package*.json','.github/workflows/cinema-art-proof.yml']
 permissions:
   contents: read
 jobs:
