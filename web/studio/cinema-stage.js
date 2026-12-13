@@ -4,13 +4,15 @@ import { EXTERIORS } from './cinema-director.js';
 const box=new T.BoxGeometry(), rock=new T.IcosahedronGeometry(1,1), low=new T.IcosahedronGeometry(1,0);
 const cylinder=new T.CylinderGeometry(.78,1,1,9), cone=new T.ConeGeometry(1,1,9), sphere=new T.SphereGeometry(1,16,10);
 const ring=new T.TorusGeometry(1,.075,8,24);
+for (const geometry of [box, rock, low, cylinder, cone, sphere, ring]) geometry.userData.shared = true;
+
 const mat=(color,opts={})=>new T.MeshStandardMaterial({color,roughness:.85,...opts});
 const emissive=(color)=>new T.MeshBasicMaterial({color});
 function put(parent,geometry,material,x,y,z,sx,sy=sx,sz=sx){
  const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m;
 }
 function base(parent,color){put(parent,box,mat(color),0,-.16,-7,34,.31,32);}
-function sides(parent,stage){
+function sides(){
  // Authored corridor: leave x=-1.8..1.8 clear for actor motion and camera tracks.
  const layout=[];
  for(let i=0;i<7;i++)for(const side of [-1,1])layout.push({x:side*(2.7+(i*7%4)*.64),z:1.8-i*2.42+(side>0?.45:0),i,side});
@@ -18,20 +20,44 @@ function sides(parent,stage){
 }
 export function buildCinemaStage(parent,stage){
  if(!Object.values(EXTERIORS).includes(stage))return false;
- const locations=sides(parent,stage);
+ const locations=sides();
  if(stage==='forest-path'){
   base(parent,0x355243);
-  const trunk=mat(0x705143),bark=mat(0x4b3f39),leaf=mat(0x487d55),young=mat(0x81a45d),fern=mat(0x547f60),path=mat(0x706253);
-  put(parent,box,path,0,.003,-6,2.3,.028,19);
-  for(const {x,z,i,side} of locations){
-   const h=3.8+(i*3%5)*.44;
-   put(parent,cylinder,trunk,x,h/2,z,.23,h,.28).rotation.z=side*.06;
-   put(parent,cylinder,bark,x+.11,h*.55,z+.1,.08,h*.72,.09).rotation.z=side*.08;
-   put(parent,rock,leaf,x,h-.22,z,1.04,1.18,1.12);
-   put(parent,rock,young,x+side*.65,h+.52,z-.4,.93,1.12,.98);
-   for(let k=0;k<3;k++)put(parent,cone,fern,x-side*.55,.31,z+k*.26,.29,.62,.22).rotation.z=side*(k-.7)*.42;
+  const trunk=mat(0x725146), bark=mat(0x4c3733), crown=mat(0x345d47), young=mat(0x759654);
+  const fern=mat(0x457553), moss=mat(0x8c9d65), path=mat(0x87735a), stone=mat(0x5b7469);
+  put(parent,box,path,0,.003,-6,2.5,.028,19);
+  for (let i=0; i<21; i++) {
+    const side = i%2 ? 1 : -1, z = 1.7 - .71*i;
+    put(parent,low,stone,side*(1.23+(i%4)*.085),.046,z,.16+(i%3)*.074,.077,.206).rotation.y=i*1.64;
+    if (i%3===0) put(parent,low,moss,side*1.13,.022,z-.17,.18,.032,.32);
   }
-  for(let i=0;i<5;i++)put(parent,low,mat(0x68766a),3.2+i*.2,.22,-4-i*2,.56,.4,.69);
+  for(const {x,z,i,side} of locations){
+    const h=4.65+(i*3%5)*.59, edge=x+side*.56;
+    put(parent,cylinder,trunk,edge,h/2,z,.25,h,.31).rotation.z=side*.054;
+    put(parent,cylinder,bark,edge+.13,h*.48,z+.15,.074,h*.72,.085).rotation.z=side*.075;
+    put(parent,cylinder,trunk,edge+side*.32,h*.73,z,.119,h*.39,.123).rotation.z=-side*.42;
+    put(parent,rock,crown,edge,h+.06,z,1.36,1.04,1.21).rotation.y=i*1.11;
+    put(parent,rock,young,edge+side*.78,h+.53,z-.43,.98,1.07,1.09);
+    for(let k=0;k<5;k++){
+      const blade=put(parent,cone,k%3?fern:moss,x-side*.53,.21+(k%2)*.088,z+k*.18,.21,.54,.115);
+      blade.rotation.z=side*(k-2)*.34;
+    }
+    if(i%3===1){
+      put(parent,low,stone,x-side*.26,.244,z-.39,.58,.35,.52);
+      put(parent,low,moss,x-side*.28,.417,z-.42,.43,.15,.41);
+    }
+  }
+  const far=mat(0x416452), fernShadow=mat(0x364f50);
+  for(let i=0;i<14;i++){
+    const x=(i%2?1:-1)*(2.95+(i*5%7)*.65), z=-6.8-i*.74, h=4.9+i%4;
+    put(parent,cylinder,fernShadow,x,h/2,z,.13,h,.14);
+    put(parent,rock,far,x,h,z,1.22,1.43,1.1);
+  }
+  for (const side of [-1,1]) {
+    const boulder=put(parent,rock,stone,side*2.16,.34,.64,.66,.49,.81);
+    boulder.rotation.y=side*.65;
+    put(parent,rock,moss,side*2.18,.56,.66,.55,.31,.63);
+  }
  }else if(stage==='desert-ruins'){
   base(parent,0xb77c55);
   const sand=mat(0xc68c61),stone=mat(0xd4a77c),dark=mat(0x986a56),band=mat(0x865441),sun=emissive(0xffda91);

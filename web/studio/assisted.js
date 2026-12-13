@@ -3,7 +3,7 @@ import { EXTERIORS, characterFor } from './cinema-director.js';
 
 // Explicit action vocabulary. No generative inference: unrecognized cues are marked
 // as reaction shots. Every authored cue has a reusable deterministic motion track.
-export const INTERACTIONS = ['ring','answer','listen','door','walk','run','react','meet','greet','endcall'];
+export const INTERACTIONS = ['ring','answer','listen','door','walk','run','react','meet','greet','endcall','wave','point'];
 const fixed = v => [[0,v]];
 const path = (a,b) => [[0,a],[1,b]];
 const cueTypes = [
@@ -15,11 +15,11 @@ const cueTypes = [
   ['walk', /caminh|andou|saiu|entrou|voltou|desceu|subiu/i],
 ];
 export function inferAction(text) {
-  const tag=text.match(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall)\]\s*/i);
+  const tag=text.match(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall|wave|point)\]\s*/i);
   if(tag)return tag[1].toLowerCase();
   return cueTypes.find(([,re])=>re.test(text))?.[0] ?? 'react';
 }
-const strip = text => text.replace(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall)\]\s*/i,'').trim();
+const strip = text => text.replace(/^\[(ring|answer|listen|door|walk|run|react|meet|greet|endcall|wave|point)\]\s*/i,'').trim();
 const performer=(position,pose='stand',mood='focus',yaw=0)=>({id:'iris',position,pose,mood,yaw:fixed(yaw)});
 const prop=(id,position,spin=0,extra={})=>({id,position,spin:fixed(spin),...extra});
 const sound=(at,name,position)=>({at,sound:name,...(position?{position,effect:'signal'}:{})});
@@ -65,12 +65,16 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
     // Door pivot is at x=-.66; handle follows its swing around this hinge.
     stage='room';
     props=[table(),prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'}),prop('roomdoor',fixed([0,0,-1.65]))];
-    cast=[performer([[0,[.24,0,-.49]],[.18,[.24,0,-.79]],[.56,[.24,0,-.79]],[.72,[.05,0,-1.4]],[1,[.05,0,-2.35]]],'walk','focus',Math.PI)];
-    const handle=t=>[-.66+1.19*Math.cos(t*Math.PI*.54)+.13*Math.sin(-t*Math.PI*.54),1.12,-1.65+1.19*Math.sin(t*Math.PI*.54)+.13*Math.cos(t*Math.PI*.54)];
+    cast=[performer([[0,[.24,0,-.49]],[.18,[.24,0,-1.04]],[.34,[-.06,0,-.46]],[.5,[-.66,0,-.04]],[.62,[-1.08,0,-.07]],[.79,[.02,0,-1.12]],[1,[.05,0,-2.35]]],'walk','focus',Math.PI)];
+    const handle=t=>[-.66+1.19*Math.cos(t*Math.PI*.54)+.13*Math.sin(-t*Math.PI*.54),1.30,-1.65+1.19*Math.sin(t*Math.PI*.54)+.13*Math.cos(t*Math.PI*.54)];
     cast[0].poses=[[0,'reach'],[.62,'walk']];
-    cast[0].left={position:[[0,[.5,1.34,-1.05]],[.18,handle(0)],[.34,handle(.34)],[.5,handle(.72)],[.62,handle(1)],[.82,[.25,1.35,-1.65]],[1,[.25,1.34,-2.2]]],shape:'grip',object:'roomdoor'};
+    cast[0].left={position:[[0,[.5,1.34,-1.05]],[.18,handle(0)],[.34,handle(.34)],[.5,handle(.72)],[.62,handle(1)],[.82,[.25,1.35,-1.65]],[1,[.25,1.34,-2.2]]],shape:'grip',object:'roomdoor',contact:[.18,.62]};
     gate=[[0,0],[.18,0],[.34,.34],[.5,.72],[.62,1],[1,1]];
-    camera={position:path([2.4,2.6,3.0],[2.3,2.35,2.1]),target:path([.05,1.35,-.8],[0,1.35,-1.75]),lens:39};
+    camera={
+      position:[[0,[2.10,2.76,2.45]],[.34,[1.77,2.72,1.72]],[.62,[.85,2.70,1.33]],[1,[.84,2.51,1.19]]],
+      target:[[0,[.26,1.46,-1.02]],[.18,[.31,1.46,-1.27]],[.49,[-.46,1.40,-.32]],[.62,[-.79,1.40,-.24]],[1,[.02,1.41,-2.12]]],
+      lens:39,
+    };
     events=[sound(.18,'latch'),sound(.36,'gate'),sound(.78,'steps')];
   }else if(type==='walk'||type==='run'){
     stage='hall';props=[];gate=undefined;
@@ -80,15 +84,22 @@ function beat(type,text,id,stage='room',phoneHeld=false,doorOpen=false) {
   }else if(type==='meet'||type==='greet'){
     stage='hall';props=[];gate=undefined;
     const greeting=type==='greet';
-    const a=performer(greeting?path([-.58,0,-3.3],[-.43,0,-3.7]):path([0,0,-2.4],[-.58,0,-3.3]),greeting?'reach':'walk','relief',.85);
-    const b={...performer(greeting?path([.65,0,-4],[.38,0,-3.9]):fixed([.65,0,-4]),'stand','worry',-.82),id:'brother'};
+    const a=performer(greeting?path([-.52,0,-3.31],[-.32,0,-3.63]):path([0,0,-2.4],[-.58,0,-3.3]),greeting?'reach':'walk','relief',.85);
+    const b={...performer(greeting?path([.59,0,-4],[.30,0,-3.92]):fixed([.65,0,-4]),'stand','worry',-.82),id:'brother'};
     if(greeting){
       const hands=[[0,[.01,1.35,-3.58]],[.45,[0,1.45,-3.78]],[1,[0,1.45,-3.78]]];
-      a.right={position:hands,shape:'grip'};b.left={position:hands,shape:'grip'};b.mood='relief';
+      const contact = offset => hands.map(([at,[x,y,z]]) => [at,[x+offset,y,z]]);
+      a.right={position:contact(-.036),shape:'grip'};
+      b.left={position:contact(.036),shape:'grip'};b.mood='relief';
     }
     cast=[a,b];
-    camera={position:path([1.95,2.3,-.25],[1.55,2.15,-.8]),target:fixed([0,1.45,-3.55]),lens:greeting?38:44};
+    camera={position:path([1.95,2.3,-.25],[1.55,2.15,-.8]),target:fixed([0,1.45,-3.55]),lens:greeting?38:44,...(greeting&&{framing:'medium'})};
     events=greeting?[sound(.45,'breath')]:[sound(.2,'steps')];
+  }else if(type==='wave'||type==='point'){
+    cast[0].gesture=type;
+    cast[0].mood=type==='wave'?'relief':'focus';
+    cast[0].head=path([0,.08,0],[-.07,.3,.045]);
+    camera={position:path([1.06,2.07,2.9],[.70,1.99,2.57]),target:fixed([.13,1.67,0]),lens:39};
   }else if(type==='endcall'){
     stage='room';cast=[];gate=fixed(1);
     props=[table(),prop('roomdoor',fixed([0,0,-1.65])),prop('phone',fixed(idlePhone),0,{tilt:flat,display:'off'})];
@@ -124,7 +135,7 @@ export function assisted(title,text,{duration,world='city',cinema=false}={}){
         if(type==='ring'||type==='answer'||type==='door'||type==='endcall')stage='room';
         const result=beat(type,strip(line),'beat-'+String.fromCharCode(97+index++),stage,phoneHeld,doorOpen);
         const exterior=cinema&&EXTERIORS[world];
-        if(exterior && (result.stage==='hall' || (type==='react'&&!phoneHeld))){
+        if(exterior && (result.stage==='hall' || (['react','wave','point'].includes(type)&&!phoneHeld))){
           result.stage=exterior;
           result.props=[]; delete result.gate;
           if(type==='react')result.camera={position:path([2.2,2.15,4.2],[1.55,2.03,3.6]),target:fixed([0,1.5,0]),lens:43};

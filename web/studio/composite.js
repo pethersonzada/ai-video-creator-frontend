@@ -14,11 +14,11 @@ function lines(ctx, value, maxWidth) {
   return result;
 }
 
-export function createComposite(canvas, board, width, height, { overlays = true, economical = false, internalWidth = width } = {}) {
+export function createComposite(canvas, board, width, height, { overlays = true, economical = false, internalWidth = width, characterStyle, cutoutFactory } = {}) {
   canvas.width = width;
   canvas.height = height;
   const scene = document.createElement('canvas');
-  const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical});
+  const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical,characterStyle,cutoutFactory});
   const ctx = canvas.getContext('2d', { alpha: false });
   const unit = width / 540;
   ctx.scale(unit, unit);

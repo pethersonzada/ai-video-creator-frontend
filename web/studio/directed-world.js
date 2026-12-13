@@ -4,16 +4,19 @@ import { sample, STAGES, PROPS } from './blocking.js';
 import { cinemaProfile, faceAt, EXTERIORS } from './cinema-director.js';
 import { fitPortraitPair } from './cinema-camera.js';
 import { buildCinemaStage } from './cinema-stage.js';
+import { createCinemaActor } from './cinema-character.js';
+import { ARM, aimLimb } from './cinema-skin.js';
+import { strideAt, plantedFoot, groundLeg, poseWeights, lookToward } from './cinema-acting.js';
 
 const box = new T.BoxGeometry();
 const ball = new T.SphereGeometry(1, 14, 10);
 const pipe = new T.CylinderGeometry(1, 1, 1, 14);
 const hoop = new T.TorusGeometry(1, .09, 7, 28);
 const poly = new T.IcosahedronGeometry(1);
+for (const geometry of [box, ball, pipe, hoop, poly]) geometry.userData.shared = true;
+
 const paint = (color, extra) => new T.MeshStandardMaterial({ color, roughness: .72, ...extra });
 const glow = color => new T.MeshBasicMaterial({ color });
-const vec = value => new T.Vector3(...value);
-const down = new T.Vector3(0, -1, 0);
 const pi = Math.PI;
 
 function mesh(group, geometry, material, x, y, z, sx, sy = sx, sz = sx) {
@@ -224,38 +227,24 @@ function objects(scene, palette) {
   const hinge=group(roomdoor,-.66,0,0);
   mesh(hinge,box,paint(0x654d47),.66,1.15,0,1.3,2.28,.13);
   mesh(hinge,box,steel,.66,1.15,.073,1.05,1.86,.025);
-  mesh(hinge,ball,orange,1.19,1.12,.13,.074);
+  const handle = mesh(hinge,ball,orange,1.19,1.30,.13,.074);
   const table=group(scene);
   mesh(table,box,paint(0x735142),0,1.03,0,1.2,.14,.67);
   for(const x of [-.48,.48]) for(const z of [-.25,.25])
     mesh(table,box,steel,x,.5,z,.09,1,.09);
-  return { phone, phoneScreen, phoneMaterials, roomdoor, hinge, table, beacon, beaconLamp, gate, door, lock, button, cap, screen, network, signal,
+  return { phone, phoneScreen, phoneMaterials, roomdoor, hinge, handle, table, beacon, beaconLamp, gate, door, lock, button, cap, screen, network, signal,
     radio, radioLamp, buoy, hatch, beam, handhold };
 }
 
 // An analytical two-link arm places the hand at the authored contact point.
 // The forearm and wrist are rotated separately; the fingertip is the endpoint
 // during the press, and the palm is the endpoint during grip/impact.
-function reach(rig, arm, hand, progress, side) {
-  const target = rig.base.worldToLocal(vec(sample(hand.position, progress)));
-  const shoulder = arm.shoulder.position;
-  const delta = target.clone().sub(shoulder);
+function reach(rig, arm, hand, target, side) {
+  rig.base.worldToLocal(target);
   const finger = hand.shape === 'finger';
   const extra = finger ? .135 : hand.shape === 'fist' ? .064 : 0;
-  const upper = .37, lower = .29 + extra;
-  const axis = delta.clone().normalize();
-  if (axis.lengthSq() < .9) axis.set(0, -1, 0);
-  const length = T.MathUtils.clamp(delta.length(), .13, upper + lower - .001);
-  const projection = (upper * upper - lower * lower + length * length) / (2 * length);
-  const bend = new T.Vector3(side * .6, -.72, -.07);
-  bend.addScaledVector(axis, -bend.dot(axis));
-  if (bend.lengthSq() < .01) bend.set(0, 0, 1).addScaledVector(axis, -axis.z);
-  const elbow = shoulder.clone().addScaledVector(axis, projection)
-    .addScaledVector(bend.normalize(), Math.sqrt(Math.max(0, upper * upper - projection * projection)));
-  arm.shoulder.quaternion.setFromUnitVectors(down, elbow.clone().sub(shoulder).normalize());
-  const forearm = shoulder.clone().addScaledVector(axis, length).sub(elbow).normalize()
-    .applyQuaternion(arm.shoulder.quaternion.clone().invert());
-  arm.elbow.quaternion.setFromUnitVectors(down, forearm);
+  aimLimb(arm.shoulder, arm.elbow, target, ARM.upper, ARM.lower + extra,
+    new T.Vector3(side * .6, -.72, -.07));
   arm.wrist.rotation.z = hand.shape === 'grip' ? side * .21 : 0;
   arm.finger.visible = finger;
 }
@@ -266,7 +255,7 @@ const bodyPoses = {
   walk: [-.09,.22,.18], run: [-.26,.38,.46], listen: [0,.06,.16],
 };
 
-function perform(rig, track, u, time) {
+function perform(rig, track, u, time, partner, handTarget) {
   rig.base.visible = Boolean(track);
   if (!track) return;
   rig.base.position.fromArray(sample(track.position, u));
@@ -275,25 +264,60 @@ function perform(rig, track, u, time) {
   rig.head.rotation.set(...(sample(track.head, u) ?? [0, 0, 0]));
   const face=faceAt(track.mood,time,track.id==='brother'?1.23:0);
   rig.head.rotation.z+=face.headTilt;
-  // IK only needs the root's world transform, not every descendant.
-  rig.base.updateWorldMatrix(true,false);
-  const pose=track.poses?.filter(([at])=>at<=u).at(-1)?.[1]??track.pose;
-  const [hipAngle, kneeAngle, armAngle] = bodyPoses[pose];
+  const {from, to:pose, blend} = poseWeights(track,u);
+  const [hipAngle, kneeAngle, armAngle] = bodyPoses[pose].map(
+    (angle, index) => T.MathUtils.lerp(bodyPoses[from][index], angle, blend));
   const swimming = pose === 'swim' || pose === 'float';
   const locomotion = pose === 'walk' || pose === 'run';
-  const kick = swimming ? Math.sin(u * 13.5) * .37 : locomotion ? Math.sin(time * (pose==='run'?14:8)) * (pose==='run'?.64:.35) : 0;
-  if(locomotion) rig.base.position.y += Math.abs(kick)*.07;
+  const onGround = !track.tilt && track.position.every(([, position]) => Math.abs(position[1]) < .001);
+  const stride = rig.skinned && onGround && locomotion ? strideAt(track.position,u,pose) : null;
+  const stationary = rig.skinned && onGround && ['stand','listen','reach'].includes(pose);
+  const kick = stride ? Math.sin(stride.distance / stride.gait.stride * pi * 2) * stride.strength :
+    swimming ? Math.sin(u * 13.5) * .37 : locomotion && !rig.skinned ?
+      Math.sin(time * (pose==='run'?14:8)) * (pose==='run'?.64:.35) : 0;
+  if (stride) rig.base.position.y -= stride.strength * (.085 - Math.abs(kick) * .026);
+  else if (locomotion && !rig.skinned) rig.base.position.y += Math.abs(kick)*.07;
+  if (rig.skinned && partner && !track.head)
+    rig.head.rotation.y += lookToward(rig.base.position, sample(partner.position,u), rig.base.rotation.y) *
+      (.53 + .29 * T.MathUtils.smoothstep(u,0,1));
+  if (rig.skinned) rig.head.rotation.x += Math.sin(time * 2.05) * .013;
+  rig.base.updateWorldMatrix(true,false);
   for (let index = 0; index < 2; index++) {
     const side = index ? 1 : -1;
     const leg = rig.legs[index], arm = rig.arms[index];
     leg.hip.rotation.set(hipAngle + side * kick, 0, side * .113);
-    leg.knee.rotation.x = kneeAngle + Math.max(side * kick, 0) * .78;
-    arm.shoulder.rotation.set(-armAngle + side * kick * .3, 0, side * (.17 + armAngle * .35));
+    leg.knee.rotation.set(kneeAngle + Math.max(side * kick, 0) * .78, 0, 0);
+    if (leg.ankle) leg.ankle.rotation.set(0, 0, 0);
+    if (stride) groundLeg(rig, leg, plantedFoot(stride,side,rig.base.rotation.y,new T.Vector3()));
+    if (stationary) {
+      const foot = rig.base.localToWorld(new T.Vector3(side * .166,.15,.048));
+      groundLeg(rig,leg,foot);
+    }
+    const breath = rig.skinned ? Math.sin(time * 2.05 + index * .32) * .027 : 0;
+    arm.shoulder.rotation.set(-armAngle + side * kick * .35 + breath, 0, side * (.12 + armAngle * .29));
     arm.elbow.rotation.set(-.24 - armAngle * .31, 0, 0);
     arm.wrist.rotation.set(0, 0, 0);
     arm.finger.visible = false;
     const hand = index ? track.right : track.left;
-    if (hand) reach(rig, arm, hand, u, side);
+    if (hand?.contact && u > hand.contact[1]) {
+      const release = 1 - T.MathUtils.smoothstep(u,hand.contact[1],Math.min(1,hand.contact[1]+.17));
+      if (release > 0) {
+        const shoulder = arm.shoulder.quaternion.clone(), elbow = arm.elbow.quaternion.clone();
+        reach(rig,arm,hand,handTarget(hand,new T.Vector3()),side);
+        arm.shoulder.quaternion.slerp(shoulder,1-release);
+        arm.elbow.quaternion.slerp(elbow,1-release);
+        arm.wrist.rotation.z *= release;
+      }
+    } else if (hand) reach(rig, arm, hand, handTarget(hand,new T.Vector3()), side);
+    else if (index === 1 && track.gesture) {
+      const envelope = T.MathUtils.smoothstep(u,.10,.35) * (1 - T.MathUtils.smoothstep(u,.73,.97));
+      const waving = track.gesture === 'wave';
+      arm.shoulder.rotation.x -= (waving ? 2.13 : 1.48)*envelope;
+      arm.shoulder.rotation.z += (waving ? .47 : .14)*envelope;
+      arm.elbow.rotation.x -= (waving ? .53 : -.15)*envelope;
+      arm.wrist.rotation.z = waving ? Math.sin(u * pi * 11) * .40 * envelope : 0;
+      arm.finger.visible = !waving && envelope > .65;
+    }
     rig.eyebrows[index].rotation.z = side * ({ worry: -.35, fear: -.48, focus: .30, surprise: -.12, relief: -.07 }[track.mood] ?? 0);
     rig.eyebrows[index].position.y = track.mood === 'surprise' ? .164 : .118;
     rig.eyes[index].scale.y=face.eye;
@@ -301,6 +325,12 @@ function perform(rig, track, u, time) {
   }
   rig.mouth.scale.y=face.mouthY;
   rig.mouth.scale.x=face.mouthX;
+  if (rig.smile) {
+    const smiling = track.mood === 'relief';
+    rig.smile.visible = smiling;
+    rig.teeth.visible = smiling;
+    rig.mouth.visible = !smiling;
+  }
 }
 
 function createMotes(scene, economical) {
@@ -374,17 +404,46 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   const windows = usedStages.some(s=>['street','bridge','dock'].includes(s))?makeCity(city,palette):[];
   city.visible=false;
   const props = objects(scene, palette);
-  const actors = {
-    iris: actor(scene, board.world, board.character, true),
-    brother: actor(scene, board.world, { suit: '#337ccb', skin: '#ae7456', hair: '#24233c', hairStyle: 'bob' }, true),
+  const characterStyle = options.characterStyle ?? 'hybrid';
+  const castDesigns = {
+    iris: board.character ?? { suit:'#a98458', skin:'#bc8160', hair:'#392b3e', hairStyle:'short' },
+    brother: { suit:'#3c7897', skin:'#9c604d', hair:'#35263b', hairStyle:'bob' },
   };
+  const actors = Object.fromEntries(Object.entries(castDesigns).map(([id,design])=>[
+    id, characterStyle === 'legacy' ? actor(scene,board.world,id === 'iris' ? board.character :
+      { suit:'#337ccb',skin:'#ae7456',hair:'#24233c',hairStyle:'bob' },true) :
+      createCinemaActor(scene,board.world,design,characterStyle === 'hybrid',id),
+  ]));
+  const cutouts = options.cutoutFactory ? Object.fromEntries(Object.entries(actors).map(
+    ([id,rig])=>[id,options.cutoutFactory(scene,rig,castDesigns[id])])) : null;
   if(terrestrial&&!economical){
-    for(const rig of Object.values(actors)) rig.base.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    for(const rig of Object.values(actors)) rig.base.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=true;});
     for(const set of Object.values(sets)) set.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
   }
   const shadows=terrestrial&&economical?Object.fromEntries(Object.keys(actors).map(id=>[id,contactShadow(scene)])):{};
   const particulate = createMotes(scene,economical);
-  let activeBeat, activeSet, activeCast=[], activeProps=[], framing=null;
+  let activeBeat, activeSet, activeCast=[], activeProps=[], framing=null, activeProgress=.5;
+  const contact = new T.Vector3(), expected = new T.Vector3();
+  function handTarget(hand, out) {
+    const interval = hand.contact;
+    if (interval && props.roomdoor.visible && activeProgress >= interval[0] && activeProgress <= interval[1])
+      return props.handle.getWorldPosition(out);
+    return out.fromArray(sample(hand.position,activeProgress));
+  }
+  function contactError() {
+    let worst = 0;
+    for(const [,rig,track] of activeCast){
+      if (!track) continue;
+      for (const [index, hand] of [track.left,track.right].entries()) {
+        if (!hand || (hand.contact && activeProgress > hand.contact[1])) continue;
+        const length = hand.shape === 'finger' ? .135 : hand.shape === 'fist' ? .064 : 0;
+        rig.arms[index].wrist.localToWorld(contact.set(0,-length,0));
+        handTarget(hand,expected);
+        worst = Math.max(worst, contact.distanceTo(expected));
+      }
+    }
+    return worst;
+  }
   let look=cinemaProfile(board.world,usedStages[0]);
   const cameraTarget=new T.Vector3();
   const cableBuffer = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(), new T.Vector3()]);
@@ -394,6 +453,7 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   const defaultBeat = board.scenes[0].blocking[0];
 
   function frame(_action, time, _phase, beat = defaultBeat, u = .5) {
+    activeProgress = u;
     if(beat!==activeBeat){
       if(activeSet!==sets[beat.stage]){
         activeSet?.removeFromParent();activeSet=sets[beat.stage];scene.add(activeSet);
@@ -414,20 +474,21 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
       if(camera.fov!==beat.camera.lens){camera.fov=beat.camera.lens;camera.updateProjectionMatrix();}
       activeBeat=beat;
     }
-    for(const [id,rig,track] of activeCast){
-      perform(rig,track,u,time);
-      if(shadows[id]){
-        shadows[id].visible=!!track;
-        if(track){shadows[id].position.x=rig.base.position.x;shadows[id].position.z=rig.base.position.z;}
-      }
-    }
     for(const prop of activeProps){
       props[prop.id].position.fromArray(sample(prop.position,u));
       props[prop.id].rotation.set(...(sample(prop.tilt,u)??[0,0,0]));
       props[prop.id].rotation.y+=sample(prop.spin,u)??0;
     }
     props.door.position.x = (sample(beat.gate, u) ?? 0) * 2.21;
+    props.handle.position.y = beat.cast.some(({left,right})=>left?.contact||right?.contact) ? 1.30 : 1.12;
     props.hinge.rotation.y = -(sample(beat.gate,u)??0)*Math.PI*.54;
+    for(const [id,rig,track] of activeCast){
+      perform(rig,track,u,time,beat.cast.find(other=>other.id!==id),handTarget);
+      if(shadows[id]){
+        shadows[id].visible=!!track;
+        if(track){shadows[id].position.x=rig.base.position.x;shadows[id].position.z=rig.base.position.z;}
+      }
+    }
     const power = sample(beat.power, u) ?? 0;
     for (let i = 0; city.visible && i < windows.length; i++) {
       const activated = T.MathUtils.smoothstep(power, i / windows.length, (i + 1) / windows.length);
@@ -455,24 +516,33 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
       cableBuffer.attributes.position.needsUpdate = true;
     }
     particulate(time, lastEvent?.effect ? lastEvent : undefined, elapsed);
+    const forestCorridor = beat.stage === 'forest-path';
     camera.position.fromArray(sample(beat.camera.position,u));
+    if (forestCorridor) camera.position.x = T.MathUtils.clamp(camera.position.x,-1.7,1.7);
     camera.lookAt(cameraTarget.fromArray(sample(beat.camera.target,u)));
     framing=null;
     if(beat.cast.length===2&&['hall',...Object.values(EXTERIORS)].includes(beat.stage)){
-      framing=fitPortraitPair(camera,cameraTarget,activeCast.filter(([, ,track])=>track).map(([,rig])=>rig.base.position));
+      framing=fitPortraitPair(camera,cameraTarget,activeCast.filter(([, ,track])=>track).map(([,rig])=>rig.base.position),
+        { medium:beat.camera.framing === 'medium', corridor:forestCorridor });
+    }
+    if (cutouts) {
+      camera.updateMatrixWorld(true);
+      for (const [id,,track] of activeCast) cutouts[id].draw(camera,track);
     }
     renderer.render(scene, camera);
   }
 
   return {
     frame,
-    stats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,...(framing&&{framing})}),
+    stats:()=>({contactError:contactError(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,...(framing&&{framing})}),
     dispose() {
       const unique = new Set();
       for(const root of [scene,...Object.values(sets)])root.traverse(object=>{
         if(object.material){unique.add(object.material);if(object.material.map)unique.add(object.material.map);}
-        if(object.geometry)unique.add(object.geometry);
+        if(object.geometry&&!object.geometry.userData.shared)unique.add(object.geometry);
+        if(object.skeleton)unique.add(object.skeleton);
       });
+      if (cutouts) for (const cutout of Object.values(cutouts)) cutout.dispose();
       for(const material of Object.values(props.phoneMaterials)){material.map?.dispose();material.dispose();}
       for (const resource of unique) resource.dispose();
       renderer.dispose();

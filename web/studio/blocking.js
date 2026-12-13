@@ -49,19 +49,24 @@ export function validateBlocking(beats, lineCount, sceneIndex) {
         !STAGES.includes(beat.stage) || !track(beat.camera?.position, vector) ||
         !track(beat.camera?.target, vector) || !Number.isFinite(beat.camera?.lens) ||
         beat.camera.lens < 26 || beat.camera.lens > 62 ||
+        (beat.camera.framing !== undefined && !['full','medium'].includes(beat.camera.framing)) ||
         !Array.isArray(beat.cast) || beat.cast.length > 2 ||
         new Set(beat.cast.map(actor => actor?.id)).size !== beat.cast.length ||
         !Array.isArray(beat.events) || beat.events.length > 16) fail();
     for (const actor of beat.cast) {
       if (!PERFORMERS.includes(actor?.id) || !poses.includes(actor.pose) || !moods.includes(actor.mood) ||
           !track(actor.position, vector) || !track(actor.yaw, finite) ||
+          (actor.gesture !== undefined && !['wave','point'].includes(actor.gesture)) ||
           (actor.tilt !== undefined && !track(actor.tilt, vector)) ||
           (actor.head !== undefined && !track(actor.head, vector)) ||
           (actor.poses !== undefined && !track(actor.poses, value => poses.includes(value)))) fail();
       for (const hand of [actor.left, actor.right]) {
         if (hand !== undefined && (!track(hand.position, vector) ||
             !['fist', 'finger', 'grip'].includes(hand.shape) ||
-            (hand.object !== undefined && !PROPS.includes(hand.object)))) fail();
+            (hand.object !== undefined && !PROPS.includes(hand.object)) ||
+            (hand.contact !== undefined && (hand.object !== 'roomdoor' ||
+              !Array.isArray(hand.contact) || hand.contact.length !== 2 ||
+              !hand.contact.every(unit) || hand.contact[0] >= hand.contact[1])))) fail();
       }
     }
     if (beat.props !== undefined && (!Array.isArray(beat.props) || beat.props.length > PROPS.length))

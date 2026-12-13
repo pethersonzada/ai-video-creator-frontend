@@ -2,7 +2,7 @@
 export const EXTERIORS=Object.freeze({forest:'forest-path',desert:'desert-ruins',space:'lunar-ridge',lab:'lab-workbench',ocean:'reef-dock'});
 const looks={
  city:{sky:0x292038,key:0xffd7b0,rim:0x81b9ee,fill:0x95b7df,ground:0x382b42,accent:0xffad69,exposure:1.12,keyPower:2.65,rimPower:2.0,ambient:1.38,fogNear:6.0,fogFar:32},
- forest:{sky:0x173c38,key:0xffe2a1,rim:0x79dfba,fill:0xa5c9cf,ground:0x344437,accent:0xffcf77,exposure:1.15,keyPower:2.55,rimPower:1.7,ambient:1.45,fogNear:5.8,fogFar:27},
+ forest:{sky:0x264d4b,key:0xffdda0,rim:0x7fd8cf,fill:0xb5d2db,ground:0x5b4939,accent:0xffba74,exposure:1.17,keyPower:2.65,rimPower:2.05,ambient:1.56,fogNear:5.8,fogFar:26},
  desert:{sky:0x846068,key:0xffd49b,rim:0xffab71,fill:0xafa5de,ground:0x694751,accent:0xffd9a1,exposure:1.08,keyPower:3.0,rimPower:1.55,ambient:1.4,fogNear:9,fogFar:39},
  space:{sky:0x12152f,key:0xe3e6ff,rim:0xb698ff,fill:0x91b3e2,ground:0x24253e,accent:0x73e2ff,exposure:1.15,keyPower:2.9,rimPower:2.1,ambient:1.15,fogNear:12,fogFar:46},
  lab:{sky:0x20344a,key:0xe1f3ff,rim:0x54d9d4,fill:0xa7baf4,ground:0x343449,accent:0x80f5e3,exposure:1.10,keyPower:2.5,rimPower:1.9,ambient:1.45,fogNear:7,fogFar:32},
