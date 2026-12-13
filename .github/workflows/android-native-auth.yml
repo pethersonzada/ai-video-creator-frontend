@@ -1,0 +1,33 @@
+name: Android native authentication regression
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['web/studio/**','web/studio.html','web/android-source/**','web/visual-review/native-authentication.mjs','.github/workflows/android-native-auth.yml']
+permissions:
+  contents: read
+jobs:
+  native-auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_API_URL: https://137-131-243-114.sslip.io
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/avc-native-preview.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do if curl -fsS http://127.0.0.1:4173/studio.html >/dev/null; then break; fi; sleep 1; done
+          node visual-review/native-authentication.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-auth-evidence
+          path: native-auth-artifacts/
+          retention-days: 7
