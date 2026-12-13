@@ -36,30 +36,32 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   const episodeActions=el('div',undefined,seriesBox);episodeActions.className='production-actions';
   const seriesStatus=el('p',undefined,seriesBox);seriesStatus.className='hint';
   const allButtons=[];
-  function sync(){
+  function sync(refresh=true){
     const e=current?.manifest?.episodes[selected];
     seriesBox.hidden=!e;
     if(e){
       episode.replaceChildren(...current.manifest.episodes.map((x,i)=>new Option((i+1)+'. '+x.plan.title+(x.approved?' · aprovado':x.board?' · storyboard pronto':''),String(i))));
-      episode.value=String(selected);script.value=e.plan.script;script.disabled=e.approved;
+      episode.value=String(selected);if(refresh)script.value=e.plan.script;script.disabled=e.approved||!!controller;
       summary.textContent=e.plan.arc+' · '+e.plan.ending+' · Continuidade: '+e.plan.continuity;
       canon.textContent=current.manifest.outline.cast.map(p=>p.name+' · '+p.voiceId+' · '+p.hairStyle).join(' / ');
-      reviewLabel.hidden=!factual(current.manifest.category);review.checked=current.manifest.factual_review;
+      reviewLabel.hidden=!factual(current.manifest.category);if(refresh)review.checked=current.manifest.factual_review;review.disabled=!!controller;
       seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard');
       for(const b of episodeActions.querySelectorAll('[data-edit]'))b.disabled=!!controller||e.approved;
       open.disabled=!!controller||!e.board;
       prev.disabled=next.disabled=!!controller||current.manifest.episodes.some(x=>x.approved);
     }
     for(const b of allButtons)b.disabled=!!controller;
+    saved.disabled=episode.disabled=!!controller;
+    for(const input of [category,parts,duration,genre,world,narrator,fullScript,title,theme,hook,synopsis,characters,structure,art,ending,claims])input.disabled=!!controller;
     cancel.hidden=!controller;
   }
   function signed(){if(!isSignedIn())throw Error('Entre na conta e configure um provedor autorizado.');if(isBusy())throw Error('Finalize a operação do estúdio primeiro.');}
   async function task(fn){
     if(controller)return;
     const gen=epoch;
-    try{signed();controller=new AbortController();sync();await fn(controller.signal,gen);}
+    try{signed();controller=new AbortController();sync(false);await fn(controller.signal,gen);}
     catch(e){if(gen===epoch)status(controller?.signal.aborted?'Tarefa cancelada.':e.message);}
-    finally{if(gen===epoch){controller=null;sync();}}
+    finally{if(gen===epoch){controller=null;sync(false);}}
   }
   async function save(manifest,gen){
     if(gen!==epoch)throw Error('Sessão alterada.');
@@ -101,7 +103,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(gen!==epoch)return;
     selected=0;await save(makeManifest(outline,req.category,req.duration,crypto.getRandomValues(new Uint32Array(1))[0]),gen);await list(gen);status('Produção salva. Revise o roteiro e gere cada storyboard.');
   });
-  add(actions,'Nova produção',async()=>{current=null;loaded=null;selected=0;saved.value='';status('Nova produção. O projeto anterior continua salvo.');});
+  add(actions,'Nova produção',async()=>{current=null;loaded=null;selected=0;saved.value='';activeIdea=null;ideaBox.hidden=true;fullScript.value='';sync();status('Nova produção. O projeto anterior continua salvo.');});
   add(actions,'Atualizar séries',async(_signal,gen)=>{await list(gen);status('Séries atualizadas.');});
   saved.onchange=()=>{if(saved.value)task(async(_signal,gen)=>{const data=await api('/api/production/series/'+encodeURIComponent(saved.value));if(gen===epoch){current=data;selected=0;loaded=null;sync();status('Produção recuperada.');}});};
   episode.onchange=()=>{selected=Number(episode.value);sync();};
@@ -125,8 +127,8 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     const m=structuredClone(current.manifest);if(factual(m.category))m.factual_review=review.checked;
     await save(editEpisode(m,selected,{approved:true}),gen);status('Episódio aprovado e bloqueado.');
   },true);
-  const prev=add(episodeActions,'Mover para cima',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,-1),gen);selected=Math.max(0,old-1);});
-  const next=add(episodeActions,'Mover para baixo',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,1),gen);selected=Math.min(current.manifest.episodes.length-1,old+1);});
+  const prev=add(episodeActions,'Mover para cima',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,-1),gen);selected=Math.max(0,old-1);sync();});
+  const next=add(episodeActions,'Mover para baixo',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,1),gen);selected=Math.min(current.manifest.episodes.length-1,old+1);sync();});
   function reset(){epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));status('Entre na conta para usar a produção por IA.');sync();}
   return {reset,connected(){status('Conta conectada. Use os provedores configurados.');}};
 }
