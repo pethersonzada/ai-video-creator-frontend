@@ -39,7 +39,7 @@ jobs:
           hash="$(printf 'fixture' | sha256sum | cut -d' ' -f1)"
           printf 'fixture' > "$temp/www/apk/$hash.apk"
           printf '{}' > "$temp/www/experimental/manifest.json"
-          { echo 'http://127.0.0.1:18091 {'; sed "s@/srv/avc-android-updates@$temp/www@g" deploy/android/Caddyfile.fragment; echo 'handle { respond 404 }'; echo '}'; } > "$temp/Caddyfile"
+          { echo 'http://127.0.0.1:18091 {'; sed "s@/srv/avc-android-updates@$temp/www@g" deploy/android/Caddyfile.fragment; printf 'handle {\n  respond 404\n}\n'; echo '}'; } > "$temp/Caddyfile"
           caddy validate --config "$temp/Caddyfile" --adapter caddyfile
           caddy run --config "$temp/Caddyfile" --adapter caddyfile > "$temp/caddy.log" 2>&1 & pid=$!
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18091/android-updates/experimental/manifest.json >/dev/null && break; sleep 1; done
