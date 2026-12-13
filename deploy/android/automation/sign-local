@@ -2,7 +2,7 @@
 set +x
 set -euo pipefail
 umask 077
-[[ $# == 1 && "$(id -un)" == avc-android-signer ]]
+[[ $# == 1 && "$(id -un)" == avc-android-publish ]]
 root=/usr/local/lib/avc-android-release
 work="$1"
 [[ "$work" =~ ^/var/lib/avc-android-release/candidate-[a-zA-Z0-9_]+/signer$ ]]
@@ -10,6 +10,6 @@ IFS= read -r AVC_STORE_PASSWORD
 [[ ${#AVC_STORE_PASSWORD} -ge 16 ]]
 export AVC_STORE_PASSWORD AVC_BUILD_TOOLS=/usr/bin
 trap 'unset AVC_STORE_PASSWORD' EXIT
-bash "$root/sign-candidate.sh" "$work/unsigned.apk" /var/lib/avc-android-signing/avc-owner.p12 "$work/out"
-python3 "$root/make-update-manifest.py" "$work/out/ai-video-creator.apk" /var/lib/avc-android-signing/avc-owner.p12 "$work/out" --channel experimental --changelog "Atualização Android aprovada e verificada"
+bash "$root/sign-candidate.sh" "$work/unsigned.apk" /var/lib/avc-android-release/avc-owner.p12 "$work/out"
+python3 "$root/make-update-manifest.py" "$work/out/ai-video-creator.apk" /var/lib/avc-android-release/avc-owner.p12 "$work/out" --channel experimental --changelog "Atualização Android aprovada e verificada"
 unset AVC_STORE_PASSWORD
