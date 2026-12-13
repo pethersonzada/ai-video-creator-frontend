@@ -2,7 +2,7 @@ name: Production Studio P0 browser smoke
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['web/studio/production-*.js','web/studio/main.js','web/studio/auth*','web/studio/workspace.js','web/visual-review/authentication.mjs','web/studio/multi.js','web/studio/refinement.css','web/visual-review/production.mjs','.github/workflows/production-smoke.yml']
+    paths: ['web/studio/production-*.js','web/studio/main.js','web/studio/auth*','web/studio/workspace.js','web/visual-review/authentication.mjs','web/studio/multi.js','web/studio/refinement.css','web/studio/refinement.js','web/visual-review/production.mjs','.github/workflows/production-smoke.yml']
 permissions:
   contents: read
 jobs:
