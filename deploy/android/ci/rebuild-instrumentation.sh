@@ -11,7 +11,7 @@ for t in aapt2 d8 apksigner zipalign; do test -x "$bt/$t"; done
 test -f "$android"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/src/com/petherson/avc" "$work/src/com/getcapacitor" "$work/classes" "$work/dex" ci-test-apks
+mkdir -p "$work/src/com/petherson/avc" "$work/src/com/getcapacitor" "$work/classes" "$work/stubs" "$work/dex" ci-test-apks
 # Compile-time API declarations only. The real classes are loaded from the target APK.
 cat > "$work/src/com/getcapacitor/Bridge.java" <<'JAVA'
 package com.getcapacitor;
@@ -32,11 +32,12 @@ public class AvcUpdate {
 }
 JAVA
 cp deploy/android/ci/CodecProbe.java "$work/src/com/petherson/avc/"
-"$JAVA_HOME/bin/javac" -source 17 -target 17 -classpath "$android" -d "$work/classes" $(find "$work/src" -name '*.java')
+"$JAVA_HOME/bin/javac" -source 17 -target 17 -classpath "$android" -d "$work/stubs" $(find "$work/src" -name '*.java' ! -name CodecProbe.java)
+"$JAVA_HOME/bin/javac" -source 17 -target 17 -classpath "$android:$work/stubs" -d "$work/classes" "$work/src/com/petherson/avc/CodecProbe.java"
 # Only the instrumentation classes go into the replacement APK.
 mapfile -t classes < <(find "$work/classes/com/petherson/avc" -name 'CodecProbe*.class' | sort)
 test "${#classes[@]}" -gt 0
-"$bt/d8" --lib "$android" --classpath "$work/classes" --min-api 23 --output "$work/dex" "${classes[@]}"
+"$bt/d8" --lib "$android" --classpath "$work/stubs" --min-api 23 --output "$work/dex" "${classes[@]}"
 cat > "$work/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.petherson.avc.test" android:versionCode="1" android:versionName="1">
  <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
