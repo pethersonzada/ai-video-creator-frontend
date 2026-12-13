@@ -7,13 +7,16 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
     const destination=new URL(path,url);
     if(destination.origin!==url.origin||!destination.pathname.startsWith('/api/'))throw Error('Rota inválida.');
     const epoch=revision;
+    // These two anonymous GETs contain no session data and never change auth state.
+    const publicMetadata=!authenticated&&body===undefined&&!destination.search&&['/api/auth/capabilities','/api/auth/google/status'].includes(destination.pathname);
+    const ensureCurrent=()=>{if(!publicMetadata&&epoch!==revision)throw Error('Sessão alterada.');};
     if(authenticated&&!session)throw Error('Entre na sua conta primeiro.');
     const headers={'Content-Type':'application/json'};
     if(authenticated)headers.Authorization='Bearer '+session;
     const r=await fetcher(destination,{method:body===undefined?'GET':'POST',headers,
       body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
       signal:AbortSignal.timeout(15000)});
-    if(epoch!==revision)throw Error('Sessão alterada.');
+    ensureCurrent();
     if(!r.ok){
       let detail;
       try{detail=(await r.json()).detail}catch{}
@@ -21,7 +24,7 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
       throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
     }
     const data=await r.json();
-    if(epoch!==revision)throw Error('Sessão alterada.');
+    ensureCurrent();
     return data;
   }
   async function authenticate(mode,body){
