@@ -5,7 +5,8 @@ umask 077
 unsigned="$(realpath "${1:?unsigned APK}")"
 keystore="$(realpath "${2:?owner PKCS12 file}")"
 out="${3:?output directory}"
-tools="${ANDROID_HOME:?}/build-tools/35.0.0"
+tools="${AVC_BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/35.0.0}"
+[[ -x "$tools/apksigner" && -x "$tools/zipalign" ]] || { echo "Ferramentas de assinatura ausentes."; exit 1; }
 mkdir -p "$out"
 tmp="$(mktemp -d)";trap 'rm -rf "$tmp"' EXIT
 "$tools/zipalign" -p -f 4 "$unsigned" "$tmp/aligned.apk"

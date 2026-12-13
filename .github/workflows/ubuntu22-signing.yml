@@ -1,0 +1,51 @@
+name: Ubuntu 22.04 offline signing compatibility
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['.github/workflows/ubuntu22-signing.yml','deploy/android/prepare-owner-release.sh']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch already built candidate (no compile)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49143142919 --name android-private-candidate --dir candidate
+          (cd candidate; sha256sum -c SHA256SUMS)
+      - name: Sign with disposable key on Ubuntu 22.04
+        run: |
+          mkdir -p jammy-evidence
+          docker run --rm -v "$PWD:/work" -w /work ubuntu:22.04 bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y --no-install-recommends python3 openjdk-17-jdk-headless apksigner aapt zipalign openssl gnupg ca-certificates >/tmp/apt.log
+            export AVC_BUILD_TOOLS=/usr/bin
+            python3 --version; java -version
+            tmp=$(mktemp -d); trap "rm -rf $tmp" EXIT
+            export AVC_STORE_PASSWORD=$(openssl rand -hex 24)
+            keytool -genkeypair -keystore "$tmp/fixture.p12" -storetype PKCS12 -alias avc-owner -keyalg RSA -keysize 3072 -validity 1 -dname "CN=Disposable CI" -storepass:env AVC_STORE_PASSWORD -keypass:env AVC_STORE_PASSWORD
+            keytool -exportcert -keystore "$tmp/fixture.p12" -alias avc-owner -storepass:env AVC_STORE_PASSWORD -file "$tmp/cert.der"
+            bash web/android-source/sign-candidate.sh candidate/ai-video-creator-unsigned.apk "$tmp/fixture.p12" "$tmp/out"
+            python3 web/android-source/make-update-manifest.py "$tmp/out/ai-video-creator.apk" "$tmp/fixture.p12" "$tmp/out" --changelog "Fixture CI"
+            python3 deploy/android/publish-release.py "$tmp/out" --certificate "$tmp/cert.der"
+            apksigner verify --verbose --print-certs "$tmp/out/ai-video-creator.apk" > jammy-evidence/signature.txt
+            grep -q "Verified using v2 scheme.*true" jammy-evidence/signature.txt
+            aapt dump badging "$tmp/out/ai-video-creator.apk" | head -n 3 > jammy-evidence/package.txt
+            cp "$tmp/out/manifest-readable.json" jammy-evidence/
+            for file in deploy/android/*.sh;do bash -n "$file";done
+            printf "%s\n" "PASS: actual APK signed, verified and manifest authenticated on Ubuntu 22.04; disposable key only." > jammy-evidence/result.txt
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: jammy-offline-signing-evidence
+          path: jammy-evidence/
+          retention-days: 14

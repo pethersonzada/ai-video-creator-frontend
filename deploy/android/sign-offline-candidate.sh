@@ -12,14 +12,15 @@ changelog="${4:?release changelog}"
 key="$HOME/.avc-android-signing/avc-owner.p12"
 cert="$HOME/.avc-android-signing/owner-cert.der"
 test -s "$key";test -s "$cert"
-test -x "${ANDROID_HOME:?}/build-tools/35.0.0/apksigner"
+tools="${AVC_BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/35.0.0}"
+test -x "$tools/apksigner"
 repo=pethersonzada/ai-video-creator-frontend
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp";unset AVC_STORE_PASSWORD' EXIT
 gh run download "$run_id" --repo "$repo" --name android-private-candidate --dir "$tmp"
 (cd "$tmp";sha256sum -c SHA256SUMS)
-read -rs -p 'Senha da chave Android: ' AVC_STORE_PASSWORD;echo
+if [[ -z "${AVC_STORE_PASSWORD:-}" ]];then read -rs -p 'Senha da chave Android: ' AVC_STORE_PASSWORD;echo;fi
 export AVC_STORE_PASSWORD
 bash "$root/web/android-source/sign-candidate.sh" "$tmp/ai-video-creator-unsigned.apk" "$key" "$out"
 python3 "$root/web/android-source/make-update-manifest.py" "$out/ai-video-creator.apk" "$key" "$out" --channel "$channel" --changelog "$changelog"

@@ -1,3 +1,18 @@
+# Preparação offline no Ubuntu 22.04 (sem deploy)
+Use Python 3.10 do sistema e JDK 17 headless para assinatura offline; JDK 21 é necessário somente no build Android em CI. Não instale SDK completo nem Gradle na VM. A alternativa usa apksigner/aapt/zipalign dos repositórios Ubuntu e exige validação do workflow Ubuntu 22.04 offline signing compatibility antes do uso. Nunca use a chave descartável de CI.
+No Termius:
+```bash
+sudo apt-get update
+sudo apt-get install --no-install-recommends git gh python3 openjdk-17-jdk-headless apksigner aapt zipalign gnupg openssl ca-certificates
+gh auth login
+gh repo clone pethersonzada/ai-video-creator-frontend avc-release -- --branch feat/cinema-engine-v2 --single-branch
+cd avc-release
+bash deploy/android/prepare-owner-release.sh 49143142919 49142097689
+```
+Se já existe checkout, revise git status e atualize por fast-forward, sem reset. Leia o plano apt antes de confirmar. Nenhuma instalação automática é feita pelo script. O JDK 17 usa a API HexFormat do assinador; Python 3.10 usa hash incremental. Chave e senha permanecem no host, nunca nos secrets GitHub por padrão. A senha de backup GPG é independente. Copie o backup GPG e checksum para armazenamento privado fora da VM.
+A assinatura local gera APK, manifesto assinado e assetlinks.json. Preparação sem publicação. O único arquivo de associação que pode ser compartilhado é assetlinks.json (certificado público). A publicação exige autorização expressa. Preserve MP4, ZIP, projetos salvos no servidor antes da eventual desinstalação inicial.
+Para novas versões use IDs do mesmo workflow Android e versão crescente. Nunca substitua a chave. Não publique uma versão inferior; rollback do app exige nova versão assinada de código corrigido.
+
 # Assinatura permanente e App Links (aprovação obrigatória)
 Identidade fixa: com.petherson.avc. Não reinstale sobre APK debug de certificado diferente: Android rejeita a atualização; uma única desinstalação inicial pode ser necessária. Exporte MP4s/ZIP antes. As próximas versões assinadas com a mesma chave e versionCode crescente poderão atualizar sem perder dados. O workflow debug permanece separado.
 ## Chave do proprietário, criada fora do GitHub

@@ -9,7 +9,7 @@ export GPG_TTY="$(tty)"
 dir="$HOME/.avc-android-signing"
 mkdir -m 700 -p "$dir";chmod 700 "$dir"
 key="$dir/avc-owner.p12"
-read -rs -p 'Senha forte da chave Android: ' AVC_STORE_PASSWORD;echo
+if [[ -z "${AVC_STORE_PASSWORD:-}" ]];then read -rs -p 'Senha forte da chave Android: ' AVC_STORE_PASSWORD;echo;fi
 [[ "${#AVC_STORE_PASSWORD}" -ge 16 ]] || { echo 'Use pelo menos 16 caracteres.';exit 1; }
 export AVC_STORE_PASSWORD
 trap 'unset AVC_STORE_PASSWORD confirm' EXIT
