@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>Private renderer probe</title>
+<script type="importmap">{"imports":{"three":"./three.module.js","three/webgpu":"./three.webgpu.js"}}</script>
+<script type="module">
+import * as T from 'three';
+try{
+  const mode=new URLSearchParams(location.search).get('mode');
+  let renderer,info;
+  if(mode==='webgpu'){
+    const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+    if(!adapter)throw Error('No WebGPU adapter');
+    const {vendor,architecture,device,description}=adapter.info;
+    info={vendor,architecture,device,description};
+    const {WebGPURenderer}=await import('three/webgpu');
+    renderer=new WebGPURenderer({antialias:false});
+    await renderer.init();
+    if(!renderer.backend.isWebGPUBackend)throw Error('Three.js fell back from WebGPU');
+  }else{
+    renderer=new T.WebGLRenderer({antialias:false});
+    const gl=renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');
+    if(!e)throw Error('Unmasked WebGL renderer unavailable');
+    info={vendor:gl.getParameter(e.UNMASKED_VENDOR_WEBGL),renderer:gl.getParameter(e.UNMASKED_RENDERER_WEBGL)};
+  }
+  renderer.setSize(432,768);document.body.append(renderer.domElement);
+  renderer.shadowMap.enabled=true;
+  const scene=new T.Scene();scene.background=new T.Color('#463957');
+  const camera=new T.PerspectiveCamera(37,432/768,.05,35);camera.position.set(3,2.5,5);camera.lookAt(0,1,0);
+  const lamp=new T.DirectionalLight('#ffdca9',2.1);lamp.position.set(-1,5,3);lamp.castShadow=true;scene.add(lamp);
+  scene.add(new T.HemisphereLight('#badcfc','#905067',1.55));
+  const ground=new T.Mesh(new T.PlaneGeometry(20,20),new T.MeshStandardMaterial({color:'#765a72'}));
+  ground.rotation.x=-Math.PI*.5;ground.receiveShadow=true;scene.add(ground);
+  const object=new T.Mesh(new T.TorusKnotGeometry(.52,.19,160,32),new T.MeshStandardMaterial({color:'#df966b',roughness:.61}));
+  object.castShadow=true;object.position.y=1.15;scene.add(object);
+  for(let i=0;i<26;i++){
+    const item=new T.Mesh(new T.BoxGeometry(.08,1.7,.12),new T.MeshStandardMaterial({color:i%2?'#7a5063':'#39485f'}));
+    item.position.set((i-13)*.41,.82,-2.0);item.castShadow=true;scene.add(item);
+  }
+  const times=[];
+  for(let i=0;i<38;i++){
+    object.rotation.y=i/20;object.rotation.z=i/91;
+    await new Promise(requestAnimationFrame);
+    const before=performance.now();
+    renderer.render(scene,camera);
+    if(mode==='webgpu')await renderer.backend.device.queue.onSubmittedWorkDone();
+    else renderer.getContext().finish();
+    if(i>=6)times.push(performance.now()-before);
+  }
+  const identity=JSON.stringify(info);
+  window.proof={mode,info,nvidia:/nvidia|tesla/i.test(identity)&&!/swiftshader|llvmpipe|lavapipe|software/i.test(identity),
+    timesMs:times,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+}catch(error){window.proof={error:error.message,nvidia:false};}
+</script>

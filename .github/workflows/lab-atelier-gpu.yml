@@ -1,0 +1,64 @@
+name: Private NVIDIA graphics paths
+on:
+  push:
+    branches: [lab/kaggle-gpu-probe]
+    paths: ['.github/workflows/lab-atelier-gpu.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atelier-private-kaggle
+  cancel-in-progress: false
+jobs:
+  private-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_USERNAME || github.repository_owner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Submit one private research session
+        run: |
+          test -n "$KAGGLE_API_TOKEN"
+          python -m venv /tmp/atelier-kaggle-cli
+          /tmp/atelier-kaggle-cli/bin/pip install 'kaggle==2.2.5'
+          mkdir -p /tmp/atelier-kernel atelier-lab-artifacts
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          folder=Path('/tmp/atelier-kernel')
+          owner=os.environ['KAGGLE_NOTEBOOK_OWNER'].lower()
+          if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}',owner):raise SystemExit('invalid Kaggle owner')
+          names=['atelier-browser.html','atelier-blender.py','atelier-cuda-voice.py']
+          payload={name:(Path('lab')/name).read_text() for name in names}
+          (folder/'probe.py').write_text('EMBEDDED = '+repr(payload)+'\n'+Path('lab/atelier-kaggle-job.py').read_text())
+          meta=dict(id=owner+'/atelier-renderer-research',title='Atelier Renderer Research',
+            code_file='probe.py',language='python',kernel_type='script',is_private='true',enable_gpu='true',
+            enable_internet='true',machine_shape='NvidiaTeslaT4',dataset_sources=[],competition_sources=[],kernel_sources=[])
+          (folder/'kernel-metadata.json').write_text(json.dumps(meta))
+          (folder/'id').write_text(meta['id'])
+          PY
+          /tmp/atelier-kaggle-cli/bin/kaggle kernels push -p /tmp/atelier-kernel --accelerator NvidiaTeslaT4 --timeout 900
+      - name: Collect research evidence
+        run: |
+          cli=/tmp/atelier-kaggle-cli/bin/kaggle
+          id=$(cat /tmp/atelier-kernel/id)
+          for attempt in $(seq 1 42); do
+            status=$("$cli" kernels status "$id" 2>&1) || true
+            printf '%s\n' "$status" | tee atelier-lab-artifacts/status.txt
+            case "${status,,}" in
+              *complete*|*error*|*cancel*) break ;;
+            esac
+            sleep 25
+          done
+          "$cli" kernels output "$id" -p atelier-lab-artifacts --force
+          find atelier-lab-artifacts -type f -name run.json | grep -q .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-nvidia-paths
+          path: atelier-lab-artifacts/
+          retention-days: 7
