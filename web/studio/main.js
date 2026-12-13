@@ -34,7 +34,7 @@ const cancel = get('cancel');
 let board, composite, imported = false, active, movieURL, subtitleURL, movieBlob;
 let previewRevision=0, sessionRevision=0;
 const signedIn=()=>document.body.dataset.account==='signed-in';
-function disposePreview(){previewRevision++;composite?.dispose();composite=undefined;}
+function disposePreview(){previewRevision++;const previous=composite;composite=undefined;try{previous?.dispose();}catch(error){console.warn('Preview cleanup:',error?.name||'Error');}}
 async function preparePreview({economical=false}={}){
   if(!signedIn()||!board)return false;
   const generation=++previewRevision,current=board,session=sessionRevision;
@@ -50,7 +50,7 @@ async function preparePreview({economical=false}={}){
 }
 function enterStudio(){
   if(!signedIn())return;
-  if(!board){get('script').value=PHONE_SCRIPT;setBoard(phonePilot());imported=true;get('clear').disabled=false;}
+  if(!board){try{get('script').value=PHONE_SCRIPT;setBoard(phonePilot());imported=true;get('clear').disabled=false;}catch(error){status('Estúdio indisponível: '+error.message);}}
   else if(!composite&&!active)void preparePreview();
 }
 const gallery=document.createElement('button');gallery.type='button';gallery.textContent='Salvar MP4 na galeria';gallery.hidden=true;download.after(gallery);
@@ -349,7 +349,7 @@ form.addEventListener('submit', event => {
 get('plan').addEventListener('click', () => { imported=false; run(false); });
 get('phone-pilot').addEventListener('click',()=>{if(active||!signedIn())return;theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;kind.value='assisted';get('assisted-input').hidden=false;get('multi-controls').hidden=true;get('duration').value='75';setBoard(phonePilot());imported=true;get('clear').disabled=false;status('Piloto de 75 segundos pronto para exportar.');});
 get('cinematic').addEventListener('click', () => {
-  if (active) return;
+  if (active||!signedIn()) return;
   try {
     setBoard(validateBoard(deepSignal));
     imported = true;
@@ -360,6 +360,7 @@ get('cinematic').addEventListener('click', () => {
   }
 });
 function useStoryboard(value) {
+  if(!signedIn())return;
   try {
     setBoard(validateBoard(JSON.parse(value)));
     imported = true;
@@ -405,7 +406,7 @@ async function loadModels() {
   status(Object.keys(result.models).length ? 'Selecione um modelo. O acesso será confirmado na geração.' : 'Nenhum modelo elegível listado.');
 }
 async function authAction(login) {
-  if (active) return;
+  if (active||!signedIn()) return;
   setBusy(true);
   cancel.hidden = true;
   try {
@@ -431,7 +432,7 @@ kind.addEventListener('change', () => {
 sceneSelect.addEventListener('change', updateCues);
 get('cue').addEventListener('change',drawScene);
 get('phase').addEventListener('input',drawScene);
-get('cover').onclick=()=>{if(!board)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
+get('cover').onclick=()=>{if(!signedIn()||!board||!composite)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':get('voice').value==='piper-faber-2026'?'Piper Faber · Hi-Fi TTS, Cori Samuel, reader 92 · CC BY 4.0 · https://www.openslr.org/109/':get('voice').value==='pt_BR-faber-medium'?'Piper Faber histórico · gravações CC0, base Lessac':'Kokoro-82M · Apache-2.0 · https://huggingface.co/hexgrad/Kokoro-82M (Studio V2; contingência Piper Faber 2026, Hi-Fi TTS reader 92, CC BY 4.0)'},null,2)],{type:'application/json'}),'publicacao.json');
 cancel.addEventListener('click', () => active?.abort());
@@ -588,7 +589,8 @@ try{
     get('assisted-input').hidden=false;get('multi-controls').hidden=true;
     disposePreview();board=undefined;imported=false;editor.value='';
     sequence.replaceChildren();sceneSelect.replaceChildren();get('cue').replaceChildren();cueSpans=[];estimateTotal=0;
-    get('current-thumb').hidden=true;get('clear').disabled=true;
+    const thumbnail=get('current-thumb');thumbnail.hidden=true;thumbnail.width=thumbnail.width;preview.width=preview.width;
+    get('clear').disabled=true;
     get('studio-title').textContent='Estúdio';document.querySelector('[data-current-project]').textContent='';
     document.body.dataset.previewState='idle';
   }
