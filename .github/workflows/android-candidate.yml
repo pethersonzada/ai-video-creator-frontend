@@ -29,6 +29,7 @@ jobs:
           npm test
           bash android-source/prepare.sh
           cd android
+          ./gradlew --no-daemon :capacitor-cordova-android-plugins:dependencyInsight --configuration debugAndroidTestRuntimeClasspath --dependency kotlin-stdlib
           ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest assembleRelease
       - name: Verify APK and certificate
         run: |
