@@ -2,36 +2,93 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#12191b">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111114">
   <title>Estúdio 3D · AI Video Creator</title>
 </head>
 <body>
-  <main>
-    <section class="controls">
-      <a class="back" href="./">AI Video Creator</a>
-      <h1>Estúdio 3D</h1>
+  <a class="skip-link" href="#workspace">Ir para o conteúdo</a>
+  <aside class="rail" aria-label="Navegação principal">
+    <a class="brand" href="#inicio" aria-label="AI Video Creator, início">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h5M4 5v5m16-5h-5m5 0v5M4 19v-5m0 5h5m11 0h-5m5 0v-5"/><path class="brand-play" d="m10 8 6 4-6 4z"/></svg></span>
+      <span class="wordmark">Video<span>Creator</span></span>
+    </a>
+    <nav>
+      <a href="#inicio" data-route-link="inicio"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/></svg>Início</a>
+      <a href="#estudio" data-route-link="estudio"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>Estúdio</a>
+      <a href="#projetos" data-route-link="projetos"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg>Projetos</a>
+      <a href="#conta" data-route-link="conta"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><span data-account-label>Entrar</span></a>
+    </nav>
+  </aside>
+  <main id="workspace" tabindex="-1">
+    <section class="home page" data-screen="inicio" aria-labelledby="home-title">
+      <div class="home-intro">
+        <div class="home-copy">
+          <h1 id="home-title">Qual é a sua próxima história?</h1><p class="home-lead">Transforme uma ideia em um vídeo narrado, cena por cena. Crie, revise e exporte no seu ritmo.</p>
+          <form id="idea-form" class="composer">
+            <label for="idea">Sua ideia</label>
+            <textarea id="idea" required minlength="3" maxlength="90" rows="4" placeholder="Uma estação vazia recebe um último passageiro…"></textarea>
+            <div class="composer-options"><label>Criação<select id="home-method"><option value="auto">Automática</option><option value="multi">IA multiprovedor</option><option value="fiction">Procedural</option><option value="assisted">Roteiro em texto</option><option value="facts">Educativo</option></select></label><label>Duração<select id="home-duration"><option value="0">Natural</option><option value="45">45 s</option><option value="65">65 s</option><option value="75" selected>75 s</option><option value="90">90 s</option></select></label><label>Ambiente<select id="home-style"><option value="auto">Automático</option><option value="city">Cidade</option><option value="ocean">Oceano</option><option value="space">Espaço</option><option value="forest">Floresta</option><option value="desert">Deserto</option><option value="lab">Laboratório</option></select></label><label>Estratégia IA<select id="home-strategy"><option value="economy">Econômica</option><option value="quality">Qualidade</option><option value="auto">Automática</option></select></label></div><div class="composer-footer"><a href="#conta">Configurar modelos de IA</a><button class="primary" type="submit">Criar vídeo <svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button></div>
+          </form>
+        </div>
+        <button class="feature-film" type="button" data-example="cinematic">
+          <img src="./studio-media/abismo.webp" alt="" width="560" height="558" fetchpriority="high">
+          <span><small>Filme de exemplo</small><strong>A Última Luz do Abismo</strong></span>
+          <svg class="arrow-icon poster-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10"/></svg>
+        </button>
+      </div>
+      <section class="home-projects" aria-labelledby="continue-title">
+        <h2 id="continue-title">Continuar criando</h2>
+        <div class="creation-list">
+          <a class="creation-row" href="#estudio"><span class="project-glyph current-thumb" aria-hidden="true"><canvas id="current-thumb" width="144" height="88" hidden></canvas><svg class="arrow-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span><span><strong>Projeto no estúdio</strong><small data-current-project>Prévia de demonstração</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+          <button class="creation-row" type="button" data-example="phone-pilot"><img src="./studio-media/estacao.webp" width="60" height="48" alt="" loading="lazy"><span><strong>Dez minutos sem resposta</strong><small>Filme de exemplo · 75 s</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+          <a class="creation-row" href="#projetos"><span class="project-glyph" aria-hidden="true"><svg class="arrow-icon" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg></span><span><strong>Meus projetos</strong><small>Continuar edição e ver histórico</small></span><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+        </div>
+      </section>
+    </section>
+    <section class="studio" data-screen="estudio" aria-labelledby="studio-title" hidden>
+      <header class="work-title"><div><a href="#inicio">Área de criação</a><h1 id="studio-title">Estúdio</h1></div><div class="work-actions"><button type="button" data-save-current>Salvar projeto</button><button type="submit" form="form" class="primary" id="make">Exportar MP4</button></div></header>
+      <div class="job-feedback"><p id="status" role="status" aria-live="polite"></p><progress id="progress" max="1" hidden></progress><button type="button" id="cancel" hidden>Cancelar</button></div>
+      <div class="mobile-tabs" role="group" aria-label="Painel do estúdio"><button type="button" data-studio-view="preview" aria-pressed="true">Prévia</button><button type="button" data-studio-view="script" aria-pressed="false">Roteiro</button></div>
+      <div class="workbench" data-mobile-view="preview">
+    <section class="stage" id="viewer" aria-label="Prévia do vídeo">
+      <header class="viewer-head"><strong>Monitor</strong><span class="format-label">9:16 · Vertical</span></header>
+      <div class="monitor">
+      <div class="portrait">
+        <canvas id="preview" role="img" aria-label="Prévia ilustrada da cena"></canvas>
+        <video id="video" controls playsinline hidden></video>
+      </div>
+      </div>
+      <section id="scene-control" class="scene-strip" aria-label="Sequência de cenas"><div class="sequence-head"><h2>Timeline <small>Prévia</small></h2><output id="timeline-time" aria-label="Tempo estimado">—</output></div><div class="transport"><button type="button" id="scene-prev" aria-label="Cena anterior"><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M14 6l-8 6 8 6z"/></svg></button><button type="button" id="preview-play" aria-pressed="false">Reproduzir ação</button><button type="button" id="scene-next" aria-label="Próxima cena"><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M10 6l8 6-8 6z"/></svg></button><label class="timeline-range"><span>Posição estimada</span><input id="timeline-seek" type="range" min="0" max="1000" value="0" aria-label="Posição estimada no vídeo"></label></div><div id="sequence" class="sequence"></div><details class="cue-details"><summary>Ajustar cena e ação</summary><div class="cue-controls">
+        <div><label for="scene">Cena</label><select id="scene"></select></div><div><label for="cue">Acontecimento</label><select id="cue"></select></div><div><label for="phase">Posição na ação</label><input id="phase" type="range" min="0" max="100" value="50"></div>
+      </div></details></section>
+      <section id="export-panel" aria-labelledby="export-heading"><h2 id="export-heading">Exportar</h2><div><label for="size">Resolução do MP4</label><select id="size"><option value="720" selected>720 × 1280 · econômico (3D a 480p)</option><option value="1080">1080 × 1920 · alta</option></select></div>        <div class="actions">
+
+        </div>
+        
+
+        <a id="download" download="video.mp4" class="download" hidden>Baixar MP4</a><a id="subtitles" download="legendas.srt" class="download" hidden>Baixar legendas SRT</a>
+      </section>
+    </section>
+    <section class="controls" id="script-panel" aria-labelledby="script-heading">
+      <h2 id="script-heading">Roteiro</h2>
       <form id="form">
         <label for="theme">Tema do vídeo</label>
         <input id="theme" required minlength="3" maxlength="90" value="Dez minutos sem resposta">
-        <div class="options">
-          <div><label for="kind">Roteiro</label><select id="kind"><option value="multi">IA multiprovedor · privada</option><option value="codex" disabled>Automático · aguardando autorização</option><option value="assisted" selected>Assistido · roteiro em texto</option><option value="fiction">Procedural · modelos narrativos</option><option value="facts">Educativo · resumo Wikipédia</option></select></div>
-          <div><label for="size">MP4 vertical</label><select id="size"><option value="720" selected>720 × 1280 · econômico (3D a 480p)</option><option value="1080">1080 × 1920 · alta</option></select></div>
-        </div>
-        <div class="options"><div><label for="duration">Duração</label><select id="duration"><option value="0">Natural pela voz</option><option value="45">45 segundos</option><option value="65">65 segundos</option><option value="75" selected>75 segundos</option><option value="90">90 segundos</option></select></div><div><label for="voice">Voz</label><select id="voice"><option value="pt_BR-faber-medium">Faber · português BR</option><option value="pt_BR-edresson-low">Edresson · português BR (leve)</option></select></div></div>
-        <div><label for="world-style">Ambiente procedural</label><select id="world-style"><option value="auto">Inferido pelo tema</option><option value="city">Cidade</option><option value="ocean">Oceano</option><option value="space">Espaço</option><option value="forest">Floresta</option><option value="desert">Deserto</option><option value="lab">Laboratório</option></select></div><div id="assisted-input"><label for="script">Roteiro narrado (uma fala por linha)</label><textarea id="script" rows="7" placeholder="Cole seu roteiro do ChatGPT"></textarea><p class="hint">Ações reconhecidas: telefone, resposta, escuta, porta, caminhada, corrida e reação. Use [ring], [answer], [listen], [door], [walk], [run] [react], [meet], [greet] ou [endcall] se quiser dirigir cada fala. Para outras ações, importe o storyboard avançado.</p></div>
+                  <div><label for="kind">Método de criação</label><select id="kind"><option value="multi">IA multiprovedor · privada</option><option value="codex" disabled>Automático · aguardando autorização</option><option value="assisted" selected>Assistido · roteiro em texto</option><option value="fiction">Procedural · modelos narrativos</option><option value="facts">Educativo · resumo Wikipédia</option></select></div>
+
+        <div id="assisted-input"><label for="script">Roteiro narrado (uma fala por linha)</label><textarea id="script" rows="7" placeholder="Cole ou escreva a narração"></textarea><p class="hint">Separe as falas por linha. Para dirigir uma ação, use [ring], [answer], [listen], [door], [walk], [run], [react], [meet], [greet] ou [endcall].</p></div>
         <div id="multi-controls" hidden><label for="multi-mode">Estratégia de IA</label><select id="multi-mode"><option value="economy">Econômica · uma geração</option><option value="quality">Qualidade · quatro etapas</option><option value="auto">Automática · disponibilidade e avaliações</option></select><p class="hint">Gere o roteiro por tema usando modelos autorizados. A versão atual dirige cenas urbanas com ações existentes.</p></div><div id="codex-controls" hidden><button type="button" id="chatgpt-login">Continue with ChatGPT</button><button type="button" id="chatgpt-models">Atualizar modelos</button><label for="codex-model">Modelo da conta</label><select id="codex-model"></select><label><input id="plan-only" type="checkbox" style="width:auto"> Confirmei que o uso de créditos adicionais está desativado no ChatGPT.</label><p class="hint">Usa a franquia elegível após consentimento. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Gerenciar uso</a>. Sem API key.</p></div><p class="hint" id="mode-hint">Importe texto narrado e revise as ações na prévia. Sem provedor externo.</p>
-        <div class="actions">
-          <button type="submit" class="primary" id="make">Gerar MP4</button>
-          <button type="button" id="plan">Criar roteiro e prévia</button>
-          <button type="button" id="cancel" hidden>Cancelar</button>
-        </div>
-        <p id="status" role="status" aria-live="polite"></p>
-        <progress id="progress" max="1" hidden></progress>
-        <a id="download" download="video.mp4" class="download" hidden>Baixar MP4</a><a id="subtitles" download="legendas.srt" class="download" hidden>Baixar legendas SRT</a>
+        <details><summary>Voz, duração e ambiente</summary>
+        <div class="options"><div><label for="duration">Duração</label><select id="duration"><option value="0">Natural pela voz</option><option value="45">45 segundos</option><option value="65">65 segundos</option><option value="75" selected>75 segundos</option><option value="90">90 segundos</option></select></div><div><label for="voice">Voz</label><select id="voice"><option value="pt_BR-faber-medium">Faber · português BR</option><option value="pt_BR-edresson-low">Edresson · português BR (leve)</option></select></div></div>
+        <div><label for="world-style">Ambiente procedural</label><select id="world-style"><option value="auto">Inferido pelo tema</option><option value="city">Cidade</option><option value="ocean">Oceano</option><option value="space">Espaço</option><option value="forest">Floresta</option><option value="desert">Deserto</option><option value="lab">Laboratório</option></select></div>
+        </details>
+        <button type="button" id="plan">Atualizar prévia</button>
       </form>
+      <details class="examples" hidden><summary>Projetos de exemplo</summary>
       <button type="button" id="phone-pilot">Abrir piloto: Dez minutos sem resposta</button>
       <button type="button" id="cinematic">Abrir A última luz do abismo</button>
+      </details>
       <details>
         <summary>Editar ou importar storyboard</summary>
         <label for="board-file">Abrir storyboard JSON</label>
@@ -46,17 +103,12 @@
       <details><summary>Publicação e capa</summary><label for="publish-title">Título</label><input id="publish-title" maxlength="100"><label for="publish-description">Descrição</label><textarea id="publish-description" rows="4"></textarea><label for="publish-tags">Hashtags</label><input id="publish-tags"><label><input id="synthetic" type="checkbox" checked style="width:auto"> Revisar necessidade de identificação de conteúdo sintético</label><button id="cover" type="button">Baixar frame da prévia</button><button id="metadata" type="button">Baixar ficha de publicação</button><p class="hint">Revise a originalidade, licenças e regras da plataforma antes de publicar. A voz Piper é sintética.</p></details><p id="source"></p>
       <p class="hint">A primeira execução carrega o modelo de voz. Edresson: TTS-Portuguese-Corpus, CC BY 4.0; atribuição na ficha de publicação. A narração e o vídeo são processados neste navegador.</p>
     </section>
-    <section class="stage" aria-label="Prévia do vídeo">
-      <div class="portrait">
-        <canvas id="preview" role="img" aria-label="Prévia ilustrada da cena"></canvas>
-        <video id="video" controls playsinline hidden></video>
-      </div>
-      <div id="scene-control">
-        <label for="scene">Cena da prévia</label>
-        <select id="scene"></select><label for="cue">Acontecimento</label><select id="cue"></select><label for="phase">Posição na ação</label><input id="phase" type="range" min="0" max="100" value="50">
       </div>
     </section>
+    <section class="page projects-page" data-screen="projetos" hidden></section>
+    <section class="page account-page" data-screen="conta" hidden></section>
   </main>
   <script type="module" src="./studio/main.js"></script>
 </body>
 </html>
+

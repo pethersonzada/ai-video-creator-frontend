@@ -7,6 +7,30 @@ import { makeTimeline, mixAudio, FPS, AUDIO_RATE } from './timeline.js';
 
 const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
+// Keep export recoverable if a browser-side voice inference stops responding.
+async function predictLine(session, text, signal, voiceId) {
+  signal.throwIfAborted();
+  let timer;
+  let onAbort;
+  const interruption = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    timer = setTimeout(() => reject(new Error('A voz excedeu o tempo de resposta.')), 90_000);
+  });
+  try {
+    return await Promise.race([session.predict(text), interruption]);
+  } catch (error) {
+    signal.throwIfAborted();
+    const recovery = voiceId === 'pt_BR-edresson-low'
+      ? 'Selecione Faber em Voz, duração e ambiente e tente novamente.'
+      : 'Tente exportar novamente ou escolha outra voz.';
+    throw new Error('Falha na narração. ' + recovery, { cause: error });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 export async function renderMovie(board, width, progress, signal, options={}) {
   const height = width * 16 / 9;
   const videoOptions = { width, height, frameRate: FPS, bitrate: width === 1080 ? 7600000 : 3800000 };
@@ -28,7 +52,7 @@ export async function renderMovie(board, width, progress, signal, options={}) {
     signal.throwIfAborted();
     progress(`Narrando fala ${index + 1} de ${texts.length}`);
     await yieldToBrowser();
-    const wav = await session.predict(text);
+    const wav = await predictLine(session, text, signal, options.voiceId);
     clips.push(await decoder.decodeAudioData(await wav.arrayBuffer()));
   }
   const timeline = makeTimeline(board.scenes, clips.map(clip => clip.duration), FPS, board.duration);
@@ -102,3 +126,4 @@ export async function renderMovie(board, width, progress, signal, options={}) {
     if(dir&&name)await dir.removeEntry(name).catch(()=>{});
   }
 }
+

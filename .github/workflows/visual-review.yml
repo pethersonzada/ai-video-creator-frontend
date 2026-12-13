@@ -1,0 +1,54 @@
+name: Visual review — charcoal studio
+on:
+  push:
+    branches: [feat/impeccable-ux-overhaul]
+    paths: ['web/studio.html','web/studio/**','web/visual-review/**','DESIGN.md','.github/workflows/visual-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: charcoal-studio-visual-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install official Impeccable skill at reviewed revision
+        run: |
+          mkdir -p "$RUNNER_TEMP/impeccable" .agents/skills web/visual-review/captures
+          git -C "$RUNNER_TEMP/impeccable" init
+          git -C "$RUNNER_TEMP/impeccable" fetch --depth=1 https://github.com/pbakaus/impeccable.git 6a5c946804d4429fbc04662917b5f1d1cd276be9
+          git -C "$RUNNER_TEMP/impeccable" checkout --detach FETCH_HEAD
+          cp -R "$RUNNER_TEMP/impeccable/.agents/skills/impeccable" .agents/skills/
+          test -s .agents/skills/impeccable/SKILL.md
+          .agents/skills/impeccable/scripts/impeccable context | tee web/visual-review/captures/impeccable-context.txt
+          set +e
+          .agents/skills/impeccable/scripts/impeccable detect --json web/studio > web/visual-review/captures/impeccable-source.json
+          code=$?
+          set -e
+          test "$code" -eq 0 || test "$code" -eq 2
+      - name: Build and unit tests
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test | tee visual-review/captures/unit-tests.txt
+          VITE_API_URL=http://127.0.0.1:4173 npm run build | tee visual-review/captures/build.txt
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+      - name: Capture actual studio in Chromium (private API fixtures)
+        working-directory: web
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/studio-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node visual-review/startup.mjs
+          node visual-review/refinement.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: charcoal-studio-real-browser
+          path: web/visual-review/captures/
+          retention-days: 14
