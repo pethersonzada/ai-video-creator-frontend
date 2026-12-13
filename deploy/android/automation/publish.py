@@ -51,8 +51,8 @@ def atomic_write(path,data,mode=0o644):
 RECOVERY27={
     "source_run":49161051144,
     "source_commit":"70836efa0c75c03eb2aafeb9a0b0ef8fd417a492",
-    "run":49166280400,
-    "commit":"51c181d4aba37376bf6c1f439a8fa805ea73afa6",
+    "run":49169890840,
+    "commit":"1d0be8ae8474bc37e0bac6c4ae1a91b86d539cd6",
     "branch":"ci/android-27-recheck",
     "path":".github/workflows/android-27-recheck.yml",
     "artifacts":[
@@ -92,7 +92,8 @@ def verify_recovery27(approval,build,jobs,art,token):
         "Install Android emulator SDK",
         "Verify installed Android SDK",
         "Retrieve original signed-test and unsigned APK artifacts",
-        "Execute unchanged mandatory emulator suite on candidate 27"
+        "Compile only replacement test instrumentation and verify unchanged APK payloads",
+        "Execute mandatory emulator suite on candidate 27"
     }
     require(len(recovery_jobs)==1 and recovery_jobs[0]["name"]=="emulator-recheck" and recovery_jobs[0]["conclusion"]=="success","Recovery emulator not approved")
     passed={s["name"] for s in recovery_jobs[0]["steps"] if s["conclusion"]=="success"}
@@ -113,8 +114,16 @@ def verify_recovery27(approval,build,jobs,art,token):
         with zipfile.ZipFile(archive) as z:
             provenance_report=read_evidence_json(z,"recheck-provenance.json")
             report=read_evidence_json(z,"report.json")
+            instrument=read_evidence_json(z,"instrumentation-rebuild.json")
     require(provenance_report["source_run"]==p["source_run"] and provenance_report["source_commit"]==p["source_commit"] and provenance_report["recheck_run"]==str(p["run"]) and provenance_report["recheck_commit"]==p["commit"] and provenance_report["artifacts"]==p["artifacts"] and provenance_report["publication_authorized"] is False,"Recovery report not bound to candidate")
     require(report["commit"]==p["source_commit"] and report["status"]=="passed" and report["api"]==35 and report["abi"]=="x86_64" and report["data_partition_mb"]==3072 and report["host"]["kvm"] is True,"Invalid emulator report")
+    require(instrument["test_only"] is True and instrument["release_unsigned_sha256"]=="e7d9bb516c4b0280a1c73b0afc8dea45425bee9fbda29102376ad1cd1adb9ad8","Production APK changed")
+    require(re.fullmatch(r"[a-f0-9]{64}",instrument["instrumentation_sha256"]),"Missing replacement instrumentation digest")
+    original_apks={"ai-video-creator-test.apk":"96a3d8a7e9c711aac0df26f7d7f11eb7cb02bf3eb73c93565db0d1b365610e42","update-n-plus-one.apk":"3d330a5df860fe66d70e7626027a377ff37d531e26a4782e06a99faf9fc50fcb"}
+    copies=instrument["copies"]
+    require(len(copies)==2 and {x["name"] for x in copies}==set(original_apks),"Missing test-only copy evidence")
+    for x in copies:
+        require(x["original_sha256"]==original_apks[x["name"]] and x["payload_identical"] is True and re.fullmatch(r"[a-f0-9]{64}",x["test_copy_sha256"]),"Test APK payload not proven identical")
     phases={"artifact_integrity","A_infrastructure","B_application","C_update","D_audiovisual"}
     require(set(report["phases"])==phases and all(report["phases"][name]["status"]=="passed" for name in phases),"Mandatory recovery phase missing or failed")
     require(any(x["status"]=="booted" for x in report["attempts"]),"Android boot not proven")
