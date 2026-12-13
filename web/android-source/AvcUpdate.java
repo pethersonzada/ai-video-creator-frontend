@@ -124,6 +124,27 @@ public class AvcUpdate extends Plugin {
         PackageInfo p=getContext().getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(),sigFlags());
         if(p==null||!PACKAGE.equals(p.packageName)||version(p)!=m.getLong("versionCode")||!m.getString("versionName").equals(p.versionName)||!MessageDigest.isEqual(cert(installed()),cert(p))){f.delete();throw new SecurityException("Pacote ou assinatura incompatível");}
     }
+    // Shared production transfer, also exercised by instrumentation with controlled HTTP fixtures.
+    interface TransferProgress {void update(long received,long total);}
+    static void transfer(HttpURLConnection c,File f,long offset,long total,java.util.function.BooleanSupplier allowed,TransferProgress progress)throws Exception{
+        if(total<1||total>MAX||offset<0||offset>=total||f.length()!=offset)throw new IOException("Limites de download inválidos");
+        if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
+        int status=c.getResponseCode();
+        if(status==200)offset=0;
+        else if(status!=206||offset==0||! ("bytes "+offset+"-"+(total-1)+"/"+total).equals(c.getHeaderField("Content-Range")))throw new IOException("Range inválido");
+        long deadline=SystemClock.elapsedRealtime()+15*60*1000L;
+        try(InputStream in=c.getInputStream();RandomAccessFile out=new RandomAccessFile(f,"rw")){
+            out.setLength(offset);out.seek(offset);byte[] buf=new byte[65536];long pos=offset,last=0;int n;
+            progress.update(pos,total);
+            while((n=in.read(buf))!=-1){
+                if(!allowed.getAsBoolean()||SystemClock.elapsedRealtime()>deadline)throw new IOException("Download pausado");
+                if(pos+n>total){out.setLength(0);throw new SecurityException("APK excede manifesto");}
+                out.write(buf,0,n);pos+=n;
+                if(SystemClock.elapsedRealtime()-last>400){progress.update(pos,total);last=SystemClock.elapsedRealtime();}
+            }
+            out.getFD().sync();if(pos!=total)throw new IOException("Download incompleto");
+        }
+    }
     @PluginMethod public void download(PluginCall call){perform(call,()->{
         JSONObject m=selected();if(!networkAllowed())throw new IOException("Wi-Fi necessário");
         File f=part(m);long total=m.getLong("size"),offset=f.length();
@@ -132,22 +153,7 @@ public class AvcUpdate extends Plugin {
             if(dir().getUsableSpace()<total-offset+8*1024*1024)throw new IOException("Espaço insuficiente");
             HttpURLConnection c=connect(m.getString("url"));
             try{
-                if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
-                int status=c.getResponseCode();
-                if(status==200)offset=0;
-                else if(status!=206||offset==0||! ("bytes "+offset+"-"+(total-1)+"/"+total).equals(c.getHeaderField("Content-Range")))throw new IOException("Range inválido");
-                long deadline=SystemClock.elapsedRealtime()+15*60*1000L;
-                try(InputStream in=c.getInputStream();RandomAccessFile out=new RandomAccessFile(f,"rw")){
-                    out.setLength(offset);out.seek(offset);byte[] buf=new byte[65536];long pos=offset,last=0;int n;
-                    progress(pos,total);
-                    while((n=in.read(buf))!=-1){
-                        if(!networkAllowed()||SystemClock.elapsedRealtime()>deadline)throw new IOException("Download pausado");
-                        if(pos+n>total){out.setLength(0);throw new SecurityException("APK excede manifesto");}
-                        out.write(buf,0,n);pos+=n;
-                        if(SystemClock.elapsedRealtime()-last>400){progress(pos,total);last=SystemClock.elapsedRealtime();}
-                    }
-                    out.getFD().sync();if(pos!=total)throw new IOException("Download incompleto");
-                }
+                transfer(c,f,offset,total,this::networkAllowed,this::progress);
             }finally{c.disconnect();}
         }
         verifyApk(f,m);progress(total,total);JSObject o=new JSObject();o.put("ready",true);return o;
