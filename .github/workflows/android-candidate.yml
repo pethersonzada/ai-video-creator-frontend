@@ -46,6 +46,17 @@ jobs:
           unzip -l ai-video-creator-test.apk | grep 'assets/public/studio.html'
           unzip -p ai-video-creator-test.apk assets/public/studio.html | grep -q 'data-account="checking"'
           printf '%s\n' "${GITHUB_SHA}" > revision.txt
+      - name: Build N+1 signed by same disposable debug certificate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re,pathlib
+          p=pathlib.Path('web/android/app/build.gradle');s=p.read_text();s,n=re.subn(r'versionCode\s+(\d+)',lambda m:'versionCode '+str(int(m[1])+1),s,count=1);assert n==1;p.write_text(s)
+          PY
+          (cd web/android; ./gradlew --no-daemon :app:assembleDebug)
+          cp web/android/app/build/outputs/apk/debug/app-debug.apk android-instrumentation/update-n-plus-one.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-instrumentation/update-n-plus-one.apk > android-instrumentation/upgrade-signing.txt
+          test "$(grep 'certificate SHA-256 digest:' android-instrumentation/upgrade-signing.txt | head -1)" = "$(grep 'certificate SHA-256 digest:' android-artifacts/signing.txt | head -1)"
       - name: Exercise owner signing without owner credentials
         run: |
           set -euo pipefail
@@ -56,6 +67,15 @@ jobs:
           bash web/android-source/sign-candidate.sh android-artifacts/ai-video-creator-unsigned.apk "$tmp/proof.p12" "$tmp/signed"
           python3 web/android-source/make-update-manifest.py "$tmp/signed/ai-video-creator.apk" "$tmp/proof.p12" "$tmp/signed" --changelog 'CI fixture only, never publish'
           cp "$tmp/signed/manifest.json" android-artifacts/fixture-manifest.json
+          keytool -exportcert -keystore "$tmp/proof.p12" -alias avc-owner -storepass:env AVC_STORE_PASSWORD -file "$tmp/cert.der"
+          openssl x509 -inform DER -in "$tmp/cert.der" -pubkey -noout > "$tmp/public.pem"
+          python3 - "$tmp" <<'PY'
+          import pathlib,base64,json,sys
+          p=pathlib.Path(sys.argv[1]);e=json.loads((p/'signed/manifest.json').read_text());raw=base64.b64decode(e['payload']);(p/'payload').write_bytes(raw);(p/'signature').write_bytes(base64.b64decode(e['signature']));(p/'tampered').write_bytes(raw+b' ')
+          PY
+          openssl dgst -sha256 -verify "$tmp/public.pem" -signature "$tmp/signature" "$tmp/payload"
+          if openssl dgst -sha256 -verify "$tmp/public.pem" -signature "$tmp/signature" "$tmp/tampered"; then echo 'Tampered manifest accepted'; exit 1; fi
+          cp "$tmp/signed/ai-video-creator.apk" android-instrumentation/wrong-signer.apk
           cp "$tmp/signed/manifest-readable.json" android-artifacts/fixture-manifest-readable.json
           cp "$tmp/signed/signing.txt" android-artifacts/signing-procedure-test.txt
           printf '%s\n' 'PASS: owner-signing procedure with disposable CI-only certificate; no owner key used.' > android-artifacts/signing-procedure-status.txt
@@ -108,6 +128,14 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb install -r ai-video-creator-test.apk
+          adb shell 'run-as com.petherson.avc sh -c "mkdir -p files; echo retained > files/upgrade-proof.txt"'
+          if adb install -r wrong-signer.apk > emulator-wrong-signer.log 2>&1; then echo 'Incompatible signature accepted'; exit 1; fi
+          grep -q 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' emulator-wrong-signer.log
+          adb install -r update-n-plus-one.apk
+          test "$(adb shell run-as com.petherson.avc cat files/upgrade-proof.txt | tr -d '\r')" = retained
+          adb shell dumpsys package com.petherson.avc | grep -E 'versionCode=|versionName=' > emulator-version.log
+          if adb install -r ai-video-creator-test.apk > emulator-downgrade.log 2>&1; then echo 'Downgrade accepted'; exit 1; fi
+          grep -q 'INSTALL_FAILED_VERSION_DOWNGRADE' emulator-downgrade.log
           adb shell am start -n com.petherson.avc/.MainActivity
           sleep 15
           adb shell uiautomator dump /sdcard/window.xml

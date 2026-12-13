@@ -73,7 +73,19 @@ public class AvcUpdate extends Plugin {
     }
     private String channel(){return prefs().getString("channel","experimental");}
     @PluginMethod public void settings(PluginCall call){
-        try{PackageInfo p=installed();JSObject o=new JSObject();o.put("versionName",p.versionName);o.put("versionCode",version(p));o.put("channel",channel());o.put("auto",prefs().getBoolean("auto",false));o.put("wifi",prefs().getBoolean("wifi",true));o.put("history",prefs().getString("history",""));call.resolve(o);}catch(Exception e){call.reject("Versão indisponível");}
+        try{PackageInfo p=installed();JSObject o=new JSObject();o.put("versionName",p.versionName);o.put("versionCode",version(p));o.put("channel",channel());o.put("auto",prefs().getBoolean("auto",false));o.put("wifi",prefs().getBoolean("wifi",true));o.put("history",prefs().getString("history",""));o.put("pendingInstall",pendingInstall());call.resolve(o);}catch(Exception e){call.reject("Versão indisponível");}
+    }
+    private boolean pendingInstall(){
+        int id=prefs().getInt("pendingSession",-1);
+        if(id<0)return false;
+        if(getContext().getPackageManager().getPackageInstaller().getSessionInfo(id)==null){prefs().edit().remove("pendingSession").apply();return false;}
+        return true;
+    }
+    @PluginMethod public void cancelInstall(PluginCall call){
+        if(running){call.reject("Instalação sendo preparada");return;}
+        int id=prefs().getInt("pendingSession",-1);
+        try{if(pendingInstall())getContext().getPackageManager().getPackageInstaller().abandonSession(id);prefs().edit().remove("pendingSession").remove("pendingCode").remove("pendingVersion").apply();call.resolve();}
+        catch(Exception e){call.reject("Confirme ou cancele a instalação no Android antes de continuar.");}
     }
     @PluginMethod public void configure(PluginCall call){
         if(running){call.reject("Atualização em andamento");return;}
@@ -93,13 +105,13 @@ public class AvcUpdate extends Plugin {
         prefs().edit().putLong("highest_"+ch,code).apply();
         JSObject result=new JSObject();result.put("installed",version(p));result.put("available",code>version(p));result.put("manifest",m);
         if(code>version(p))candidate=m;
-        for(File file:dir().listFiles()==null?new File[0]:dir().listFiles())if(!file.getName().equals(m.getString("sha256")+".part"))file.delete();
+        for(File file:dir().listFiles()==null?new File[0]:dir().listFiles())if(!file.getName().equals(m.getString("sha256")+".part.apk"))file.delete();
         return result;
     });}
     private JSONObject selected()throws Exception{
         JSONObject m=candidate;if(m==null||!channel().equals(m.getString("channel"))||m.getLong("versionCode")<=version(installed()))throw new SecurityException("Nenhuma atualização válida");return m;
     }
-    private File part(JSONObject m)throws Exception{return new File(dir(),m.getString("sha256")+".part");}
+    private File part(JSONObject m)throws Exception{return new File(dir(),m.getString("sha256")+".part.apk");}
     private boolean networkAllowed(){
         if(!prefs().getBoolean("wifi",true))return true;
         ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -141,7 +153,7 @@ public class AvcUpdate extends Plugin {
         verifyApk(f,m);progress(total,total);JSObject o=new JSObject();o.put("ready",true);return o;
     });}
     @PluginMethod public void install(PluginCall call){
-        if(!Boolean.TRUE.equals(call.getBoolean("idle"))){call.reject("Finalize as operações do estúdio");return;}
+        if(pendingInstall()||!Boolean.TRUE.equals(call.getBoolean("idle"))){call.reject("Finalize as operações do estúdio");return;}
         if(Build.VERSION.SDK_INT>=26&&!getContext().getPackageManager().canRequestPackageInstalls()){
             Intent i=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+PACKAGE));
             getActivity().startActivity(i);call.reject("Autorize a instalação desta fonte e tente novamente");return;
@@ -159,15 +171,16 @@ public class AvcUpdate extends Plugin {
                 try(OutputStream out=session.openWrite("base.apk",0,f.length())){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);session.fsync(out);}
                 Intent intent=new Intent(getContext(),UpdateStatusActivity.class).setAction("com.petherson.avc.UPDATE_STATUS").putExtra("sessionId",id);
                 PendingIntent callback=PendingIntent.getActivity(getContext(),id,intent,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+                prefs().edit().putInt("pendingSession",id).putString("pendingVersion",m.getString("versionName")).putLong("pendingCode",m.getLong("versionCode")).commit();
                 session.commit(callback.getIntentSender());
-            }catch(Exception e){pi.abandonSession(id);throw e;}
-            f.delete();prefs().edit().putString("pendingVersion",m.getString("versionName")).putLong("pendingCode",m.getLong("versionCode")).apply();
+            }catch(Exception e){pi.abandonSession(id);prefs().edit().remove("pendingSession").remove("pendingCode").remove("pendingVersion").apply();throw e;}
+            f.delete();
             JSObject o=new JSObject();o.put("submitted",true);return o;
         });
     }
     @Override public void load(){
         try{PackageInfo p=installed();long pending=prefs().getLong("pendingCode",0);
-            if(pending>0&&version(p)>=pending){String history=prefs().getString("history","");history=p.versionName+" · "+new java.util.Date().toString()+"\n"+history;prefs().edit().putString("history",history.substring(0,Math.min(history.length(),4000))).remove("pendingCode").remove("pendingVersion").apply();}
+            if(pending>0&&version(p)>=pending){String history=prefs().getString("history","");history=p.versionName+" · "+new java.util.Date().toString()+"\n"+history;prefs().edit().putString("history",history.substring(0,Math.min(history.length(),4000))).remove("pendingCode").remove("pendingVersion").remove("pendingSession").apply();}
         }catch(Exception ignored){}
     }
 }

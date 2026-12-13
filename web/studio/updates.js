@@ -14,24 +14,24 @@ export function mountUpdates({parent,recovery,isBusy}){
  let busy=false,ready=false,available=false,settings=null,last=0,installing=false;
  const controls=()=>{check.disabled=busy;download.disabled=busy||!available||ready;install.disabled=busy||!ready||isBusy();defer.disabled=busy;channel.disabled=auto.disabled=wifi.disabled=busy;};
  const guarded=async fn=>{if(busy)return;busy=true;controls();try{await fn()}catch(e){notice.textContent=e.message||String(e)}finally{busy=false;controls()}};
- async function refresh(){settings=await plugin.settings();version.textContent='Instalada: '+settings.versionName+' ('+settings.versionCode+')';channel.value=settings.channel;auto.checked=settings.auto;wifi.checked=settings.wifi;history.textContent=settings.history?'Histórico local: '+settings.history:'Sem atualizações registradas neste aparelho.';}
+ async function refresh(){settings=await plugin.settings();if(settings.pendingInstall&&!installing)lockInstall(false);version.textContent='Instalada: '+settings.versionName+' ('+settings.versionCode+')';channel.value=settings.channel;auto.checked=settings.auto;wifi.checked=settings.wifi;history.textContent=settings.history?'Histórico local: '+settings.history:'Sem atualizações registradas neste aparelho.';}
  const runDownload=async()=>{if(isBusy()){notice.textContent='Atualização disponível. Aguarde o término da operação.';return;}progress.hidden=false;notice.textContent='Baixando APK…';await plugin.download();ready=true;notice.textContent='APK verificado. Instale quando terminar a produção.';};
  async function runCheck(){
-  if(isBusy()||busy)return;
+  if(isBusy()||busy||installing)return;
   await guarded(async()=>{await refresh();last=Date.now();notice.textContent='Verificando manifesto assinado…';const r=await plugin.check();ready=false;available=r.available;
    notes.textContent='Disponível: '+r.manifest.versionName+' ('+r.manifest.versionCode+')\n'+r.manifest.changelog+(r.manifest.critical?'\nAtualização crítica.':'');
    notice.textContent=available?'Nova versão disponível.':'Você está atualizado.';
    if(available&&auto.checked)await runDownload();
   });
  }
- const check=btn('Verificar atualizações',()=>runCheck()),download=btn('Baixar / retomar',()=>guarded(runDownload)),install=btn('Instalar atualização',async()=>{
-  if(isBusy()||busy||!ready)return;
-  const dialog=document.createElement('dialog');document.body.append(dialog);make('p','Preparando instalação. Confirme no diálogo do Android.',dialog);
-  const back=btn('Voltar ao aplicativo',()=>{dialog.close();dialog.remove();installing=false;controls();},dialog);back.disabled=true;
-  dialog.addEventListener('cancel',e=>e.preventDefault());dialog.showModal();installing=true;
-  await guarded(async()=>{await plugin.install({idle:!isBusy()});ready=false;notice.textContent='Instalação enviada ao Android.';});
-  back.disabled=false;
- }),defer=btn('Adiar',()=>{last=Date.now();notice.textContent='Atualização adiada. Verifique novamente quando quiser.';});
+ function lockInstall(submit){
+  if(installing)return;installing=true;
+  const dialog=document.createElement('dialog');document.body.append(dialog);const message=make('p','Confirme ou cancele a instalação no Android antes de voltar à produção.',dialog);
+  const back=btn('Cancelar instalação / voltar',async()=>{try{const state=await plugin.settings();if(state.pendingInstall)await plugin.cancelInstall();dialog.close();dialog.remove();installing=false;controls();}catch(e){message.textContent=e.message;}},dialog);
+  dialog.addEventListener('cancel',e=>e.preventDefault());dialog.showModal();
+  if(submit){back.disabled=true;guarded(async()=>{await plugin.install({idle:!isBusy()});ready=false;notice.textContent='Instalação enviada ao Android.';}).finally(()=>back.disabled=false);}
+ }
+ const check=btn('Verificar atualizações',()=>runCheck()),download=btn('Baixar / retomar',()=>guarded(runDownload)),install=btn('Instalar atualização',()=>{if(!isBusy()&&!busy&&ready)lockInstall(true);}),defer=btn('Adiar',()=>{last=Date.now();notice.textContent='Atualização adiada. Verifique novamente quando quiser.';});
  for(const control of [channel,auto,wifi])control.onchange=()=>guarded(async()=>{await plugin.configure({channel:channel.value,auto:auto.checked,wifi:wifi.checked});available=ready=false;notes.textContent='';await refresh();});
  btn('Verificar atualização do aplicativo',()=>{const d=document.createElement('dialog');document.body.append(d);const placeholder=document.createComment('update controls');section.before(placeholder);d.append(section);const close=()=>{placeholder.replaceWith(section);d.close();d.remove();};btn('Fechar',close,d);d.addEventListener('cancel',e=>{e.preventDefault();close();});d.showModal();runCheck();},recovery);
  plugin.addListener('progress',p=>{progress.hidden=false;progress.value=p.total?p.bytes/p.total:0;notice.textContent='Baixando: '+Math.floor(progress.value*100)+'%';});
