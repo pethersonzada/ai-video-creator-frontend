@@ -1,0 +1,56 @@
+name: Android distribution security checks (no deployment)
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['deploy/android/**','.github/workflows/android-distribution-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify signed-envelope publisher and rollback protection
+        run: |
+          set -euo pipefail
+          mkdir -p android-distribution-evidence
+          bash -n deploy/android/provision-owner-key.sh
+          python3 deploy/android/test_publication.py -v 2>&1 | tee android-distribution-evidence/test.txt
+      - name: Read-only public endpoint diagnostics (not owner authentication)
+        run: |
+          set -euo pipefail
+          for url in 'https://ai-video-creator-pearl.vercel.app/.well-known/assetlinks.json' 'https://137-131-243-114.sslip.io/ready' 'https://137-131-243-114.sslip.io/android-updates/experimental/manifest.json'; do
+            status="$(curl --silent --show-error --connect-timeout 8 --max-time 15 --max-redirs 0 --output /dev/null --write-out '%{http_code} %{content_type}' "$url" || true)"
+            printf '%s %s\n' "$url" "$status" | tee -a android-distribution-evidence/public-status.txt
+          done
+      - name: Validate Caddy routing and resume on localhost only
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends caddy
+          # No local service listening publicly; test only a loopback address.
+          sudo systemctl stop caddy || true
+          temp="$(mktemp -d)"
+          trap 'if [ -n "${pid:-}" ]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$temp"' EXIT
+          mkdir -p "$temp/www/apk" "$temp/www/experimental"
+          hash="$(printf 'fixture' | sha256sum | cut -d' ' -f1)"
+          printf 'fixture' > "$temp/www/apk/$hash.apk"
+          printf '{}' > "$temp/www/experimental/manifest.json"
+          { echo 'http://127.0.0.1:18091 {'; sed "s@/srv/avc-android-updates@$temp/www@g" deploy/android/Caddyfile.fragment; echo 'handle { respond 404 }'; echo '}'; } > "$temp/Caddyfile"
+          caddy validate --config "$temp/Caddyfile" --adapter caddyfile
+          caddy run --config "$temp/Caddyfile" --adapter caddyfile > "$temp/caddy.log" 2>&1 & pid=$!
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18091/android-updates/experimental/manifest.json >/dev/null && break; sleep 1; done
+          code="$(curl -sS -H 'Range: bytes=2-' -o "$temp/partial" -w '%{http_code}' http://127.0.0.1:18091/android-updates/apk/$hash.apk)"
+          test "$code" = 206
+          test "$(cat "$temp/partial")" = xture
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18091/android-updates/apk/)" = 404
+          printf '%s\n' 'PASS: Caddy route, HTTP 206 range and directory rejection (synthetic local fixture)' > android-distribution-evidence/caddy.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-distribution-evidence
+          path: android-distribution-evidence/
+          retention-days: 14

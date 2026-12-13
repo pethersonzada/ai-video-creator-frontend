@@ -12,7 +12,10 @@ a=p.parse_args()
 def check(condition,message):
  if not condition:raise SystemExit(message)
 def digest(path):
- with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+ h=hashlib.sha256()
+ with path.open("rb") as f:
+  for chunk in iter(lambda:f.read(65536),b""):h.update(chunk)
+ return h.hexdigest()
 manifest=a.release/"manifest.json";apk=a.release/"ai-video-creator.apk"
 check(manifest.stat().st_size<=50000,"Manifest too large")
 envelope=json.loads(manifest.read_bytes())
