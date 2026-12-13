@@ -19,7 +19,7 @@ try{
    if(p.endsWith('/google/status'))json={enabled:false};
    else if(p.endsWith('/auth/login'))json={token:'fixture',username:'revisao',admin:false};
    else if(p.endsWith('/auth/status'))json={accountId:'12345678-1234-4321-8234-123456789abc',username:'revisao',admin:false};
-   else if(p.endsWith('/production/capabilities'))json={maxParts:6,targets:['auto','groq','openrouter'],budgetUsd:0};
+   else if(p.endsWith('/production/capabilities'))json={contract:'cinema-production-v1',maxParts:6,targets:['auto','groq','openrouter'],budgetUsd:0};
    else if(p.endsWith('/ai/providers'))json={providers:[],ratings:[]};
    else if(p.endsWith('/production/jobs')){job=req;json={id:'fixture-task',status:'succeeded',result:{operation:req.operation,production:req.operation==='idea'?idea:req.operation==='outline'?outline:board}};}
    else if(p.endsWith('/production/series')&&method==='POST'){saved={id:'fixture-series',revision:1,manifest:req.manifest};json=saved;}

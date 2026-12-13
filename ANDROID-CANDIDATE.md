@@ -5,3 +5,4 @@ Default endpoint is current HTTPS Oracle API, no changes there; for safe full ho
 SDK bootstrap uses the pinned official command line tools archive and SHA-256. The studio export panel provides a native gallery action, and preferences exposes memory/thermal and hardware encoder listing. Gallery saving is chunked; rendering itself is unchanged.
 
 Superseded custom-scheme return by verified HTTPS App Links; see ANDROID-SIGNING.md. Release signing is owner-controlled, not yet provisioned.
+The production panel requires the explicit cinema-production-v1 contract and zero-budget capability; an incompatible backend cannot start new production tasks. Legacy authenticated project access stays available.
