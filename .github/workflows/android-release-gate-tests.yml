@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - run: |
           bash -n deploy/android/automation/sign-local
+          bash -n deploy/android/automation/bootstrap.sh
           cd deploy/android/automation
           python3 -m py_compile publish.py
           python3 -m unittest -v test_publish
