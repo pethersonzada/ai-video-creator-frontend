@@ -48,3 +48,11 @@ body[data-account=signed-out] .account-settings>.avc-brand,body[data-account=sig
 
 /* Remove the previous centered card's outer spacing on every viewport. */
 body.avc-refined[data-account=signed-out] #workspace{display:block!important;padding:0!important;margin:0!important;max-width:none!important;width:100%;min-height:100dvh}body.avc-refined[data-account=signed-out] [data-screen=conta]{width:100%!important;max-width:none!important;padding:0!important;margin:0!important}body[data-account=signed-out] .auth-shell{padding-inline:max(24px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-right))}body[data-account=signed-out] .auth-shell .auth-primary,body[data-account=signed-out] .auth-shell .auth-google{min-height:52px} @media(max-width:350px){body[data-account=signed-out] .auth-shell{padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}}
+
+/* Keep independent recovery and capture controls reachable in the login footer. */
+.auth-footer [data-auth-capture],.auth-footer [data-auth-recovery]{flex:1 0 100%;min-width:0}
+.screen-capture-preference{display:grid;gap:8px;min-width:0;max-width:100%;padding:12px;border:1px solid #53505a;border-radius:12px}
+.screen-capture-preference label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0}
+.screen-capture-preference input[type=checkbox]{flex:none;width:20px!important;height:20px;min-height:20px;margin:0;accent-color:#efbe76}
+.screen-capture-preference p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.screen-capture-preference button{min-height:44px;white-space:normal}
