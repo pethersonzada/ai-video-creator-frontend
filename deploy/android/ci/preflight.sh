@@ -4,7 +4,7 @@ set -Eeuo pipefail
 mkdir -p emulator-evidence
 exec > >(tee emulator-evidence/preflight.log) 2>&1
 trap 'rc=$?; printf "PRECHECK FAILED rc=%s line=%s command=%s\n" "$rc" "$LINENO" "$BASH_COMMAND" >&2; exit "$rc"' ERR
-required=(bash sudo apt-get python3 curl unzip sha256sum git timeout ldd df free lscpu uname id tee grep awk sed mkdir chmod chgrp head env yes mv gh)
+required=(bash sudo apt-get python3 curl unzip sha256sum git timeout ldd df free lscpu uname id tee grep awk sed mkdir chmod chgrp head env yes mv gh zip find sort openssl du)
 for tool in "${required[@]}"; do
   command -v "$tool" >/dev/null || { printf 'Missing base runner dependency: %s\n' "$tool" >&2; exit 1; }
 done
@@ -32,6 +32,8 @@ for tool in ffprobe ffmpeg; do
   head -n 1 "emulator-evidence/host-$tool.log"
 done
 timeout 10s "$java" -version
+test -x "$(dirname "$java")/javac"
+test -x "$(dirname "$java")/keytool"
 timeout 10s ffmpeg -hide_banner -decoders > emulator-evidence/host-decoders.log 2>&1
 grep -Eq '[[:space:]]h264[[:space:]]' emulator-evidence/host-decoders.log
 grep -Eq '[[:space:]]aac[[:space:]]' emulator-evidence/host-decoders.log
