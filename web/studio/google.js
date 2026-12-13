@@ -8,7 +8,7 @@ export function redirectGoogle(response,browser,storage=sessionStorage,navigate=
 }
 export function takeGoogleReturn(href=location.href,storage=sessionStorage,clean=()=>history.replaceState(null,'','/studio.html')){
  const url=new URL(href);
- if(url.pathname!=='/oauth-google.html')return null;
+ if(url.pathname!=='/oauth-google.html'&&url.searchParams.get('avc_oauth')!=='1')return null;
  clean();
  let saved;try{saved=JSON.parse(storage.getItem(KEY));}finally{storage.removeItem(KEY)}
  if(!saved||saved.expires<Date.now()||url.searchParams.get('state')!==saved.state||!url.searchParams.get('code')||url.searchParams.has('error'))throw Error('Autorização Google cancelada, inválida ou expirada. Inicie novamente.');

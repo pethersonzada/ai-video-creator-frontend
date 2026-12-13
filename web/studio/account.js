@@ -1,5 +1,5 @@
 // The session is intentionally held only in this module closure, never browser storage.
-export function createAccountClient(endpoint,fetcher=fetch){
+export function createAccountClient(endpoint,fetcher=fetch,vault=null){
   let session=null,revision=0;
   const url=new URL(endpoint);
   if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw Error('Backend seguro HTTPS obrigatório.');
@@ -17,7 +17,7 @@ export function createAccountClient(endpoint,fetcher=fetch){
     if(!r.ok){
       let detail;
       try{detail=(await r.json()).detail}catch{}
-      if(authenticated&&r.status===401){session=null;revision++;}
+      if(authenticated&&r.status===401){session=null;revision++;await vault?.clearSession().catch(()=>{});}
       throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
     }
     const data=await r.json();
@@ -40,7 +40,9 @@ export function createAccountClient(endpoint,fetcher=fetch){
   }
   async function logout(){
     try{if(session)await request('/api/auth/logout',{})}
-    finally{session=null;revision++;}
+    finally{session=null;revision++;await vault?.clearSession().catch(()=>{});}
   }
-  return {api:request,authenticate,accept,logout,hasSession:()=>Boolean(session)};
+  async function persist(){if(vault&&session)await vault.saveSession({token:session});}
+  async function restore(){if(!vault)return null;const stored=await vault.readSession();if(typeof stored?.token!=='string'||!stored.token)return null;session=stored.token;revision++;try{return await request('/api/auth/status')}catch(e){session=null;revision++;await vault.clearSession().catch(()=>{});throw e;}}
+  return {api:request,authenticate,accept,logout,persist,restore,hasSession:()=>Boolean(session)};
 }

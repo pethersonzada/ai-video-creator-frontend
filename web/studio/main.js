@@ -5,6 +5,7 @@ import { mountWorkspace } from './workspace.js';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
+import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
 let aiRequest, productionPanel;
@@ -412,10 +413,10 @@ try {
   status(`Prévia 3D indisponível neste navegador. ${error.message}`);
 }
 
-const projectApi = import.meta.env.VITE_API_URL || location.origin;
+const projectApi = native?nativeEndpoint():(import.meta.env.VITE_API_URL || location.origin);
 try{
   const endpoint=new URL(projectApi,location.origin);
-  const client=createAccountClient(endpoint);
+  const client=createAccountClient(endpoint,fetch,vault);
   const library=document.createElement('section');
   library.id='project-panel';
   library.innerHTML='<h1 tabindex="-1">Meus projetos</h1><div class="project-items" data-project-list></div><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-tasks>Minhas tarefas</button><div data-task-list></div><button type="button" data-save>Salvar storyboard</button><select aria-label="Projeto salvo" hidden></select><button type="button" data-open hidden>Abrir projeto</button><p role="status" data-message></p>';
@@ -498,7 +499,7 @@ try{
       settings.querySelector('[data-google-link]').textContent=linked?'Desvincular Google':'Vincular Google';
     }catch(e){notice.textContent=e.message}
   }
-  async function startGoogle(password){const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));redirectGoogle(result,browser);}
+  async function startGoogle(password){const browser=newProof();const result=await client.api(password?'/api/auth/google/link':'/api/auth/google/start',password?{browser,password}:{browser},Boolean(password));if(native){if(!vault)throw Error('Autenticação Android indisponível.');await vault.openOAuth({url:result.url,state:result.state,browser});}else redirectGoogle(result,browser);}
   client.api('/api/auth/google/status',undefined,false).then(r=>{googleEnabled=r.enabled===true;googleLogin.disabled=!googleEnabled;settings.querySelector('[data-google-status]').textContent=googleEnabled?'Entre com sua conta Google.':'Google ainda não configurado.';if(account)profile()}).catch(()=>{settings.querySelector('[data-google-status]').textContent='Google indisponível.'});
   googleLogin.onclick=async()=>{if(busy||active)return;busy=true;try{await startGoogle()}catch(e){notice.textContent=e.message}finally{busy=false}};
   confirm.onsubmit=async e=>{e.preventDefault();if(busy||active)return;busy=true;const password=confirm.elements.password.value;confirm.reset();try{if(linked){const result=await aiRequest('/api/auth/google/unlink',{password});account=client.accept(result);await profile();notice.textContent='Google desvinculado. Outras sessões revogadas.'}else{await startGoogle(password)}}catch(e){notice.textContent=e.message}finally{busy=false}};
@@ -525,7 +526,7 @@ try{
     for (const action of library.querySelectorAll('[data-load], [data-save], [data-tasks]')) action.hidden = !signedIn;
     library.querySelector('[data-settings]').hidden = signedIn;
   }
-  syncAccount(false);
+  if(!native)syncAccount(false);
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
@@ -550,6 +551,7 @@ try{
   setInterval(()=>{if(!document.hidden)revalidate()},60000);
   function showAccount(info){
     account=info;
+    client.persist().catch(()=>{notice.textContent='Sessão apenas em memória; armazenamento seguro indisponível.';});
     login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     syncAccount(true);
     productionPanel?.connected();
@@ -673,7 +675,24 @@ try{
     }
     if(!rows.length)list.textContent='Nenhuma tarefa.';
   });
-  if(googleReturn||googleReturnError){view(true);if(googleReturnError)notice.textContent=googleReturnError;else{busy=true;const pending=googleReturn;googleReturn=null;client.api('/api/auth/google/finish',pending,false).then(r=>{if(r.status==='invite_required'){enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado: '+(r.name||r.email)+'. Informe um convite. Se já tem conta, cancele e vincule pelo login tradicional.'}else{showAccount(client.accept(r));notice.textContent='Conta conectada com Google.'}}).catch(e=>notice.textContent=e.message).finally(()=>busy=false);}}
+  async function finishNative(href){
+    if(!href||busy)return;
+    let pending;
+    try{pending=await nativeReturn(href)}catch{return;}
+    if(!pending)return;
+    busy=true;
+    try{
+      const r=await client.api('/api/auth/google/finish',pending,false);
+      if(r.status==='invite_required'){syncAccount(false);enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado. Informe um convite.';}
+      else{client.accept(r);showAccount(await client.api('/api/auth/status'));notice.textContent='Conta conectada com Google.';}
+    }catch(e){if(!account)syncAccount(false);notice.textContent=e.message}finally{busy=false}
+  }
+  if(native){
+    (async()=>{try{const info=await client.restore();if(info)showAccount(info);else syncAccount(false);}catch{syncAccount(false);notice.textContent='Sessão não validada. Entre novamente.';}
+      if(nativeApp){await nativeApp.addListener('appUrlOpen',event=>finishNative(event.url));const launch=await nativeApp.getLaunchUrl();await finishNative(launch?.url);}
+    })().catch(()=>{if(!account)syncAccount(false);notice.textContent='Retorno Android indisponível.';});
+  }
+  if(googleReturn||googleReturnError){view(true);if(googleReturnError)notice.textContent=googleReturnError;else{busy=true;const pending=googleReturn;googleReturn=null;client.api('/api/auth/google/finish',pending,false).then(r=>{if(r.status==='invite_required'){enrollment={ticket:r.ticket,browser:pending.browser};login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=false;settings.querySelector('[data-enroll-name]').textContent='Google verificado: '+(r.name||r.email)+'. Informe um convite. Se já tem conta, cancele e vincule pelo login tradicional.'}else{client.accept(r);return client.api('/api/auth/status').then(info=>{showAccount(info);notice.textContent='Conta conectada com Google.'})}}).catch(e=>notice.textContent=e.message).finally(()=>busy=false);}}
   action('[data-load]',refreshProjects);
   action('[data-save]',async()=>{
     const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));
