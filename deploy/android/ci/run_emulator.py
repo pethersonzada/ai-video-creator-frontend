@@ -102,13 +102,15 @@ def infrastructure():
                 try:
                     _,boot=adb("shell","getprop","sys.boot_completed",seconds=4,check=False)
                     _,service=adb("shell","service","check","package",seconds=5,check=False)
-                    if boot.strip()=="1" and "found" in service:
+                    _,animation=adb("shell","getprop","init.svc.bootanim",seconds=4,check=False)
+                    if boot.strip()=="1" and service.strip().endswith("found") and animation.strip()=="stopped":
                         REPORT["attempts"].append({"attempt":attempt,"status":"booted"})
                         adb("shell","input","keyevent","82")
                         for cmd in ("settings put global window_animation_scale 0","settings put global transition_animation_scale 0","settings put global animator_duration_scale 0"):adb("shell",cmd)
                         _,facts=adb("shell","getprop ro.build.version.sdk; getprop ro.product.cpu.abi; df -h /data; getprop init.svc.bootanim")
                         (OUT/"android-system.log").write_text(facts)
                         ensure(facts.splitlines()[0:2]==["35","x86_64"],"Unexpected Android API/ABI")
+                        ensure("stopped" in facts.splitlines()[-1:],"Boot animation not stopped")
                         return
                 except subprocess.TimeoutExpired:pass
             time.sleep(2)
@@ -142,8 +144,7 @@ def update():
     ensure(rc!=0 and "INSTALL_FAILED_VERSION_DOWNGRADE" in s,"Downgrade not rejected")
     # Send disposable certificate/manifest to app-private fixture files, never real credentials.
     for name in ("fixture-manifest.json","fixture-cert.der"):
-        run([ADB,"-s",SERIAL,"push",name,"/data/local/tmp/"+name],20)
-        adb("shell","run-as com.petherson.avc cp /data/local/tmp/"+name+" files/"+name)
+        run([ADB,"-s",SERIAL,"shell","run-as com.petherson.avc sh -c 'cat > files/"+name+"'"],20,input=pathlib.Path(name).read_bytes())
     instrument("update")
 def audiovisual():
     instrument("codec")
