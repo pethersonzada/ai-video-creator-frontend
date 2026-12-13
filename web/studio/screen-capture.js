@@ -84,7 +84,10 @@ export function mountScreenCapture(settings,preferences){
     try{
       const result=await vault.screenCapture({sensitive:true});
       if(result.protected!==true)throw Error('Proteção indisponível');
-      allowed=result.allowed===true;guard=true;secureFields(false);return true;
+      allowed=result.allowed===true;guard=true;
+      // Keep fields locked across the next compositor frames after native ACK.
+      await painted();
+      secureFields(false);return true;
     }catch{guard=true;secureFields(true);return false;}
     finally{busy=false;render();}
   }
