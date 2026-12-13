@@ -13,7 +13,7 @@ jobs:
   emulator-recheck:
     if: github.actor == 'pethersonzada' && github.event.head_commit.message == 'RETESTAR-ANDROID-27'
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 29
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,7 +22,9 @@ jobs:
         timeout-minutes: 1
         run: |
           grep -Fxq 'ZERO-BUDGET-CONFIRMED' deploy/android/ci/recheck-27.approval
-          test "$(git hash-object deploy/android/ci/run_emulator.py)" = "04c78ed3d6d9818cfa1d493c2d1c260b58455e85"
+          test "$(git hash-object deploy/android/ci/run_emulator.py)" = "26f5966eac32e42da133872927df8ed6228aba04"
+          test "$(git hash-object deploy/android/ci/CodecProbe.java)" = "f29b3e4e8b4c143e54f3e772131c3481685ddf40"
+          test "$(git hash-object deploy/android/ci/rebuild-instrumentation.sh)" = "581c4fde5f3c51cca888599725bd53e0a08a3210"
           mkdir -p emulator-evidence
           python3 -m unittest discover -s deploy/android/ci -p 'test_supervisor.py' -v
       - name: Host dependencies, resources and KVM preflight
@@ -30,7 +32,7 @@ jobs:
         run: bash deploy/android/ci/preflight.sh
       - name: Install Android emulator SDK
         timeout-minutes: 6
-        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" "platforms;android-35" "build-tools;35.0.0"
       - name: Verify installed Android SDK
         timeout-minutes: 1
         run: bash deploy/android/ci/check-sdk.sh
@@ -39,7 +41,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -u deploy/android/ci/reuse_candidate27.py
-      - name: Execute unchanged mandatory emulator suite on candidate 27
+      - name: Compile only replacement test instrumentation and verify unchanged APK payloads
+        timeout-minutes: 3
+        run: bash deploy/android/ci/rebuild-instrumentation.sh
+      - name: Execute mandatory emulator suite on candidate 27
         timeout-minutes: 11
         run: |
           env GITHUB_SHA=70836efa0c75c03eb2aafeb9a0b0ef8fd417a492 python3 -u deploy/android/ci/run_emulator.py
