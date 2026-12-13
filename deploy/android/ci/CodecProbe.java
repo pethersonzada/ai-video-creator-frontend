@@ -61,7 +61,7 @@ public final class CodecProbe extends Instrumentation {
         activity=(MainActivity)startActivitySync(intent);
         waitForIdleSync();
         runOnMainSync(()->{
-            require((activity.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0,"FLAG_SECURE missing");
+            if(!activity.captureAllowed())require((activity.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0,"Default FLAG_SECURE missing");
             web=activity.getBridge().getWebView();
         });
         require(web!=null,"WebView unavailable");
@@ -93,11 +93,62 @@ public final class CodecProbe extends Instrumentation {
         require("true".equals(js("document.querySelector('[data-login]')?.getClientRects().length>0 && document.querySelector('[data-screen=estudio]')?.getClientRects().length===0")),"Private UI guard");
     }
     private void finishApp(){if(activity!=null)runOnMainSync(()->activity.finish());}
+    private void assertCapture(boolean allowed,boolean secure){
+        runOnMainSync(()->{
+            require(activity.captureAllowed()==allowed,"Capture preference mismatch");
+            require(activity.captureProtected()==secure,"Effective FLAG_SECURE mismatch");
+        });
+    }
+    private void waitCapture(boolean allowed,boolean secure)throws Exception{
+        long deadline=SystemClock.elapsedRealtime()+5000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
+            runOnMainSync(()->ready.set(activity.captureAllowed()==allowed&&activity.captureProtected()==secure));
+            if(ready.get())return;
+            SystemClock.sleep(100);
+        }
+        assertCapture(allowed,secure);
+    }
+    private void captureToggle(boolean checked)throws Exception{
+        awaitJs("!!document.querySelector('[data-auth-recovery] [data-screen-capture]') && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled");
+        require("true".equals(js("(()=>{const c=document.querySelector('[data-auth-recovery] [data-screen-capture]');if(c.checked!=="+checked+")c.click();return true})()")),"Capture control missing");
+        awaitJs("!document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled && document.querySelector('[data-auth-recovery] [data-screen-capture]').checked==="+checked);
+    }
+    private void captureProbe()throws Exception{
+        stage="capture-default";
+        awaitJs("!!document.querySelector('[data-auth-recovery] [data-screen-capture]') && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled");
+        assertCapture(false,true);
+        stage="capture-opt-in";
+        captureToggle(true);waitCapture(true,false);
+        awaitJs("document.querySelector('[data-login] input[name=password]').readOnly");
+        stage="capture-credential-guard";
+        js("document.querySelector('[data-login] input[name=password]').focus();true");
+        awaitJs("!document.querySelector('[data-login] input[name=password]').readOnly");
+        waitCapture(true,true);
+        js("document.querySelector('[data-login] input[name=password]').value='fixture-only-password';document.querySelector('[data-login] [data-password-toggle]').click();true");
+        awaitJs("document.querySelector('[data-login] input[name=password]').type==='text'");
+        assertCapture(true,true);
+        js("document.querySelector('[data-login]').reset();document.activeElement.blur();document.querySelector('[data-auth-recovery] .screen-capture-preference button').click();true");
+        awaitJs("document.querySelector('[data-login] input[name=password]').readOnly");
+        waitCapture(true,false);
+        stage="capture-opt-out";
+        captureToggle(false);waitCapture(false,true);
+        // Leave the opt-in persisted for the N -> N+1 upgrade test, but protect
+        // the window for the remaining authentication/Keystore fixture.
+        captureToggle(true);waitCapture(true,false);
+        js("document.querySelector('[data-login] input[name=password]').focus();true");
+        awaitJs("!document.querySelector('[data-login] input[name=password]').readOnly");
+        waitCapture(true,true);
+        js("document.activeElement.blur();true");
+        note("Capture default, immediate opt-in/out and guarded credential reveal passed");
+    }
+
     private void appProbe()throws Exception{
         openApp();
         stage="native-bridge";
         // Verify the real WebView and native bridge without contacting an identity provider.
         awaitJs("typeof Capacitor?.Plugins?.AvcNative?.saveSession==='function'");
+        captureProbe();
         stage="webgl";
         require("true".equals(js("!!document.createElement('canvas').getContext('webgl2') || !!document.createElement('canvas').getContext('webgl')")),"WebGL unavailable");
         String codecs=js("typeof VideoEncoder==='function' && typeof AudioEncoder==='function'");
@@ -179,6 +230,11 @@ public final class CodecProbe extends Instrumentation {
         String cipher=getTargetContext().getSharedPreferences("avc_ci_fixture",0).getString("ciphertext",null);
         require(cipher!=null,"Encrypted fixture lost during N+1 upgrade");
         openApp();
+        stage="capture-persisted-after-update";
+        require(activity.captureAllowed(),"Capture opt-in lost after N+1 upgrade");
+        awaitJs("document.querySelector('[data-auth-recovery] [data-screen-capture]')?.checked===true && document.querySelector('[data-login] input[name=password]')?.readOnly===true");
+        waitCapture(true,false);
+        captureToggle(false);waitCapture(false,true);
         require(getTargetContext().getSharedPreferences("avc_vault",0).edit().putString("session",cipher).commit(),"Fixture restoration failed");
         js("window.__ciVault=false;Capacitor.Plugins.AvcNative.readSession().then(r=>window.__ciVault=r.token==='"+FIXTURE_TOKEN+"');true");
         awaitJs("window.__ciVault===true");
