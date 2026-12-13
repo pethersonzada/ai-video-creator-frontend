@@ -261,11 +261,11 @@ try{
   const endpoint=new URL(projectApi,location.origin);
   const client=createAccountClient(endpoint);
   const library=document.createElement('section');
-  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><p role="status" data-message></p>';
+  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><details><summary>Minhas tarefas</summary><button type="button" data-jobs>Atualizar tarefas</button><div data-task-list></div></details><p role="status" data-message></p>';
   form.after(library);
   const settings=document.createElement('section');
   settings.className='account-settings';settings.hidden=true;
-  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1>Minha conta</h1><p class="hint">Cada conta usa somente suas próprias credenciais e projetos. As chaves são enviadas ao backend HTTPS e nunca retornam ao navegador.</p><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou token inicial do proprietário <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><div data-providers></div><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
+  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1>Minha conta</h1><p class="hint">Cada conta usa somente suas próprias credenciais e projetos. As chaves são enviadas ao backend HTTPS e nunca retornam ao navegador.</p><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou código inicial de ativação <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><div data-providers></div><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
   document.querySelector('main').append(settings);
   const controls=document.querySelector('.controls'),stage=document.querySelector('.stage');
   const sel=library.querySelector('select'),msg=library.querySelector('[data-message]');
@@ -280,7 +280,7 @@ try{
   settings.querySelector('[data-back]').onclick=()=>view(false);
   function resetPrivate(){
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';
-    sel.replaceChildren();account=undefined;
+    sel.replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     privateArea.hidden=true;login.hidden=registration.hidden=false;
     library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
     // Prevent the next account on the same device from inheriting a private board or export.
@@ -338,6 +338,24 @@ try{
     if(active||busy)return;busy=true;
     try{await fn()}catch(e){msg.textContent=e.message}finally{busy=false}
   };}
+  action('[data-jobs]',async()=>{
+    const jobs=await aiRequest('/api/jobs');
+    const list=library.querySelector('[data-task-list]');list.replaceChildren();
+    for(const job of jobs){
+      const row=document.createElement('div'),line=document.createElement('p');
+      line.textContent=new Date(job.createdAt).toLocaleString('pt-BR')+' · '+job.provider+' · '+job.status+(job.errorCode?' · '+job.errorCode:'');
+      row.append(line);list.append(row);
+      if(job.status==='succeeded'&&job.provider==='multi'){
+        const open=document.createElement('button');open.type='button';open.textContent='Abrir storyboard da tarefa';
+        open.onclick=async()=>{if(active||busy)return;busy=true;try{const detail=await aiRequest('/api/jobs/'+job.id);if(detail.result?.board){setBoard(compileAI(detail.result));imported=true;get('clear').disabled=false;msg.textContent='Storyboard recuperado.'}else msg.textContent='Esta tarefa é um teste de provedor.';}catch(e){msg.textContent=e.message}finally{busy=false;}};
+        row.append(open);
+      }
+      if(['queued','running'].includes(job.status)){
+        const cancelTask=document.createElement('button');cancelTask.type='button';cancelTask.textContent='Cancelar tarefa';cancelTask.onclick=async()=>{try{await aiRequest('/api/jobs/'+job.id+'/cancel',{});cancelTask.disabled=true;msg.textContent='Cancelamento solicitado.'}catch(e){msg.textContent=e.message}};row.append(cancelTask);
+      }
+    }
+    if(!jobs.length)list.textContent='Nenhuma tarefa.';
+  });
   action('[data-load]',refreshProjects);
   action('[data-save]',async()=>{
     const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));

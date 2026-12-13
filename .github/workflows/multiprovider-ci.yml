@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: web
@@ -20,3 +20,19 @@ jobs:
           npm test
           npm run build
           test -f dist/studio.html
+      - name: Mobile browser and audiovisual regression under CSP
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          google-chrome --version || npx playwright install --with-deps chrome
+          npm run preview -- --host 127.0.0.1 > /tmp/studio-vite.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node studio/byok-browser.mjs
+          EXPORT_SHORT=1 EXPORT_MAX_MINUTES=5 node studio/sprint-smoke.mjs
+          if ! command -v ffprobe; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffprobe -v error -show_streams -show_format -of json ../sprint-artifacts/export-smoke.mp4 > /tmp/byok-regression.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('/tmp/byok-regression.json'));v=next(s for s in d['streams'] if s['codec_type']=='video');a=next(s for s in d['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['codec_name'],a['codec_name'])==(720,1280,'h264','aac')
+          print('PASS: browser audiovisual regression under CSP (short smoke, not a new full-film test)')
+          PY
