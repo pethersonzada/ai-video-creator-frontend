@@ -113,7 +113,12 @@ window.Atelier={async create(plan=sample,options={}){
       const track=shot.cast.find(a=>a.id===id);
       actor.root.visible=actor.shadow.visible=Boolean(track);
       if(!track)continue;
-      contact=Math.max(contact,actor.pose(track,u,time,positions.get(track.target)??null,shot.speaker===id,mouth,angle));
+      let destination=positions.get(track.target)??null;
+      if(track.act==='join'&&destination){
+        const at=positions.get(id);
+        destination=[(at[0]+destination[0])*.5,1.10,(at[2]+destination[2])*.5];
+      }
+      contact=Math.max(contact,actor.pose(track,u,time,destination,shot.speaker===id,mouth,angle));
       actor.shadow.position.x=actor.root.position.x;actor.shadow.position.z=actor.root.position.z;
     }
     const posed=performance.now();

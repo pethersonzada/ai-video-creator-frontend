@@ -4,6 +4,11 @@ import {canvasArt,shape,rng} from './ink.js';
 const cube=new T.BoxGeometry(1,1,1);
 const rod=new T.CylinderGeometry(1,1,1,14);
 const orb=new T.SphereGeometry(1,40,28);
+const leaf=new T.Shape();
+leaf.moveTo(0,0);
+leaf.quadraticCurveTo(.28,.34,0,.81);
+leaf.quadraticCurveTo(-.27,.385,0,0);
+const lamina=new T.ShapeGeometry(leaf,5);
 const materials=new Map();
 function mat(color){
   if(!materials.has(color))materials.set(color,new T.MeshLambertMaterial({color}));
@@ -55,9 +60,6 @@ function sky(group,style){
 }
 function plant(g,x,y,z,seed,style='default'){
   const r=rng(seed);
-  const leaf=new T.Shape();
-  leaf.moveTo(0,0);leaf.quadraticCurveTo(.28,.34,0,.81);leaf.quadraticCurveTo(-.27,.385,0,0);
-  const lamina=new T.ShapeGeometry(leaf,5);
   const shades=style==='dry'?['#9c654d','#ba815d','#916152']:['#3e7271','#4f8580','#6b9b89','#364d63'];
   for(let i=0;i<6;i++){
     const s=(.66+r()*.62),direction=i%2?1:-1;
@@ -173,11 +175,32 @@ function press(g){
   line(g,'#dab28a',[2.22,1.83,-.85],[2.58,2.26,-.58],.043);
   for(let i=0;i<5;i++)plant(g,i%2?-2.8:2.7,0,1.95+i*.10,28+i,'dry');
 }
+function batchStage(group){
+  const batches=new Map();
+  for(const item of group.children){
+    if(!item.isMesh||item.material.transparent||item.material.map)continue;
+    const key=[item.geometry.uuid,item.material.uuid,item.castShadow,item.receiveShadow].join(':');
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(item);
+  }
+  for(const items of batches.values()){
+    if(items.length<4)continue;
+    const [first]=items;
+    const batch=new T.InstancedMesh(first.geometry,first.material,items.length);
+    batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
+    for(const [index,mesh] of items.entries()){
+      mesh.updateMatrix();batch.setMatrixAt(index,mesh.matrix);
+      group.remove(mesh);
+    }
+    batch.computeBoundingSphere();group.add(batch);
+  }
+}
 export function createStage(name){
   const g=new T.Group();sky(g,name);
   if(name==='observatory')observatory(g);
   if(name==='woods')woods(g);
   if(name==='press')press(g);
+  batchStage(g);
   return g;
 }
 function makePlanet(g,id){
@@ -215,6 +238,9 @@ export function createProp(id){
     mesh(g,new T.ConeGeometry(.18,.13,7),'#5a4357',0,.174,0,1);
     for(const side of [-1,1])line(g,'#785261',[side*.102,.10,.053],[side*.129,-.196,.067],.013);
     mesh(g,new T.TorusGeometry(.070,.013,8,24),'#ad7763',0,.257,0,1);
+    line(g,'#995c68',[-.016,.080,.110],[.025,.029,.126],.007);
+    line(g,'#995c68',[.025,.029,.126],[.011,-.016,.130],.005);
+    line(g,'#995c68',[.011,-.016,.130],[.055,-.057,.122],.006);
     g.userData.glass=glass;
   }else if(['earth','moon','sun'].includes(id))makePlanet(g,id);
   else if(id==='paper'){
@@ -230,8 +256,11 @@ export function createProp(id){
       box(g,'#573f52',(i-2)*.082,0,0,.071,.12,.14);
       box(g,'#bd957d',(i-2)*.082,.061,0,.049,.015,.084);
     }
-  }else if(id==='key'){
-    line(g,'#c89562',[-.10,0,0],[.11,0,0],.020);
+  }else if(id==='key'||id==='bent-key'){
+    if(id==='bent-key'){
+      line(g,'#a9876e',[-.10,0,0],[.025,.0,0],.020);
+      line(g,'#a9876e',[.025,0,0],[.11,-.053,0],.020);
+    }else line(g,'#c89562',[-.10,0,0],[.11,0,0],.020);
     mesh(g,new T.TorusGeometry(.066,.014,7,22),'#d4a879',-.12,0,0,1);
     box(g,'#c89562',.085,-.042,0,.044,.071,.029);
   }else{

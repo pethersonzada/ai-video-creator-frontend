@@ -227,7 +227,7 @@ export function makeInkActor(p,architecture){
       leg.shoe.position.set(...shoe,leg.shoe.position.z);
       leg.shoe.rotation.z=lift*.75;
     }
-    const reach=track.act==='take'&&(target!==null);
+    const reach=['take','join'].includes(track.act)&&target!==null;
     const gaze=target?Math.max(-1,Math.min(1,sign*(target[0]-base[0])*.7)):0;
     const blinkPhase=(time+.84)%4.19;
     const blink=1-(1-Math.abs(Math.min(1,blinkPhase/.13)*2-1))*.97;

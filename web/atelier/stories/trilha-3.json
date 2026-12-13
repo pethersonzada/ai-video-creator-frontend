@@ -61,7 +61,7 @@
             0,
             0.18
           ],
-          "act": "speak",
+          "act": "join",
           "target": "nico",
           "side": 1
         },
@@ -72,7 +72,7 @@
             0,
             0.06
           ],
-          "act": "listen",
+          "act": "join",
           "target": "ina",
           "side": -1
         }

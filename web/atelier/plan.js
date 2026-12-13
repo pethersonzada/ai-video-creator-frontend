@@ -1,7 +1,7 @@
 export const STAGES=['observatory','woods','press','orbit'];
 export const CUTS=['wide','medium','close','detail','reverse'];
-export const ACTS=['rest','walk','discover','take','hold','point','startle','listen','speak','resolve'];
-export const PROPS=['lantern','lens','moon','earth','sun','rays','type','paper','key'];
+export const ACTS=['rest','walk','discover','take','join','hold','point','startle','listen','speak','resolve'];
+export const PROPS=['lantern','lens','moon','earth','sun','rays','type','paper','key','bent-key'];
 export const IDENTITIES={
   lia:{name:'Lia',skin:'#b7674f',shade:'#794052',hair:'#20283a',shine:'#343951',coat:'#d3a34e',coatDark:'#993e49',accent:'#f4cc81',pants:'#3b3955',build:.88,style:'scarf'},
   nico:{name:'Nico',skin:'#b07b62',shade:'#674356',hair:'#33304a',shine:'#756269',coat:'#558a86',coatDark:'#2b5359',accent:'#ffd49a',pants:'#352a42',build:1.13,style:'cap'},
