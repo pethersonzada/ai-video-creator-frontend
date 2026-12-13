@@ -2,7 +2,7 @@ name: Android release - owner approval
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['deploy/android/approval.json']
+    paths: ['deploy/android/approval.json','.github/workflows/android-publish-approved.yml']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,33 @@ concurrency:
   group: android-owner-publication
   cancel-in-progress: false
 jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify restricted publisher refuses invalid publication
+        shell: bash
+        env:
+          KEY: ${{ secrets.AVC_ANDROID_PUBLISH_SSH_KEY }}
+          HOSTS: ${{ secrets.AVC_ANDROID_PUBLISH_KNOWN_HOSTS }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          [[ -n "$KEY" && -n "$HOSTS" ]]
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$KEY" > "$temp/key"
+          printf '%s\n' "$HOSTS" > "$temp/known_hosts"
+          unset KEY HOSTS
+          set +e
+          printf '{}\n' | ssh -F /dev/null -T -i "$temp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$temp/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 avc-android-publish@137.131.243.114 publish-android > "$temp/result" 2>&1
+          rc=$?
+          set -e
+          [[ "$rc" == 1 ]] && grep -Fxq 'Publication refused: Invalid request' "$temp/result"
+          echo 'PASS: pinned SSH transport and server-side rejection; no signing or publication'
   publish:
+    needs: probe
     if: github.actor == 'pethersonzada' && github.event.head_commit.message == 'PUBLICAR-ANDROID'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
