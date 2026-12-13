@@ -21,8 +21,7 @@ jobs:
           persist-credentials: false
       - name: Java and Android SDK
         run: |
-          if [ -n "${JAVA_HOME_21_X64:-}" ]; then echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"; echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"; fi
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          bash web/android-source/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Build bundled web assets and native APK
         working-directory: web
         run: |
@@ -53,13 +52,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Android emulator SDK
+        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-private-candidate
       - name: Boot Android emulator and verify private login
         run: |
           set -euo pipefail
-          sdkmanager --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
           echo no | avdmanager create avd --force --name avc-ci --package "system-images;android-35;google_apis;x86_64"
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
           emulator -avd avc-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/avc-emulator.log 2>&1 &

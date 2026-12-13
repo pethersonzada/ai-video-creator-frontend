@@ -6,6 +6,7 @@ import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
+import {saveVideoToGallery} from './native-media.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
 let aiRequest, productionPanel;
@@ -28,7 +29,9 @@ const sceneSelect = get('scene');
 const progress = get('progress');
 const cancel = get('cancel');
 
-let board, composite, imported = false, active, movieURL, subtitleURL;
+let board, composite, imported = false, active, movieURL, subtitleURL, movieBlob;
+const gallery=document.createElement('button');gallery.type='button';gallery.textContent='Salvar MP4 na galeria';gallery.hidden=true;download.after(gallery);
+gallery.onclick=async()=>{if(!movieBlob||active||document.body.dataset.account!=='signed-in')return;const controller=new AbortController();active=controller;setBusy(true);gallery.disabled=true;try{await saveVideoToGallery(movieBlob,download.download,n=>status('Gravando na galeria',n),controller.signal);status('Vídeo salvo na galeria do Android.')}catch(e){status(e.message)}finally{active=undefined;setBusy(false);gallery.disabled=false;}};
 
 function status(message, amount) {
   get('status').textContent = message;
@@ -37,6 +40,7 @@ function status(message, amount) {
 }
 
 function clearMovie() {
+  movieBlob=undefined;gallery.hidden=true;
   if(subtitleURL){URL.revokeObjectURL(subtitleURL);subtitleURL=undefined;get('subtitles').hidden=true;get('subtitles').removeAttribute('href');}
   if (!movieURL) return;
   player.pause();
@@ -292,7 +296,9 @@ async function run(exportMovie) {
     const movie = await renderMovie(board,width,status,controller.signal,{resourceProfile:size==='720-cinema'?'cinema-720':undefined,voiceId:get('voice').value,onVoice:v=>voices.push(v.voice),onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
     clearMovie();
+    movieBlob=movie;
     movieURL = URL.createObjectURL(movie);
+    if(native&&vault){try{gallery.hidden=!(await vault.capabilities()).gallery;}catch{gallery.hidden=true;}}
     if(srt){subtitleURL=URL.createObjectURL(new Blob([srt],{type:'text/plain;charset=utf-8'}));get('subtitles').href=subtitleURL;get('subtitles').hidden=false;}
     player.src = movieURL;
     download.href = movieURL;
@@ -459,6 +465,7 @@ try{
     preferences.append(wrapper);
     return [source, field];
   });
+  if(native&&vault){const diag=document.createElement('p');const check=document.createElement('button');check.type='button';check.textContent='Diagnóstico Android';check.onclick=async()=>{try{const c=await vault.capabilities();diag.textContent='Android API '+c.sdk+' · RAM disponível '+c.availableMiB+' MiB / '+c.totalMiB+' MiB · térmico '+(c.thermal??'indisponível')+' · encoders de hardware listados: H.264 '+(c.hardwareAvcListed?'sim':'não')+', AAC '+(c.hardwareAacListed?'sim':'não')+'. Renderização ainda pela WebView.'}catch(e){diag.textContent=e.message}};preferences.append(check,diag);}
   privateControls.append(preferences);
   const settingsGroups = [identityControls, [providerSection], [usageSection], [preferences]];
   const settingsButtons = ['Perfil e segurança','Provedores','Consumo','Preferências'].map((label, index) => {
