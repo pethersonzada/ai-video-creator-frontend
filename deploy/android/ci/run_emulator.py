@@ -87,11 +87,11 @@ def infrastructure():
         config=pathlib.Path(ENV["ANDROID_AVD_HOME"])/f"{AVD}.avd/config.ini"
         ensure(config.is_file(),"AVD configuration missing")
         values=dict(line.split("=",1) for line in config.read_text().splitlines() if "=" in line)
-        values.update({"disk.dataPartition.size":"3072M","hw.ramSize":"2048","hw.cpu.ncore":"2","hw.gpu.enabled":"yes","hw.gpu.mode":"swiftshader","fastboot.forceColdBoot":"yes","hw.keyboard":"yes"})
+        values.update({"disk.dataPartition.size":"3072M","hw.ramSize":"2048","hw.cpu.ncore":"2","hw.gpu.enabled":"yes","hw.gpu.mode":"swiftshader","fastboot.forceColdBoot":"yes","hw.keyboard":"yes","hw.lcd.width":"720","hw.lcd.height":"1280","hw.lcd.density":"320"})
         config.write_text("".join(f"{k}={v}\n" for k,v in values.items()))
         shutil.copyfile(config,OUT/f"avd-{attempt}.ini")
         bootlog=(OUT/f"boot-{attempt}.log").open("wb")
-        proc=subprocess.Popen([str(EMU),"-avd",AVD,"-port","5554","-no-window","-no-audio","-no-boot-anim","-no-snapshot","-no-metrics","-wipe-data","-gpu","swiftshader","-accel","on","-cores","2","-memory","2048","-partition-size","3072","-camera-back","none","-camera-front","none"],env=ENV,stdin=subprocess.DEVNULL,stdout=bootlog,stderr=subprocess.STDOUT,start_new_session=True)
+        proc=subprocess.Popen([str(EMU),"-avd",AVD,"-port","5554","-no-window","-no-audio","-no-boot-anim","-no-snapshot","-no-metrics","-wipe-data","-gpu","swiftshader","-accel","on","-cores","2","-memory","2048","-partition-size","3072","-skin","720x1280","-camera-back","none","-camera-front","none"],env=ENV,stdin=subprocess.DEVNULL,stdout=bootlog,stderr=subprocess.STDOUT,start_new_session=True)
         deadline=time.monotonic()+180
         while time.monotonic()<deadline:
             if not alive():
@@ -105,6 +105,10 @@ def infrastructure():
                     _,animation=adb("shell","getprop","init.svc.bootanim",seconds=4,check=False)
                     if boot.strip()=="1" and service.strip().endswith("found") and animation.strip()=="stopped":
                         REPORT["attempts"].append({"attempt":attempt,"status":"booted"})
+                        adb("shell","wm","size","720x1280")
+                        adb("shell","wm","density","320")
+                        _,display=adb("shell","wm size; wm density")
+                        (OUT/"display.log").write_text(display)
                         adb("shell","input","keyevent","82")
                         for cmd in ("settings put global window_animation_scale 0","settings put global transition_animation_scale 0","settings put global animator_duration_scale 0"):adb("shell",cmd)
                         _,facts=adb("shell","getprop ro.build.version.sdk; getprop ro.product.cpu.abi; df -h /data; getprop init.svc.bootanim")
