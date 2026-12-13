@@ -33,7 +33,8 @@ jobs:
           printf '{}\n' | ssh -F /dev/null -T -i "$temp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$temp/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 avc-android-publish@137.131.243.114 publish-android > "$temp/result" 2>&1
           rc=$?
           set -e
-          [[ "$rc" == 1 ]] && grep -Fxq 'Publication refused: Invalid request' "$temp/result"
+          [[ "$rc" == 1 ]]
+          grep -Fxq 'Publication refused: Invalid request' "$temp/result"
           echo 'PASS: pinned SSH transport and server-side rejection; no signing or publication'
   publish:
     needs: probe
