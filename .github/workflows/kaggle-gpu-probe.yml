@@ -19,11 +19,12 @@ jobs:
       - name: Install pinned Kaggle CLI without credentials
         run: |
           python3 -m venv "$RUNNER_TEMP/kaggle-venv"
-          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0'
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0' 'six==1.17.0'
           "$RUNNER_TEMP/kaggle-venv/bin/pip" check
           "$RUNNER_TEMP/kaggle-venv/bin/kaggle" --version
           echo "$RUNNER_TEMP/kaggle-venv/bin" >> "$GITHUB_PATH"
           python3 -m py_compile lab/kaggle/probe.py
+          "$RUNNER_TEMP/kaggle-venv/bin/kaggle" --version
       - name: Authenticate and run one private synthetic GPU experiment
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
