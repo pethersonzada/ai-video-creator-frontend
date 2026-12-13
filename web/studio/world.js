@@ -42,30 +42,35 @@ function joint(parent, x, y, z) {
   return group;
 }
 
+// Continuous, authored profiles keep the joint layout and avoid the "stacked balls" silhouette.
+const profile=(points,segments=24)=>new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),segments);
+const faceGeometry=profile([[0,-.285],[.095,-.274],[.16,-.243],[.211,-.177],[.25,-.077],[.269,.025],[.266,.12],[.229,.218],[.13,.282],[0,.305]],36);
+const torsoGeometry=profile([[0,-.455],[.20,-.445],[.272,-.32],[.248,-.17],[.267,.02],[.317,.21],[.30,.31],[.227,.395],[.124,.46],[0,.47]],28);
+const limbGeometry=profile([[0,-.52],[.71,-.48],[.92,-.35],[.98,-.12],[1,.12],[.91,.32],[.66,.46],[0,.52]],20);
+const actorSphere=new T.SphereGeometry(1,28,18);
 const toonRamp = new T.DataTexture(new Uint8Array([72,119,164,211,255]),5,1,T.RedFormat);
 toonRamp.minFilter=toonRamp.magFilter=T.NearestFilter;toonRamp.needsUpdate=true;
 export function actor(scene, world, design, articulated = false) {
   const base = joint(scene, 0, 0, 0);
   const civilian=!['space','ocean'].includes(world);
-  const fabric=color=>civilian?new T.MeshToonMaterial({color,gradientMap:toonRamp}):paint(color);
+  const fabric=color=>paint(color,{roughness:.88,metalness:0});
   const suit=fabric(design?.suit??0xe48a46),panel=fabric(civilian?0xd8c7ae:0xffc774),boot=fabric(0x1e2e49);
-  const seams=fabric(civilian?0x35485a:0x344960),skin=fabric(design?.skin??0xb97657),hair=fabric(design?.hair??0x2b243f);
+  const seams=fabric(civilian?new T.Color(design?.suit??0x44596e).multiplyScalar(.67):0x344960),skin=paint(design?.skin??0xb97657,{roughness:.92}),hair=new T.MeshToonMaterial({color:design?.hair??0x2b243f,gradientMap:toonRamp});
   const eyeWhite = light(0xffeed8), pupils = light(0x1a263a);
   // Keep the original rig anchors: only silhouettes and surface details change.
-  mesh(base, sphere, suit, 0, 1.42, 0, .315, .48, .235);
-  mesh(base, sphere, panel, 0, 1.49, .165, civilian?.13:.24, .33, civilian?.055:.10);
-  if(civilian){for(const side of [-1,1])mesh(base,box,seams,side*.125,1.60,.214,.115,.37,.048).rotation.z=side*-.24;
-    for(const side of [-1,1]){mesh(base,sphere,suit,side*.21,1.65,.115,.12,.15,.13);mesh(base,box,seams,side*.165,1.35,.218,.09,.018,.016);}
-    for(let i=0;i<3;i++)mesh(base,sphere,boot,.018,1.44-i*.083,.237,.018,.018,.009);
-    mesh(base,box,boot,0,1.43,.229,.035,.31,.017);
+  mesh(base, torsoGeometry, suit, 0, 1.42, 0, 1,1,.75);
+  mesh(base, actorSphere, panel, 0, 1.54, .211, civilian?.105:.22, .25, civilian?.033:.075);
+  if(civilian){for(const side of [-1,1]){mesh(base,box,seams,side*.12,1.61,.226,.075,.31,.022).rotation.z=side*-.29;mesh(base,box,seams,side*.16,1.35,.212,.09,.016,.014);}
+    for(let i=0;i<3;i++)mesh(base,actorSphere,boot,.015,1.46-i*.08,.245,.014,.014,.008);
+    mesh(base,box,seams,0,1.42,.238,.022,.25,.012);
   }
   mesh(base, column, boot, 0, 1.19, 0, .285, .11, .25);
   mesh(base, sphere, seams, 0, 1.82, 0, .245, .115, .21);
   if(!civilian){mesh(base,sphere,boot,0,1.48,-.24,.24,.38,.12);mesh(base,box,light(0x7effe2),-.105,1.56,.253,.04,.045,.018);}
 
   const head = joint(base, 0, 2.025, .015);
-  mesh(head, sphere, skin, 0, 0, .02, .28, .304, .25);
-  mesh(head, sphere, hair, 0, .105, -.055, .29, .25, .23);
+  mesh(head, faceGeometry, skin, 0, 0, .02, 1,1,.91);
+  mesh(head, actorSphere, hair, 0, .105, -.055, .29, .25, .23);
   mesh(head, sphere, hair, -.126, .178, .139, .15, .094, .09).rotation.z = .35;
   if (design?.hairStyle === 'crest')
     mesh(head, sphere, hair, -.042, .234, .091, .19, .094, .12).rotation.z = -.27;
@@ -76,15 +81,15 @@ export function actor(scene, world, design, articulated = false) {
   mesh(head, sphere, skin, .28, -.014, 0, .052, .074, .057);
   const eyebrows = [], irises=[];
   const eyes = [-1, 1].map(side => {
-    const eye = joint(head, side * .092, .025, .246);
+    const eye = joint(head, side * .092, .025, .255);
     mesh(eye, sphere, eyeWhite, 0, 0, 0, .051, .06, .016);
     const iris=joint(eye,.007,-.003,.014);irises.push(iris);
     mesh(iris, sphere, pupils, 0,0,0, .021, .032, .009);
     mesh(iris, sphere, eyeWhite, -.006,.011,.007,.006,.008,.003);
-    eyebrows.push(mesh(head, box, hair, side * .093, .118, .237, .075, .014, .018));
+    eyebrows.push(mesh(head, actorSphere, hair, side * .093, .118, .257, .043, .011, .008));
     return eye;
   });
-  mesh(head, sphere, skin, 0, -.04, .265, .047, .049, .036);
+  mesh(head, actorSphere, skin, 0, -.04, .265, .039, .046, .031);
   const mouth = mesh(head, sphere, paint(0x603b43), 0, -.112, .242, .060, .019, .012);
   if (world === 'ocean' || world === 'space') {
     const glass = new T.MeshPhysicalMaterial({
@@ -99,11 +104,11 @@ export function actor(scene, world, design, articulated = false) {
   const arms = [], legs = [];
   for (const side of [-1, 1]) {
     const shoulder = joint(base, side * .32, 1.65, 0);
-    mesh(shoulder, sphere, civilian?suit:panel, 0, -.04, 0, civilian?.11:.145, .153, civilian?.11:.14);
-    mesh(shoulder, sphere, suit, 0, -.209, 0, .10, .23, .095);
+    mesh(shoulder, actorSphere, civilian?suit:panel, 0, -.032, 0, civilian?.106:.137, .123, civilian?.105:.132);
+    mesh(shoulder, limbGeometry, suit, 0, -.185, 0, .111, .392, .105);
     const elbow = joint(shoulder, 0, -.37, 0);
-    mesh(elbow, sphere, seams, 0, 0, 0, .105, .105, .104);
-    mesh(elbow, sphere, suit, 0, -.125, 0, .094, .176, .09);
+    mesh(elbow, actorSphere, civilian?suit:seams, 0, 0, 0, .098, .095, .094);
+    mesh(elbow, limbGeometry, suit, 0, -.135, 0, .098, .308, .094);
     const wrist = joint(elbow, 0, -.29, 0);
     const palm = mesh(wrist, sphere, civilian?skin:boot, 0, 0, 0, .093, .089, .090);
     let finger;
@@ -116,10 +121,10 @@ export function actor(scene, world, design, articulated = false) {
     arms.push({ shoulder, elbow, wrist, palm, finger });
 
     const hip = joint(base, side * .156, 1.04, 0);
-    mesh(hip, sphere, suit, 0, -.205, 0, .135, .267, .13);
+    mesh(hip, limbGeometry, suit, 0, -.20, 0, .139, .435, .128);
     const knee = joint(hip, 0, -.405, 0);
-    mesh(knee, sphere, civilian?suit:panel, 0, -.02, .055, .118, .114, .088);
-    mesh(knee, sphere, seams, 0, -.21, 0, .106, .231, .103);
+    mesh(knee, actorSphere, civilian?suit:panel, 0, -.008, civilian?.012:.055, .113, .112, .104);
+    mesh(knee, limbGeometry, civilian?suit:seams, 0, -.212, 0, .109, .447, .106);
     mesh(knee, sphere, boot, 0, -.482, .08, .123, .12, .229);
     legs.push({ hip, knee });
   }

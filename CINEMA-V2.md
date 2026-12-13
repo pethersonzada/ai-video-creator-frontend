@@ -15,3 +15,6 @@ Branch experimental isolada de produção e da aprovação visual do PR #5. Sem 
 3. Voz/diálogo distinguindo narrador de personagens, alinhamento temporal/visemas reais, Foley, mixagem e legendas.
 4. Composição/iluminação avançada, efeitos e profundidade de campo com níveis de qualidade e medição de custo real.
 5. Três filmes originais de 45–75 s (ficção, história e ciência), H.264/AAC e legendas, revisão humana de continuidade, composição, narrativa e som. Comparar tempo, memória, temperatura e desempenho com a referência de 720p/75 s; validar 1080p em hardware real. Não prometer renderização cinematográfica antes de evidências.
+
+## Revisão após os primeiros 36 frames
+As capturas iniciais revelaram aparência de brinquedos, segmentos arredondados desconectados e enquadramento apertado de pares. Esta revisão utiliza perfis contínuos de malha para rosto, tronco e membros, materiais foscos e composição adaptativa de dois atores em 9:16. Mantém pivôs e contatos existentes. O teste verifica limites projetados e exporta um vídeo curto na floresta com Piper, SRT, FFprobe e decodificação integral. Ainda não substitui o rig por animação esquelética nem garante nível cinematográfico.

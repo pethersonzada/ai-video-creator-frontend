@@ -42,6 +42,7 @@ try{
    delete frame.png;
    assert.ok(frame.variance>15,'blank/low-contrast frame '+name);
    assert.ok(frame.stats.calls>0,'no render calls '+name);
+   if(frame.stats.framing)assert.ok(frame.stats.framing.maxX<=.87&&frame.stats.framing.maxY<=.89,'portrait pair clipped '+name);
   }
   report.push(group);
  }

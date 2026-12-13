@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sample, STAGES, PROPS } from './blocking.js';
-import { cinemaProfile, faceAt } from './cinema-director.js';
+import { cinemaProfile, faceAt, EXTERIORS } from './cinema-director.js';
+import { fitPortraitPair } from './cinema-camera.js';
 import { buildCinemaStage } from './cinema-stage.js';
 
 const box = new T.BoxGeometry();
@@ -383,7 +384,7 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   }
   const shadows=terrestrial&&economical?Object.fromEntries(Object.keys(actors).map(id=>[id,contactShadow(scene)])):{};
   const particulate = createMotes(scene,economical);
-  let activeBeat, activeSet, activeCast=[], activeProps=[];
+  let activeBeat, activeSet, activeCast=[], activeProps=[], framing=null;
   let look=cinemaProfile(board.world,usedStages[0]);
   const cameraTarget=new T.Vector3();
   const cableBuffer = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(), new T.Vector3()]);
@@ -456,12 +457,16 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
     particulate(time, lastEvent?.effect ? lastEvent : undefined, elapsed);
     camera.position.fromArray(sample(beat.camera.position,u));
     camera.lookAt(cameraTarget.fromArray(sample(beat.camera.target,u)));
+    framing=null;
+    if(beat.cast.length===2&&['hall',...Object.values(EXTERIORS)].includes(beat.stage)){
+      framing=fitPortraitPair(camera,cameraTarget,activeCast.filter(([, ,track])=>track).map(([,rig])=>rig.base.position));
+    }
     renderer.render(scene, camera);
   }
 
   return {
     frame,
-    stats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),
+    stats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,...(framing&&{framing})}),
     dispose() {
       const unique = new Set();
       for(const root of [scene,...Object.values(sets)])root.traverse(object=>{
