@@ -33,19 +33,29 @@ public final class CodecProbe extends Instrumentation {
     private android.webkit.WebView web;
     private static final String FIXTURE_TOKEN="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private int evaluation=0;
+    private String stage="launch";
+    private void note(String message){android.util.Log.i("AVC_CI",message);}
     private String js(String source)throws Exception{
+        require(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper(),"Instrumentation must not wait on UI thread");
+        final int seq=++evaluation;
         java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<String> value=new java.util.concurrent.atomic.AtomicReference<>();
-        runOnMainSync(()->web.evaluateJavascript(source,result->{value.set(result);latch.countDown();}));
-        require(latch.await(5,java.util.concurrent.TimeUnit.SECONDS),"WebView evaluation timed out");
+        note("JS dispatch #"+seq+" stage="+stage);
+        runOnMainSync(()->{
+            note("JS on UI #"+seq+" url="+web.getUrl()+" progress="+web.getProgress()+" attached="+web.isAttachedToWindow());
+            web.evaluateJavascript(source,result->{value.set(result);note("JS callback #"+seq);latch.countDown();});
+        });
+        require(latch.await(5,java.util.concurrent.TimeUnit.SECONDS),"WebView evaluation timed out #"+seq+" stage="+stage);
         return value.get();
     }
     private String awaitJs(String source)throws Exception{
         long deadline=SystemClock.elapsedRealtime()+18000;
         do{String result=js(source);if("true".equals(result))return result;SystemClock.sleep(300);}while(SystemClock.elapsedRealtime()<deadline);
-        throw new AssertionError("WebView assertion timed out");
+        throw new AssertionError("WebView assertion timed out stage="+stage);
     }
     private void openApp()throws Exception{
+        stage="launch";
         android.content.Intent intent=new android.content.Intent(getTargetContext(),MainActivity.class);
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         activity=(MainActivity)startActivitySync(intent);
@@ -55,26 +65,53 @@ public final class CodecProbe extends Instrumentation {
             web=activity.getBridge().getWebView();
         });
         require(web!=null,"WebView unavailable");
+        // index.html redirects immediately. Do not send evaluation into an outgoing document.
+        stage="local-navigation";
+        long deadline=SystemClock.elapsedRealtime()+30000;
+        boolean ready=false;
+        while(SystemClock.elapsedRealtime()<deadline){
+            java.util.concurrent.atomic.AtomicBoolean loaded=new java.util.concurrent.atomic.AtomicBoolean();
+            runOnMainSync(()->{
+                String url=web.getUrl();
+                note("local navigation url="+url+" progress="+web.getProgress()+" attached="+web.isAttachedToWindow()+" finishing="+activity.isFinishing());
+                if(url!=null){
+                    android.net.Uri u=android.net.Uri.parse(url);
+                    loaded.set("https".equals(u.getScheme())&&"localhost".equals(u.getHost())&&"/studio.html".equals(u.getPath())&&web.getProgress()==100&&web.isAttachedToWindow()&&!activity.isFinishing());
+                }
+            });
+            if(loaded.get()){ready=true;break;}
+            SystemClock.sleep(300);
+        }
+        require(ready,"Local studio navigation did not finish");
+        stage="renderer-heartbeat";
+        require("\"avc-ci-heartbeat\"".equals(js("'avc-ci-heartbeat'")),"Renderer heartbeat failed");
+        stage="signed-out";
         awaitJs("document.body?.dataset.account==='signed-out'");
+        stage="private-guard";
         require("true".equals(js("document.querySelector('[data-login]')?.getClientRects().length>0 && document.querySelector('[data-screen=estudio]')?.getClientRects().length===0")),"Private UI guard");
     }
     private void finishApp(){if(activity!=null)runOnMainSync(()->activity.finish());}
     private void appProbe()throws Exception{
         openApp();
+        stage="native-bridge";
         // Verify the real WebView and native bridge without contacting an identity provider.
         awaitJs("typeof Capacitor?.Plugins?.AvcNative?.saveSession==='function'");
+        stage="webgl";
         require("true".equals(js("!!document.createElement('canvas').getContext('webgl2') || !!document.createElement('canvas').getContext('webgl')")),"WebGL unavailable");
         String codecs=js("typeof VideoEncoder==='function' && typeof AudioEncoder==='function'");
+        stage="registration";
         require("true".equals(js("(()=>{let a=document.querySelector('[data-auth-create]');a.click();return true})()")),"Registration navigation");
         awaitJs("document.querySelector('[data-auth-view=register]')?.getClientRects().length>0");
         js("document.querySelector('[data-auth-back]').click()");
         awaitJs("document.querySelector('[data-login]')?.getClientRects().length>0");
+        stage="invalid-oauth";
         // A controlled invalid return must not unlock private screens.
         android.content.Intent invalid=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid&code=invalid"),getTargetContext(),MainActivity.class);
         invalid.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
         getTargetContext().startActivity(invalid);
         SystemClock.sleep(800);
         awaitJs("document.body.dataset.account==='signed-out'");
+        stage="keystore";
         // Exercise the real Keystore plugin, but keep the fixture separate from production session state.
         js("window.__ciVault=false;Capacitor.Plugins.AvcNative.saveSession({token:'"+FIXTURE_TOKEN+"'}).then(()=>Capacitor.Plugins.AvcNative.readSession()).then(r=>window.__ciVault=r.token==='"+FIXTURE_TOKEN+"').catch(()=>window.__ciVault=false);true");
         awaitJs("window.__ciVault===true");
