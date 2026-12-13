@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed, root-owned release gate; no executable code is accepted from SSH."""
-import base64, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, stat, subprocess, sys, syslog, tempfile, urllib.request, urllib.parse, zipfile
+import base64, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, signal, stat, subprocess, sys, syslog, tempfile, urllib.request, urllib.parse, zipfile
 ROOT=pathlib.Path("/usr/local/lib/avc-android-release")
 STATE=pathlib.Path("/var/lib/avc-android-release")
 REPO="pethersonzada/ai-video-creator-frontend"
@@ -38,15 +38,19 @@ def api(path,token):
     with get(API+path,token) as r:return json.loads(r.read(4*1024*1024))
 def provenance(r,commit,path):
     require(r["head_sha"]==commit and r["head_branch"]==BRANCH and r["path"].split("@")[0]==path and r["head_repository"]["full_name"]==REPO,"Wrong workflow provenance")
-def atomic_write(path,data):
+def atomic_write(path,data,mode=0o644):
     with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
         name=f.name;f.write(data);f.flush();os.fsync(f.fileno())
-    os.chmod(name,0o644);os.replace(name,path)
+    os.chmod(name,mode);os.replace(name,path)
+    fd=os.open(path.parent,os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
 def verify_approval(req,token):
     a=api("/actions/runs/"+str(req["approval_run"]),token)
     require(a["event"]=="push" and a["actor"]["login"]==OWNER and a["triggering_actor"]["login"]==OWNER and a["status"]=="in_progress","Owner approval run required")
     provenance(a,a["head_sha"],".github/workflows/android-publish-approved.yml")
-    require(api("/commits/"+a["head_sha"],token)["commit"]["message"]=="PUBLICAR-ANDROID","Approval commit required")
+    commit=api("/commits/"+a["head_sha"],token)
+    require(commit["commit"]["message"]=="PUBLICAR-ANDROID" and [x["filename"] for x in commit["files"]]==["deploy/android/approval.json"],"Approval-only commit required")
     with get(API+"/contents/deploy/android/approval.json?ref="+a["head_sha"],token,"application/vnd.github.raw+json") as r:approval=json.loads(r.read(4096))
     require(set(approval)=={"run_id","commit","decision"} and approval["decision"]=="PUBLICAR-ANDROID","Missing explicit approval")
     require(type(approval["run_id"]) is int and approval["run_id"]>0 and re.fullmatch("[0-9a-f]{40}",approval["commit"]),"Invalid approval")
@@ -94,7 +98,7 @@ def main():
     token=req.pop("token");require(isinstance(token,str) and re.fullmatch(r"[A-Za-z0-9_]{20,512}",token),"Invalid token")
     approval,art=verify_approval(req,token)
     syslog.syslog(syslog.LOG_INFO,"Approved run "+str(approval["run_id"])+" commit "+approval["commit"])
-    with (STATE/"publish.lock").open("a") as lock:
+    with pathlib.Path("/srv/.avc-android-publish.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         publish(approval,art,token)
 
@@ -104,6 +108,10 @@ def publish(approval,art,token):
     cert=ROOT/"owner-cert.der";require(sha(cert)==FP,"Unexpected permanent certificate")
     published=pathlib.Path("/srv/avc-android-updates/experimental/manifest.json")
     require(published.is_file() and not published.is_symlink(),"Existing channel required")
+    pending=STATE/"pending-manifest.json"
+    if pending.exists():
+        atomic_write(published,pending.read_bytes());pending.unlink()
+        syslog.syslog(syslog.LOG_WARNING,"Recovered interrupted publication")
     before=published.read_bytes();old=metadata(published)
     # Keep a durable version high-water mark even after manifest rollback.
     versions=[int(x.stem.rsplit("-",1)[1]) for x in STATE.glob("manifest-before-*.json") if re.fullmatch(r"manifest-before-[0-9]+\.json",x.name)]
@@ -155,16 +163,21 @@ def publish(approval,art,token):
         with get(m["url"],headers={"Range":"bytes=0-15"}) as r:
             with source.open("rb") as f:require(r.status==206 and r.read(17)==f.read(16),"HTTP Range mismatch")
         with get(m["url"]) as r:require(digest(r)==m["sha256"],"Public APK checksum mismatch")
+        atomic_write(pending,before,0o600)
         try:
             # The APK and manifest were independently verified above. Only the channel manifest changes.
             require(published.read_bytes()==before,"Concurrent manifest modification")
             atomic_write(published,(out/"manifest.json").read_bytes())
             with get(ORIGIN+"/android-updates/experimental/manifest.json") as r:require(r.read(65536)==(out/"manifest.json").read_bytes(),"Public manifest mismatch")
         except BaseException:
-            atomic_write(published,before);raise
+            atomic_write(published,before);pending.unlink();raise
+        pending.unlink()
         syslog.syslog(syslog.LOG_INFO,"Published version "+str(m["versionCode"])+" SHA256 "+m["sha256"]+" commit "+approval["commit"])
         print("Published version",m["versionCode"],m["sha256"],"commit",approval["commit"],flush=True)
 if __name__=="__main__":
+    syslog.openlog("avc-android-release",syslog.LOG_PID,syslog.LOG_AUTHPRIV)
+    def terminate(signum,frame):raise RuntimeError("Publication interrupted")
+    signal.signal(signal.SIGTERM,terminate)
     try:main()
     except Exception as e:
         syslog.syslog(syslog.LOG_WARNING,"Publication refused: "+type(e).__name__)
