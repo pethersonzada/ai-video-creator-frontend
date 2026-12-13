@@ -44,3 +44,29 @@ test('native vault persists and restores a session; expired tokens are removed w
  await assert.rejects(c.restore(),/Sessão expirada/);
  assert.equal(c.hasSession(),false);assert.equal(stored,null);assert.ok(cleared>=1);assert.equal(oauthCleared,0);
 });
+
+test('public capability requests survive session restore but protected and OAuth requests retain epoch checks',async()=>{
+ const pending=new Map(),token='a'.repeat(43);
+ const vault={readSession:async()=>({token}),clearStoredSession:async()=>{}};
+ const fetcher=async(url)=>{
+  if(url.pathname==='/api/auth/status')return {ok:true,json:async()=>({username:'fixture'})};
+  return new Promise(resolve=>pending.set(url.pathname,resolve));
+ };
+ const c=createAccountClient('https://example.com',fetcher,vault);
+ const capabilities=c.api('/api/auth/capabilities',undefined,false);
+ const google=c.api('/api/auth/google/status',undefined,false);
+ const oauth=c.api('/api/auth/google/start',{browser:'fixture'},false);
+ const rejected=assert.rejects(oauth,/Sessão alterada/);
+ await c.restore();
+ pending.get('/api/auth/capabilities')({ok:true,json:async()=>({emailRegistration:true})});
+ pending.get('/api/auth/google/status')({ok:true,json:async()=>({enabled:true})});
+ pending.get('/api/auth/google/start')({ok:true,json:async()=>({state:'fixture'})});
+ assert.equal((await capabilities).emailRegistration,true);
+ assert.equal((await google).enabled,true);
+ await rejected;
+ const projects=c.api('/api/projects');
+ const stale=assert.rejects(projects,/Sessão alterada/);
+ c.accept({token:'b'.repeat(43),username:'fixture'});
+ pending.get('/api/projects')({ok:true,json:async()=>[]});
+ await stale;
+});
