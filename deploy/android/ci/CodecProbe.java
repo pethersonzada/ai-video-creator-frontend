@@ -110,13 +110,13 @@ public final class CodecProbe extends Instrumentation {
         assertCapture(allowed,secure);
     }
     private void captureToggle(boolean checked)throws Exception{
-        awaitJs("!!document.querySelector('[data-auth-recovery] [data-screen-capture]') && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled");
-        require("true".equals(js("(()=>{const c=document.querySelector('[data-auth-recovery] [data-screen-capture]');if(c.checked!=="+checked+")c.click();return true})()")),"Capture control missing");
-        awaitJs("!document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled && document.querySelector('[data-auth-recovery] [data-screen-capture]').checked==="+checked);
+        awaitJs("!!document.querySelector('[data-auth-capture] [data-screen-capture]') && !document.querySelector('[data-auth-capture] [data-screen-capture]').disabled");
+        require("true".equals(js("(()=>{const c=document.querySelector('[data-auth-capture] [data-screen-capture]');if(c.checked!=="+checked+")c.click();return true})()")),"Capture control missing");
+        awaitJs("!document.querySelector('[data-auth-capture] [data-screen-capture]').disabled && document.querySelector('[data-auth-capture] [data-screen-capture]').checked==="+checked);
     }
     private void captureProbe()throws Exception{
         stage="capture-default";
-        awaitJs("!!document.querySelector('[data-auth-recovery] [data-screen-capture]') && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled");
+        awaitJs("!!document.querySelector('[data-auth-capture] [data-screen-capture]') && !document.querySelector('[data-auth-capture] [data-screen-capture]').disabled");
         assertCapture(false,true);
         stage="capture-opt-in";
         captureToggle(true);waitCapture(true,false);
@@ -128,7 +128,7 @@ public final class CodecProbe extends Instrumentation {
         js("document.querySelector('[data-login] input[name=password]').value='fixture-only-password';document.querySelector('[data-login] [data-password-toggle]').click();true");
         awaitJs("document.querySelector('[data-login] input[name=password]').type==='text'");
         assertCapture(true,true);
-        js("document.querySelector('[data-login]').reset();document.activeElement.blur();document.querySelector('[data-auth-recovery] .screen-capture-preference button').click();true");
+        js("document.querySelector('[data-login]').reset();document.activeElement.blur();document.querySelector('[data-auth-capture] .screen-capture-preference button').click();true");
         awaitJs("document.querySelector('[data-login] input[name=password]').readOnly");
         waitCapture(true,false);
         stage="capture-opt-out";
@@ -232,7 +232,7 @@ public final class CodecProbe extends Instrumentation {
         openApp();
         stage="capture-persisted-after-update";
         require(activity.captureAllowed(),"Capture opt-in lost after N+1 upgrade");
-        awaitJs("document.querySelector('[data-auth-recovery] [data-screen-capture]')?.checked===true && document.querySelector('[data-login] input[name=password]')?.readOnly===true");
+        awaitJs("document.querySelector('[data-auth-capture] [data-screen-capture]')?.checked===true && document.querySelector('[data-login] input[name=password]')?.readOnly===true");
         waitCapture(true,false);
         captureToggle(false);waitCapture(false,true);
         require(getTargetContext().getSharedPreferences("avc_vault",0).edit().putString("session",cipher).commit(),"Fixture restoration failed");
