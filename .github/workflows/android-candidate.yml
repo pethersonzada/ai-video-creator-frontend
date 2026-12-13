@@ -100,7 +100,7 @@ jobs:
       cancel-in-progress: true
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -108,25 +108,15 @@ jobs:
       - name: Supervisor regression tests
         timeout-minutes: 1
         run: python3 -m unittest discover -s deploy/android/ci -p 'test_supervisor.py' -v
-      - name: Host resources and KVM access
-        timeout-minutes: 2
-        run: |
-          set -euo pipefail
-          mkdir -p emulator-evidence
-          uname -a | tee emulator-evidence/host-kernel.log
-          df -h | tee emulator-evidence/host-disk.log
-          free -m | tee emulator-evidence/host-memory.log
-          lscpu | tee emulator-evidence/host-cpu.log
-          test -c /dev/kvm
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod 660 /dev/kvm
-          test -r /dev/kvm && test -w /dev/kvm
+      - name: Host dependencies, resources and KVM preflight
+        timeout-minutes: 5
+        run: bash deploy/android/ci/preflight.sh
       - name: Install Android emulator SDK
         timeout-minutes: 6
-        run: |
-          bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
-          command -v ffprobe
-          command -v ffmpeg
+        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Verify installed Android SDK
+        timeout-minutes: 1
+        run: bash deploy/android/ci/check-sdk.sh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-private-candidate
