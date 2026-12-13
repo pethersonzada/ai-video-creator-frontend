@@ -1,2 +1,2 @@
 ZERO-BUDGET-CONFIRMED
-Recovery: display-only CI correction after WebView callback timeout in 49165647471. Original APKs and instrumentation unchanged.
+Recovery: Java lifecycle/callback diagnostics and test-only instrumentation after 49166280400. No app rebuild or production signature changes.
