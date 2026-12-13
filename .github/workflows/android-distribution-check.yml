@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p android-distribution-evidence
-          bash -n deploy/android/provision-owner-key.sh
+          for file in deploy/android/*.sh; do bash -n "$file"; done
           python3 deploy/android/test_publication.py -v 2>&1 | tee android-distribution-evidence/test.txt
       - name: Read-only public endpoint diagnostics (not owner authentication)
         run: |
