@@ -1,57 +1,35 @@
-# Preparação offline no Ubuntu 22.04 (sem deploy)
-Use Python 3.10 do sistema e JDK 17 headless para assinatura offline; JDK 21 é necessário somente no build Android em CI. Não instale SDK completo nem Gradle na VM. A alternativa usa apksigner/aapt/zipalign dos repositórios Ubuntu e exige validação do workflow Ubuntu 22.04 offline signing compatibility antes do uso. Nunca use a chave descartável de CI.
-No Termius:
+# Publicação definitiva — Ubuntu 22.04
+## Antes de tudo
+Salve projetos no servidor, exporte MP4 e ZIP para a galeria/armazenamento externo. O APK debug pode exigir uma única desinstalação por certificado diferente. Depois preserve com.petherson.avc e a mesma chave. Nenhum deployment é automático.
+## Etapa A: preparação (sem alterar serviços)
+O procedimento offline foi testado em Ubuntu 22.04 com Python 3.10, JDK 17 headless e ferramentas Ubuntu apksigner/aapt/zipalign no workflow 49144900311. JDK 21/SDK/Gradle permanecem no GitHub Actions. Confira o plano apt e espaço; se faltar memória/disco, interrompa.
 ```bash
 sudo apt-get update
-sudo apt-get install --no-install-recommends git gh python3 openjdk-17-jdk-headless apksigner aapt zipalign gnupg openssl ca-certificates
+sudo apt-get install --no-install-recommends git gh python3 python3-venv openjdk-17-jdk-headless apksigner aapt zipalign gnupg openssl ca-certificates
 gh auth login
 gh repo clone pethersonzada/ai-video-creator-frontend avc-release -- --branch feat/cinema-engine-v2 --single-branch
 cd avc-release
-bash deploy/android/prepare-owner-release.sh 49143142919 49142097689
+bash deploy/android/prepare-owner-release.sh
 ```
-Se já existe checkout, revise git status e atualize por fast-forward, sem reset. Leia o plano apt antes de confirmar. Nenhuma instalação automática é feita pelo script. O JDK 17 usa a API HexFormat do assinador; Python 3.10 usa hash incremental. Chave e senha permanecem no host, nunca nos secrets GitHub por padrão. A senha de backup GPG é independente. Copie o backup GPG e checksum para armazenamento privado fora da VM.
-A assinatura local gera APK, manifesto assinado e assetlinks.json. Preparação sem publicação. O único arquivo de associação que pode ser compartilhado é assetlinks.json (certificado público). A publicação exige autorização expressa. Preserve MP4, ZIP, projetos salvos no servidor antes da eventual desinstalação inicial.
-Para novas versões use IDs do mesmo workflow Android e versão crescente. Nunca substitua a chave. Não publique uma versão inferior; rollback do app exige nova versão assinada de código corrigido.
-
-## Referência histórica (procedimento anterior, não seguir requisitos antigos)
-# Primeira publicação definitiva — procedimento consolidado
-Nenhum comando abaixo executa migrations ou publica automaticamente. Preserve o APK instalado até salvar os projetos no servidor e exportar vídeos/ZIP para a galeria. Uma desinstalação inicial será necessária se o certificado debug diferir do definitivo; depois mantenha com.petherson.avc e a mesma chave.
-## 1. Uma sessão Termius para preparar tudo
-Em uma máquina confiável x86_64 (a VM Oracle somente se compatível e com espaço), verifique os pré-requisitos: git, gh, JDK 21 (java/keytool), GPG, OpenSSL, Python 3.11+, curl, unzip, sha256sum. Se algum faltar, instale pelos repositórios oficiais da distribuição; não instale emulador, Android Studio ou Gradle na VM. Exemplo de diagnóstico: `command -v gh java keytool gpg openssl python3 curl unzip git; df -h "$HOME"; uname -m`. Não execute instaladores de terceiros. O script exige pelo menos 1,5 GiB livres e pede confirmação antes de baixar ferramentas Android oficiais verificadas. O GH CLI pode ser instalado conforme https://cli.github.com/manual/installation; autentique pelo fluxo oficial `gh auth login` (nunca cole token no chat).
-Em HOME, se o repositório não estiver clonado:
-    gh repo clone pethersonzada/ai-video-creator-frontend avc-release -- --branch feat/cinema-engine-v2 --single-branch
-    cd avc-release
-Se já existir, revise o diretório, mantenha alterações locais e atualize explicitamente via git fetch / checkout da revisão aprovada. Não use reset destrutivo.
-Execute o script na revisão revisada, substituindo os IDs pelos workflows aprovados:
-    bash deploy/android/prepare-owner-release.sh RUN_ANDROID RUN_BACKEND
-Ele verifica branch e status de build, espaço, dependências e checksum; baixa apenas artefatos privados; solicita a senha sem eco; provisiona chave PKCS12 somente se não existir, cria/valida backup GPG; assina offline e prepara manifesto, assetlinks.json e pacote do backend. Não envia chave ao GitHub, não inicia outro servidor. Guarde backup criptografado e SHA256SUMS fora da VM, senha em gerenciador. Nunca publique a pasta inteira.
-## 2. Janela autorizada (não executada pelo script)
-Revise pacote backend e deploy/CANDIDATE-RUNBOOK.md, incluindo 005, 006 e nova 007_account_identity.sql. Preserve configuração, chaves, PostgreSQL, backups criptografados e rollback. Execute com uma única instância. Confirme /ready, /api/auth/capabilities, CORS e autenticação. Caddy: valide fragmento antes de recarregar; publique somente APK e manifesto via publish-release.py --publish após aprovação, com docroot separado e permissões restritas. Frontend: publique somente a associação do certificado definitivo e callback HTTPS no domínio Vercel após autorização. Confirme GET 200 sem redirecionamento com app-links.py --verify. O APK e o manifesto são públicos por design; repositórios e dados continuam privados.
-## 3. Homologação física
-Instale o APK definitivo, teste usuário antigo ou e-mail novo, Google pelo navegador externo, retorno verificado, login após reabrir, logout, expiração. Confira versão e atualização N→N+1 com mesma chave. Exporte MP4/ZIP antes da transição do debug. Não declare stable antes de testar BYOK real e galeria. Não use chave CI como associação definitiva.
-
-## Referência técnica e opções anteriores
-# Publicação Android candidata — intervenção única do proprietário
-A produção permanece intocada. Chave privada, senhas, Google e BYOK nunca devem ser colados no chat. O APK de debug já instalado tem certificado diferente: exporte MP4/ZIP e salve projetos/manifestos no backend antes de remover uma única vez o debug. OPFS, Keystore e sessões locais podem ser apagados pela desinstalação. Instale a primeira versão definitiva e mantenha a mesma chave e identidade com.petherson.avc nas próximas.
-## 1. Termius (VM ou máquina confiável)
-Com os utilitários keytool (JDK), gpg, openssl e GitHub CLI, autentique o gh por fluxo oficial. Obtenha a branch privada feat/cinema-engine-v2 com gh repo clone ou gh repo view. Em uma pasta contendo o checkout revisado execute:
-    bash deploy/android/provision-owner-key.sh
-O script gera PKCS12 somente se não existir, solicita senha sem eco, verifica cópia GPG por restauração e opcionalmente envia a chave/senha diretamente ao ambiente android-signing. Primeiro configure no GitHub o ambiente protegido (restrição de branch/revisão e secrets; se o plano não suporta proteção necessária, use assinatura offline). Não envie o backup ao GitHub. Mantenha cópia .gpg e SHA256 fora da VM e a senha em gerenciador. Não use shell tracing. Não há criação de chave pelo agente.
-## 2. Build definitivo
-Use workflow android-owner-sign.yml com variável AVC_ANDROID_API_URL apontando para HTTPS aprovado e AVC_VERSION_BASE=1000 ou superior à maior versão instalada; nunca reduza a base. GitHub workflow_dispatch pode exigir definição no branch padrão: se ainda não disponível sem merge, use build unsigned do workflow candidato e assine offline com sign-candidate.sh, depois make-update-manifest.py. A partir da primeira versão definitiva, mantenha uma única sequência crescente; não misture numerações de workflows. Valide SHA256SUMS, assinatura e fingerprint com certificado público owner-cert.der. O manifesto assinado (payload + signature Base64, RSA SHA256) inclui identidade, versão, URL fixada, hash, certificado, tamanho, data, changelog, contrato mínimo, Android mínimo, crítico e canal. A chave privada não entra no APK nem nos artefatos.
-## 3. Publicação autorizada
-Após aprovação separada do proprietário, faça backup/rollback do backend conforme deploy/CANDIDATE-RUNBOOK.md do backend e atualize o único serviço existente. Não rode renderização na VM. Confirme /ready release cinema-production-v1. Aplique fragmento Caddy somente após revisar configuração e validar com caddy validate; recarregue apenas sob autorização. Use caminho de publicação /srv/avc-android-updates, root/admin escreve e Caddy lê. Não habilite directory browsing. O APK e manifesto são públicos por design para recuperação deslogada; nenhum repositório, arquivo de configuração, código-fonte completo, chave ou dado privado fica acessível. O APK contém necessariamente os ativos compilados.
-    python3 deploy/android/publish-release.py DIRETORIO_DO_ARTEFATO --certificate ~/.avc-android-signing/owner-cert.der
-Verificação sem publicação por padrão. Após autorização específica acrescente --publish. Copia APK imutável por hash, publica manifesto por rename por último, rejeita assinatura errada/downgrade, limita disco a 512 MiB. Caddy serve Range para retomar downloads. A assinatura APK é verificada pelo build e no cliente; o publicador verifica assinatura do manifesto e hash do APK, não substitui apksigner.
-## 4. OAuth
-Copie somente assetlinks.json gerado com certificado definitivo para web/public/.well-known/assetlinks.json, preserve callback HTTPS registrado /oauth-google.html e publique frontend apenas depois de aprovar alteração Vercel. Valide GET 200 application/json sem redirecionamentos, fingerprint e package; no Android 12+ exija verified. A implementação bloqueia Google se o domínio não foi verificado. Em versões antigas a API de diagnóstico não existe; teste em aparelho. Não autorize Google dentro da WebView. Login por senha permanece.
-## 5. Atualizador
-Verifica ao abrir e a cada 6 h enquanto o app está em primeiro plano. Não é tarefa Android em segundo plano, não usa root, não força instalação silenciosa. Download automático é opt-in, Wi-Fi padrão. Cache parcial por hash, Range estrito, sem redirecionamentos; SHA256 + certificado + packageName + versionCode + versão mínima do backend verificados. Instalação solicitada via PackageInstaller com confirmação nativa; se permissão de fontes desconhecidas faltar abre configuração oficial. UI modal bloqueia novas operações até cancelar/concluir. FLAG_SECURE mantido; não é proteção contra toda captura possível. Canal stable não pode instalar versão inferior à experimental. Em caso de falha, retome download ou instale APK definitivo manualmente sem desinstalar. Não prometa instalação autônoma fora das condições do Android.
-## 6. Evidência e homologação
-O teste CI usa apenas certificados descartáveis. Teste físico: primeira instalação definitiva, login por senha, Google externo + retorno, reabra app, expiração, logout; configure BYOK pela interface, gere projeto, exporte para galeria; interrompa download e retome; atualize N→N+1 com mesma chave e confira dados locais. Rejeite versão adulterada, assinatura distinta e downgrade. Não registre token, chave ou senha. Só então autorize stable.
-
-## Alternativa sem merge e sem deployment
-Se workflow_dispatch não estiver disponível, proprietário pode autorizar um único commit com release/android-sign-request.json contendo channel (experimental ou stable), changelog e requestId único. O workflow só é executado nesse caminho e branch, no ambiente android-signing. Não criei pedido de assinatura real. Configure proteção do ambiente antes; sem ela, assine offline. Para baixar e verificar artefato privado pelo gh, execute bash deploy/android/fetch-signed-release.sh RUN_ID; acrescente --publish somente após autorização e configuração Caddy. Para preparar assetlinks exclusivamente com certificado público execute python3 deploy/android/app-links.py ~/.avc-android-signing/owner-cert.der --prepare; após publicação Vercel autorizada use --verify. Não faça commit de chave privada, e não use o certificado descartável de CI.
-
-## Assinatura offline simplificada (preferida se GitHub Free não oferece ambiente protegido)
-Com SDK build-tools 35.0.0 instalado (não é necessário instalar emulador nem compilar na VM), gh autenticado e chave provisionada, execute `bash deploy/android/sign-offline-candidate.sh RUN_ID DIRETORIO_NOVO experimental 'Descrição da versão'`. Verifica o artefato privado, assina com senha digitada uma vez, produz manifesto e valida a assinatura. Não altera serviços. Mantenha a sequência do mesmo workflow candidato e não misture com a base 1000 do workflow proprietário. Para publicar use publish-release.py com aprovação explícita. Esta opção evita guardar chave privada nos secrets do GitHub.
+Se checkout existe, use git status e git pull --ff-only na branch correta; não use reset. Se Java aponta para versão antiga, ajuste PATH da sessão para JDK 17. O script verifica versões, espaço, workflows e checksum, baixa o APK unsigned 0.1.0-exp.18 e backend 40ad51a, baixa scripts de manutenção fixados por revisão e Git blob, gera chave PKCS12 se inexistente, testa backup GPG, assina e gera manifesto/assetlinks. Senha sem eco; GPG pede senha independente. Chave permanece na VM. Não armazene secrets no GitHub por padrão. Backup .gpg e checksum devem ser copiados para fora da VM.
+Resultado em ~/.avc-candidates/android-49143142919-backend-49142097689. Compartilhe apenas assetlinks.json ou fingerprint público para preparação do domínio, nunca a chave.
+## Etapa B: diagnóstico read-only
+```bash
+release="$HOME/.avc-candidates/android-49143142919-backend-49142097689"
+sudo bash "$release/maintenance/candidate-preflight.sh"
+```
+Verifica serviço, memória, banco, RLS, fila, formato da chave BYOK, configuração Google e CORS sem mostrar valores. Acesso SSH direto não está disponível ao agente; operação existente é restrita.
+## Etapa C: somente após autorização expressa e revisão do diagnóstico
+O backend usa apenas um serviço existente; janela exige fila vazia e backup. Script de ativação exige confirmação local ATIVAR-40ad51a e valida hash exato, backup criptografado/restauração isolada no mesmo PostgreSQL (banco até 128 MiB, 2 GiB de disco livre), migrações, CORS, prontidão e rollback de código/configuração. Nenhuma mudança Caddy/Vercel.
+```bash
+sudo bash "$release/maintenance/activate-candidate.sh" "$release/backend"
+```
+Apenas depois de backend aprovado:
+```bash
+sudo bash deploy/android/publish-owner-release.sh "$release/android" "$HOME/.avc-android-signing/owner-cert.der"
+```
+Exige PUBLICAR-ANDROID, verifica assinatura, publica APK por hash, manifesto assinado e fragmento Caddy validado. Confere HTTPS e Range, restaura Caddyfile se falhar. Apenas os APKs e manifestos são públicos; nunca publique pasta inteira. Primeira instalação usa APK definitivo. Após aprovação do domínio, publique assetlinks.json com fingerprint definitivo e callback HTTPS no frontend; GET 200 JSON sem redirects, Android verified e login real. Não associe debug. Preserve autenticação por senha.
+## Próximas versões
+Use somente o mesmo workflow Android e versionCode maior. Assinatura offline: AVC_BUILD_TOOLS=/usr/bin bash deploy/android/sign-offline-candidate.sh RUN_ID NOVO_DIRETORIO experimental 'Changelog'. Após autorização, publique com publisher. Não gere chave nova. APK rollback exige versão maior com código corrigido; nunca downgrade. Canal stable só após homologação física. Não force instalação silenciosa; PackageInstaller usa confirmação nativa. Consulta de update funciona deslogado; nenhuma chave GitHub embutida.
+## Limites e evidências
+Emulador 49143717033 instalou APK mas UIAutomator retornou apenas WebView, não comprovou tela nem upgrade. Não retire FLAG_SECURE para contornar. Use aparelho físico. Assinatura definitiva, autorização, Google, BYOK e atualização N→N+1 física permanecem dependentes do proprietário. Veja FIRST-VIDEO.md.

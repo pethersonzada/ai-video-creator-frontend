@@ -4,8 +4,9 @@ set +x
 set -euo pipefail
 umask 077
 [[ -t 0 ]] || { echo 'Execute pelo Termius em um terminal interativo.';exit 1; }
-front_run="${1:?ID do workflow Android aprovado}"
-back_run="${2:?ID do workflow backend aprovado}"
+front_run="${1:-49143142919}"
+back_run="${2:-49142097689}"
+[[ "$back_run" == 49142097689 ]] || { echo "O ativador local está fixado no backend 40ad51a; revise uma nova versão antes de mudar o ID.";exit 1; }
 [[ "$front_run" =~ ^[0-9]+$ && "$back_run" =~ ^[0-9]+$ ]]
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 for cmd in gh git java javac keytool gpg openssl python3 sha256sum df apksigner aapt zipalign; do
@@ -34,6 +35,17 @@ mkdir -p "$release/backend"
 trap 'echo "Preparação incompleta em $release; não publique. Preserve a chave e revise antes de tentar novamente."' ERR
 gh run download "$back_run" --repo pethersonzada/ai-video-creator-backend --name integrated-backend-candidate --dir "$release/backend"
 (cd "$release/backend";sha256sum -c SHA256SUMS)
+[[ "$(cat "$release/backend/revision.txt")" == 40ad51aecee7ff38e49bc6485f4bcc185ecce427 ]]
+printf "%s  %s\n" 7fa5ae36cb6f26953a85ee8ec0fcaf1cbe849d49223446a8265606f136071549 "$release/backend/backend-candidate.tar" | sha256sum -c
+mkdir -p "$release/maintenance"
+backend_ref=e0729f0b3a50cfe4de5e1bcd1ba5d7e6a444da0a
+for file in candidate-preflight.sh activate-candidate.sh CANDIDATE-RUNBOOK.md;do
+ gh api -H "Accept: application/vnd.github.raw+json" "repos/pethersonzada/ai-video-creator-backend/contents/deploy/$file?ref=$backend_ref" > "$release/maintenance/$file"
+done
+[[ "$(git hash-object "$release/maintenance/candidate-preflight.sh")" == c4e3b94bf85ed903b105f82f24a6ed8373d6c61a ]]
+[[ "$(git hash-object "$release/maintenance/activate-candidate.sh")" == f8323fd4f57b18343520855a0d8611d2deb0654a ]]
+[[ "$(git hash-object "$release/maintenance/CANDIDATE-RUNBOOK.md")" == a396da91cac2c78e0e8174711232cde4f788233a ]]
+for file in "$release/maintenance/"*.sh;do bash -n "$file";done
 # No database dump, migrations or service changes before owner approval.
 read -rs -p "Senha forte da chave Android (16+ caracteres): " AVC_STORE_PASSWORD;echo
 export AVC_STORE_PASSWORD
