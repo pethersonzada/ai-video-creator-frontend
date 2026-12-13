@@ -61,15 +61,15 @@ try{
  await assertCold();
  report.tests.push('private startup despite optional native bridge failures and unavailable WebGL; no canvas or engine request');
  const login=page.locator('[data-login]');
- const loginCapture=page.locator('[data-auth-recovery] [data-screen-capture]');
+ const loginCapture=page.locator('[data-auth-capture] [data-screen-capture]');
  await loginCapture.waitFor();await loginCapture.check();
- await page.waitForFunction(()=>document.querySelector('[data-login] input[name=password]').readOnly && !document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled);
+ await page.waitForFunction(()=>document.querySelector('[data-login] input[name=password]').readOnly && !document.querySelector('[data-auth-capture] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,true);assert.equal(captureProtected,false);
  await login.locator('[name=password]').click();
  await page.waitForFunction(()=>!document.querySelector('[data-login] input[name=password]').readOnly);
  assert.equal(captureProtected,true);
  await loginCapture.uncheck();
- await page.waitForFunction(()=>!document.querySelector('[data-auth-recovery] [data-screen-capture]').disabled);
+ await page.waitForFunction(()=>!document.querySelector('[data-auth-capture] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
 
  await login.locator('[name=username]').fill('pessoa@example.test');
