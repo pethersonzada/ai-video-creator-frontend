@@ -35,6 +35,17 @@ timeout 10s "$java" -version
 timeout 10s ffmpeg -hide_banner -decoders > emulator-evidence/host-decoders.log 2>&1
 grep -Eq '[[:space:]]h264[[:space:]]' emulator-evidence/host-decoders.log
 grep -Eq '[[:space:]]aac[[:space:]]' emulator-evidence/host-decoders.log
+# Reclaim unused preinstalled toolchains only on the disposable GitHub-hosted Linux VM.
+# Keep Java, Android, Python, Node, and all system dependencies untouched.
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  for unused in /usr/share/dotnet /usr/local/lib/android/sdk/ndk; do
+    if [[ -d "$unused" && ! -L "$unused" ]]; then
+      du -sh "$unused" || true
+      sudo rm -rf -- "$unused"
+    fi
+  done
+  sudo apt-get clean
+fi
 df -h | tee emulator-evidence/host-disk.log
 free -m | tee emulator-evidence/host-memory.log
 lscpu | tee emulator-evidence/host-cpu.log
