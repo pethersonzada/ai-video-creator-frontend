@@ -1,0 +1,37 @@
+{
+  "candidate": {
+    "version": "0.1.0-exp.27",
+    "commit": "70836efa0c75c03eb2aafeb9a0b0ef8fd417a492",
+    "run_id": 49161051144,
+    "apk_job": 151229788460,
+    "artifacts": [
+      {
+        "id": 16695594492,
+        "name": "android-private-candidate",
+        "sha256": "d4ad076fc651062ac41a4315df2e2cfc793b543b7864d4662c7ac31b38511b19"
+      },
+      {
+        "id": 16696471250,
+        "name": "android-instrumentation",
+        "sha256": "d2864869e27f35bbca681ec57bf74d0f5b5cda4d10f7b45c59b5cedc2e286637"
+      }
+    ]
+  },
+  "existing_successful_runs": {
+    "native_auth": 49161051164,
+    "browser_smoke": 49161051183,
+    "distribution_security": 49161051136
+  },
+  "recovery": {
+    "run_id": 49165647471,
+    "commit": "a4b474c58d96fdb167a0804d04e8b5b8aad6dfd9",
+    "supervisor_blob": "d7a82748793d74924cdad8b987da8866e44d9db7",
+    "previous_failed_run": 49164903272,
+    "status": "pending",
+    "report_artifact": null
+  },
+  "publication": {
+    "authorized": false,
+    "reason": "Mandatory emulator result pending. Existing Oracle gate requires same-run emulator success; no source revision relabeling or bypass permitted."
+  }
+}
