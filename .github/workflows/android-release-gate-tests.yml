@@ -1,0 +1,20 @@
+name: Android release gate tests
+on:
+  push:
+    branches: [feat/cinema-engine-v2]
+    paths: ['deploy/android/automation/**','.github/workflows/android-release-gate-tests.yml']
+permissions:
+  contents: read
+jobs:
+  gate-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n deploy/android/automation/sign-local
+          cd deploy/android/automation
+          python3 -m py_compile publish.py
+          python3 -m unittest -v test_publish
