@@ -1,0 +1,38 @@
+name: Art proof (silent visual comparison)
+on:
+  push:
+    branches: [feat/cinema-art-proof]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/art-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
+          node studio/cinema-art-review.mjs
+          for style in hybrid expressive; do
+            ffmpeg -hide_banner -loglevel error -framerate 30 -i ../art-proof/$style/frame-%03d.png -c:v libx264 -pix_fmt yuv420p -vf pad=406:720 -movflags +faststart ../art-proof/$style.mp4
+            ffprobe -v error -show_streams -show_format -of json ../art-proof/$style.mp4 > ../art-proof/$style-probe.json
+            ffmpeg -v error -i ../art-proof/$style.mp4 -f null -
+            rm -r ../art-proof/$style
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cinema-art-proof
+          path: art-proof/
+          retention-days: 14

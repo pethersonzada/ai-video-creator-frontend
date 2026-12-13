@@ -81,14 +81,27 @@ function bind(base, geometry, material, bones) {
   return mesh;
 }
 
-export function makeArm(base, side, material) {
-  const shoulder = bone(base, side * .30, 1.69);
+export function makeArm(base, side, material, shoulderWidth=.30) {
+  const shoulder = bone(base, side * shoulderWidth, 1.69);
   const elbow = bone(shoulder, 0, -ARM.upper);
   const wrist = bone(elbow, 0, -ARM.lower);
   const sleeveMesh = bind(base, sleeve, material, [shoulder, elbow, wrist]);
   return { shoulder, elbow, wrist, sleeveMesh };
 }
 
+// Continuous skinned digits, not stacked spheres. Cached bind meshes share geometry.
+const digitGeometries=new Map();
+export function makeArtDigit(wrist,x,y,z,length,material){
+  let geo=digitGeometries.get(length);
+  const hinge=length*.57;
+  if(!geo){
+    geo=skinGeometry([[-.003,.009,.010],[0,.012,.012],[length*.26,.011,.011],[hinge,.0105,.010],[length*.78,.009,.009],[length*.96,.006,.006],[length,0,0]],[[0,0],[hinge,length*.19]],10);
+    geo.userData.shared=true;digitGeometries.set(length,geo);
+  }
+  const digit=bone(wrist,x,y,z),tip=bone(digit,0,-hinge);
+  bind(wrist,geo,material,[digit,tip]);
+  return {digit,tip};
+}
 export function makeLeg(base, side, material, bootMaterial, hipY) {
   const hip = bone(base, side * .151, hipY);
   const knee = bone(hip, 0, -LEG.upper);

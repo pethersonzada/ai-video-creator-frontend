@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { makeArm, makeLeg } from './cinema-skin.js';
+import { makeArm, makeLeg, makeArtDigit } from './cinema-skin.js';
 
 const sphere = new T.SphereGeometry(1, 24, 15);
 const eyeShape = new T.SphereGeometry(1, 16, 12);
@@ -12,6 +12,9 @@ const jacket = lathe([
   [0,-.35],[.242,-.34],[.269,-.275],[.238,-.11],[.239,.03],
   [.302,.17],[.337,.241],[.304,.305],[.204,.348],[.124,.358],[0,.358],
 ]);
+// Original tailored silhouette with a less spherical shoulder cap.
+const tailored = lathe([[0,-.35],[.22,-.34],[.25,-.25],[.214,-.08],[.225,.04],[.285,.17],[.311,.24],[.278,.30],[.19,.348],[.124,.358],[0,.358]],40);
+tailored.userData.shared=true;
 const trousers = lathe([[0,-.18],[.178,-.155],[.246,-.09],[.248,.045],[.226,.16],[0,.17]]);
 const collar = lathe([[.132,-.06],[.186,-.06],[.19,-.018],[.171,.044],[.129,.059],[.132,-.06]]);
 const faceRings = [
@@ -180,7 +183,7 @@ function badge(parent, trim, thread, right) {
   place(patch, box, thread, 0,-.22,.024, .61, .13,.04).rotation.z = .72;
 }
 
-export function createCinemaActor(scene, world, design, illustrated, role) {
+export function createCinemaActor(scene, world, design, illustrated, role, expressive=false) {
   const base = pivot(scene, 0,0,0);
   const profile = design?.profile;
   const secondary = profile ? profile==='keeper' : role === 'brother';
@@ -208,7 +211,14 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
   const hipY = secondary ? 1.03 : 1.015;
 
   place(base, trousers, fabric(pantsColor), 0, 1.08, 0,1,1,.76);
-  place(base, jacket, coat, 0,1.414,0, profile==='keeper' ? 1.13 : secondary ? .97 : 1.035,1,.713);
+  place(base, expressive?tailored:jacket, coat, 0,1.414,0, expressive?(profile==='keeper'?1.11:.96):profile==='keeper' ? 1.13 : secondary ? .97 : 1.035,1,expressive?.77:.713);
+  if(expressive){
+    // Narrow seams and asymmetric folds supply readable tailoring without a noisy surface.
+    for(const side of [-1,1]){
+      brush(base,trim,[[side*.254,1.65,.065],[side*.214,1.48,.117],[side*.187,1.28,.13]],.005);
+      brush(base,lining,[[side*.18,1.31,.157],[side*.11,1.29,.174],[side*.07,1.285,.176]],.004);
+    }
+  }
   place(base, collar, trim, 0,1.751,0,1,1,.80);
   place(base, sphere, skin, 0,1.833,.017,.12,.16,.113);
   brush(base, trim, [[0,1.77,.127],[-.048,1.62,.222],[-.035,1.41,.177],[-.022,1.125,.156]], .009);
@@ -250,6 +260,7 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     profile ? .89 : 1.03,
   );
   if(profile)head.position.y-=.035;
+  if(expressive){head.scale.x*=secondary?.94:.90;head.scale.y*=secondary?1.04:1.10;head.scale.z*=secondary?1.02:.96;}
   const headSkin=place(head, profile ? carvedFace : skull, skin, 0, 0, .021, 1,1,.876);
   const style = design?.hairStyle ?? 'short';
   place(head, hairCap(style), hair, 0,0,0);
@@ -313,7 +324,7 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
   }
 
   const arms = [-1,1].map(side => {
-    const arm = makeArm(base, side, sleeve);
+    const arm = makeArm(base, side, sleeve, expressive?.285:.30);
     const glove = suited || profile==='keeper' ? trim : skin;
     if(profile){
       const cuff=place(arm.wrist,cuffs,lining,0,.033,0);
@@ -322,13 +333,17 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
     }
     const palm = place(arm.wrist, sphere, glove, 0,-.018,0,.067,.094,.047);
     const finger = pivot(arm.wrist, .015,-.04,0);
-    place(finger, sphere, glove, 0,-.054,0,.025,.043,.025);
-    place(arm.wrist, sphere, glove, -side*.044,-.017,.024,.031,.051,.026).rotation.z = side*.4;
+    if(!expressive)place(finger, sphere, glove, 0,-.054,0,.025,.043,.025);
+    let thumb;
+    if(expressive){thumb=makeArtDigit(arm.wrist,-side*.046,-.026,.021,.061,glove);thumb.digit.rotation.z=side*.72;}
+    else place(arm.wrist, sphere, glove, -side*.044,-.017,.024,.031,.051,.026).rotation.z = side*.4;
     const digits=[];
     if(profile){
-      palm.scale.y=.065;
+      palm.scale.y=expressive?.062:.065;
+      if(expressive){palm.scale.x=.052;palm.scale.z=.034;}
       for(let i=0;i<4;i++){
-        const x=side*(i*.026-.038);
+        const x=side*(i*(expressive?.023:.026)-(expressive?.0345:.038));
+        if(expressive){digits.push(makeArtDigit(arm.wrist,x,-.061,.008,[.067,.077,.072,.056][i],glove));continue;}
         const digit=pivot(arm.wrist,x,-.061,.016);
         digit.rotation.z=side*(i-1.4)*.08;
         const length=[.039,.046,.043,.031][i];
@@ -338,8 +353,8 @@ export function createCinemaActor(scene, world, design, illustrated, role) {
         digits.push({digit,tip});
       }
     }
-    return { ...arm, palm, finger,digits };
+    return { ...arm, palm, finger,digits,thumb };
   });
   const legs = [-1,1].map(side => makeLeg(base, side, pants, leather, hipY));
-  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, headSkin,lipEdge,profile, skinned:true };
+  return { base, head, arms, legs, eyes, irises, eyebrows, mouth, smile, teeth, headSkin,lipEdge,profile, expressive, skinned:true };
 }

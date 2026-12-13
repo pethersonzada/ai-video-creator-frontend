@@ -6,7 +6,8 @@
       "feat/byok-accounts": false,
       "feat/google-oidc": false,
       "feat/impeccable-ux-overhaul": false,
-      "feat/cinema-engine-v2": false
+      "feat/cinema-engine-v2": false,
+      "feat/cinema-art-proof": false
     }
   },
   "rewrites": [

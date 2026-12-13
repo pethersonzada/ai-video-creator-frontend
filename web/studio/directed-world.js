@@ -313,6 +313,14 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
   const onGround = !track.tilt && track.position.every(([, position]) => Math.abs(position[1]) < .001);
   const stride = rig.skinned && onGround && locomotion ? strideAt(track.position,u,pose) : null;
   const stationary = rig.skinned && onGround && ['stand','listen','reach'].includes(pose);
+  // Feet are sampled before the body shifts. Contacts remain in world coordinates.
+  const anchors=rig.expressive&&stationary&&!track.left&&!track.right?[-1,1].map(side=>rig.base.localToWorld(new T.Vector3(side*.166,.15,.048))):null;
+  if(anchors){
+    const sway=.027*Math.sin(time*1.7+phase)+.022*body.action;
+    rig.base.position.add(new T.Vector3(sway,-.012*body.action,0).applyAxisAngle(new T.Vector3(0,1,0),rig.base.rotation.y));
+    rig.base.rotation.z+=sway*.65;
+    rig.head.rotation.z-=sway*.32;
+  }
   const kick = stride ? Math.sin(stride.distance / stride.gait.stride * pi * 2) * stride.strength :
     swimming ? Math.sin(u * 13.5) * .37 : locomotion && !rig.skinned ?
       Math.sin(time * (pose==='run'?14:8)) * (pose==='run'?.64:.35) : 0;
@@ -341,7 +349,7 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
     if (leg.ankle) leg.ankle.rotation.set(0, 0, 0);
     if (stride) groundLeg(rig, leg, plantedFoot(stride,side,rig.base.rotation.y,new T.Vector3()));
     if (stationary) {
-      const foot = rig.base.localToWorld(new T.Vector3(side * .166,.15,.048));
+      const foot = anchors?.[index]??rig.base.localToWorld(new T.Vector3(side * .166,.15,.048));
       groundLeg(rig,leg,foot);
     }
     const breath = rig.skinned ? Math.sin(time * 2.05 + index * .32) * .027 : 0;
@@ -396,19 +404,22 @@ function perform(rig, track, u, time, gaze, handTarget, speech) {
     for(const [digitIndex,{digit,tip}] of (arm.digits??[]).entries()){
       const close=hand?.shape==='finger'&&digitIndex===1?0:gripAmount;
       const rest=.16+digitIndex*.065+Math.sin(time*2.1+index+digitIndex*.24)*.04;
-      digit.rotation.x=rest+close*.79;
-      tip.rotation.x=.12+close*.72;
+      const point=rig.expressive&&hand?.shape==='finger'&&digitIndex===1;
+      digit.rotation.x=point?0:rest+close*.79;
+      tip.rotation.x=point?0:.12+close*.72;
+      if(rig.expressive)digit.rotation.z=point?0:side*(digitIndex-1.5)*(.065+.05*(1-close));
     }
+    if(rig.expressive&&arm.thumb){arm.thumb.digit.rotation.x=.25+gripAmount*.5;arm.thumb.tip.rotation.x=.15+gripAmount*.45;}
     const angles={worry:-.35,fear:-.48,focus:.30,surprise:-.12,relief:-.07};
     const browHeight={surprise:.161,fear:.141,worry:.127,focus:.110,relief:.115};
     rig.eyebrows[index].rotation.z=side*T.MathUtils.lerp(angles[track.previousMood]??angles[track.mood]??0,angles[track.mood]??0,transition);
     rig.eyebrows[index].position.y=T.MathUtils.lerp(browHeight[track.previousMood]??(track.previousMood ? .118 : (browHeight[track.mood]??.118)),browHeight[track.mood]??.118,transition);
-    rig.eyes[index].scale.y=face.eye;
+    rig.eyes[index].scale.y=face.eye*(rig.expressive?1+side*.045*Math.sin(time*1.45+phase):1);
     if(acting){
       rig.eyebrows[index].rotation.z+=side*(reaction?-.29:.12)*body.action;
       rig.eyebrows[index].position.y+=body.anticipation*.012+body.action*(reaction?.025:.012)*(index?.72:1);
     }
-    if(rig.irises?.[index]){rig.irises[index].position.x=.007+face.gazeX+eyeTurn*.010;rig.irises[index].position.y=-.003+face.gazeY;}
+    if(rig.irises?.[index]){const glance=rig.expressive?.005*Math.sin(Math.floor((time+phase)*1.9)*2.31):0;rig.irises[index].position.x=.007+face.gazeX+eyeTurn*.010+glance;rig.irises[index].position.y=-.003+face.gazeY;}
   }
   rig.mouth.scale.y=speaking ? .007+speech.open*.038 : acting ? face.mouthY*.47 : face.mouthY;
   rig.mouth.scale.x=speaking ? .047*speech.width : acting ? face.mouthX*.82 : face.mouthX;
@@ -516,7 +527,7 @@ export function createDirectedWorld(canvas, board, width, height, actor, options
   const actors = Object.fromEntries(Object.entries(castDesigns).map(([id,design])=>[
     id, characterStyle === 'legacy' ? actor(scene,board.world,id === 'iris' ? board.character :
       { suit:'#337ccb',skin:'#ae7456',hair:'#24233c',hairStyle:'bob' },true) :
-      createCinemaActor(scene,board.world,design,characterStyle === 'hybrid',id),
+      createCinemaActor(scene,board.world,design,['hybrid','expressive'].includes(characterStyle),id,characterStyle==='expressive'),
   ]));
   const cutouts = options.cutoutFactory ? Object.fromEntries(Object.entries(actors).map(
     ([id,rig])=>[id,options.cutoutFactory(scene,rig,castDesigns[id])])) : null;
