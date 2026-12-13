@@ -4,7 +4,7 @@ set +x
 set -euo pipefail
 umask 077
 [[ -t 0 ]] || { echo 'Execute em terminal interativo confiável.';exit 1; }
-for cmd in keytool gpg openssl;do command -v "$cmd" >/dev/null||{ echo "Instale $cmd antes.";exit 1; };done
+for cmd in java keytool gpg openssl sha256sum;do command -v "$cmd" >/dev/null||{ echo "Instale $cmd antes.";exit 1; };done
 dir="$HOME/.avc-android-signing"
 mkdir -m 700 -p "$dir";chmod 700 "$dir"
 key="$dir/avc-owner.p12"
@@ -34,6 +34,7 @@ cmp -s "$key" "$tmp/restore.p12"||{ echo 'Backup não corresponde à chave.';exi
 echo "Cópia criptografada validada em $dir; transfira .gpg e BACKUP-SHA256SUMS para armazenamento privado fora da VM."
 echo 'Certificado público:'
 openssl x509 -inform DER -in "$dir/owner-cert.der" -noout -fingerprint -sha256
+if [[ "${1:-}" == --offline ]];then exit 0;fi
 read -r -p 'Enviar chave aos secrets do ambiente protegido android-signing já configurado? [s/N] ' answer
 if [[ "$answer" == s || "$answer" == S ]];then
  command -v gh >/dev/null || { echo 'GitHub CLI não instalado. Chave e backup preservados.';exit 1; }

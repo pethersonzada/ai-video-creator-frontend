@@ -1,3 +1,20 @@
+# Primeira publicação definitiva — procedimento consolidado
+Nenhum comando abaixo executa migrations ou publica automaticamente. Preserve o APK instalado até salvar os projetos no servidor e exportar vídeos/ZIP para a galeria. Uma desinstalação inicial será necessária se o certificado debug diferir do definitivo; depois mantenha com.petherson.avc e a mesma chave.
+## 1. Uma sessão Termius para preparar tudo
+Em uma máquina confiável x86_64 (a VM Oracle somente se compatível e com espaço), verifique os pré-requisitos: git, gh, JDK 21 (java/keytool), GPG, OpenSSL, Python 3.11+, curl, unzip, sha256sum. Se algum faltar, instale pelos repositórios oficiais da distribuição; não instale emulador, Android Studio ou Gradle na VM. Exemplo de diagnóstico: `command -v gh java keytool gpg openssl python3 curl unzip git; df -h "$HOME"; uname -m`. Não execute instaladores de terceiros. O script exige pelo menos 1,5 GiB livres e pede confirmação antes de baixar ferramentas Android oficiais verificadas. O GH CLI pode ser instalado conforme https://cli.github.com/manual/installation; autentique pelo fluxo oficial `gh auth login` (nunca cole token no chat).
+Em HOME, se o repositório não estiver clonado:
+    gh repo clone pethersonzada/ai-video-creator-frontend avc-release -- --branch feat/cinema-engine-v2 --single-branch
+    cd avc-release
+Se já existir, revise o diretório, mantenha alterações locais e atualize explicitamente via git fetch / checkout da revisão aprovada. Não use reset destrutivo.
+Execute o script na revisão revisada, substituindo os IDs pelos workflows aprovados:
+    bash deploy/android/prepare-owner-release.sh RUN_ANDROID RUN_BACKEND
+Ele verifica branch e status de build, espaço, dependências e checksum; baixa apenas artefatos privados; solicita a senha sem eco; provisiona chave PKCS12 somente se não existir, cria/valida backup GPG; assina offline e prepara manifesto, assetlinks.json e pacote do backend. Não envia chave ao GitHub, não inicia outro servidor. Guarde backup criptografado e SHA256SUMS fora da VM, senha em gerenciador. Nunca publique a pasta inteira.
+## 2. Janela autorizada (não executada pelo script)
+Revise pacote backend e deploy/CANDIDATE-RUNBOOK.md, incluindo 005, 006 e nova 007_account_identity.sql. Preserve configuração, chaves, PostgreSQL, backups criptografados e rollback. Execute com uma única instância. Confirme /ready, /api/auth/capabilities, CORS e autenticação. Caddy: valide fragmento antes de recarregar; publique somente APK e manifesto via publish-release.py --publish após aprovação, com docroot separado e permissões restritas. Frontend: publique somente a associação do certificado definitivo e callback HTTPS no domínio Vercel após autorização. Confirme GET 200 sem redirecionamento com app-links.py --verify. O APK e o manifesto são públicos por design; repositórios e dados continuam privados.
+## 3. Homologação física
+Instale o APK definitivo, teste usuário antigo ou e-mail novo, Google pelo navegador externo, retorno verificado, login após reabrir, logout, expiração. Confira versão e atualização N→N+1 com mesma chave. Exporte MP4/ZIP antes da transição do debug. Não declare stable antes de testar BYOK real e galeria. Não use chave CI como associação definitiva.
+
+## Referência técnica e opções anteriores
 # Publicação Android candidata — intervenção única do proprietário
 A produção permanece intocada. Chave privada, senhas, Google e BYOK nunca devem ser colados no chat. O APK de debug já instalado tem certificado diferente: exporte MP4/ZIP e salve projetos/manifestos no backend antes de remover uma única vez o debug. OPFS, Keystore e sessões locais podem ser apagados pela desinstalação. Instale a primeira versão definitiva e mantenha a mesma chave e identidade com.petherson.avc nas próximas.
 ## 1. Termius (VM ou máquina confiável)
