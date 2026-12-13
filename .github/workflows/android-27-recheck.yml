@@ -22,7 +22,8 @@ jobs:
         timeout-minutes: 1
         run: |
           grep -Fxq 'ZERO-BUDGET-CONFIRMED' deploy/android/ci/recheck-27.approval
-          git hash-object deploy/android/ci/run_emulator.py
+          test "$(git hash-object deploy/android/ci/run_emulator.py)" = "d7a82748793d74924cdad8b987da8866e44d9db7"
+          mkdir -p emulator-evidence
           python3 -m unittest discover -s deploy/android/ci -p 'test_supervisor.py' -v
       - name: Host dependencies, resources and KVM preflight
         timeout-minutes: 5
