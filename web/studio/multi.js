@@ -52,7 +52,7 @@ function el(tag,text,parent){
 export function mountProviderPanel(parent,api,onDisconnect){
   const panel=el('details',undefined,parent);el('summary','Provedores de IA (privado)',panel);
   el('p','Orçamento monetário: US$ 0. Cadastre apenas chaves de contas gratuitas dedicadas, sem cobrança. Os modelos são restritos à lista revisada. O ChatGPT aguarda autorização.',panel);
-  const message=el('p','Conecte o token do proprietário para consultar.',panel);message.setAttribute('role','status');
+  const message=el('p','Entre na sua conta para consultar.',panel);message.setAttribute('role','status');
   const area=el('div',undefined,panel);
   const benchmarks=el('div',undefined,panel);
   const refresh=el('button','Consultar provedores',panel);refresh.type='button';
@@ -89,7 +89,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
       save.onclick=()=>run(async()=>{
         const k=key.value;key.value='';
         await api('/api/ai/providers/'+p.id,{key:k,models:models.filter(x=>x[1].checked).map(x=>x[0]),enabled:enabled.checked,free_attested:free.checked,rpm:Number(rpm.value),rpd:Number(rpd.value),trial_until:expiry?.value?expiry.value+':00Z':null});
-        message.textContent='Configuração salva. A chave não é retornada pelo servidor.';await load();
+        message.textContent='Configuração salva. A chave não é retornada pelo servidor. Deixe em branco para preservar a existente.';await load();
       });
       const test=el('button','Testar modelo selecionado',box);test.type='button';
       test.onclick=()=>run(async()=>{

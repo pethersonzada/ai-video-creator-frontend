@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "internal-sprint-final": false,
-      "feat/multiprovider-zero": false
+      "feat/multiprovider-zero": false,
+      "feat/byok-accounts": false
     }
   },
   "rewrites": [

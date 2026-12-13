@@ -1,5 +1,6 @@
 import './style.css';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
+import {createAccountClient} from './account.js';
 let aiRequest;
 import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
@@ -232,7 +233,7 @@ kind.addEventListener('change', () => {
   get('codex-controls').hidden = true;
   get('multi-controls').hidden = kind.value!=='multi';
   get('assisted-input').hidden = kind.value!=='assisted';
-  if(kind.value==='multi'){get('mode-hint').textContent='IA real no backend. Configure o token e os provedores privados antes de gerar.';return;}
+  if(kind.value==='multi'){get('mode-hint').textContent='IA real no backend. Entre na sua conta e configure seus provedores antes de gerar.';return;}
   if(kind.value==='assisted'){get('mode-hint').textContent='Importação textual com ações reutilizáveis, sem IA externa.';return;}
   if (kind.value === 'codex') { get('mode-hint').textContent = 'O Codex dirige as cenas; o motor local renderiza o MP4.'; authAction(false); return; }
   get('mode-hint').textContent = kind.value === 'facts'
@@ -256,97 +257,96 @@ try {
 }
 
 const projectApi = import.meta.env.VITE_API_URL || location.origin;
-if (projectApi) {
-  const endpoint = new URL(projectApi, location.origin);
-  if (endpoint.protocol === 'https:' || endpoint.origin === location.origin) {
-    const library = document.createElement('section');
-    library.innerHTML = `<h2>Projetos privados</h2>
-      <label>Token do proprietário <input type="password" autocomplete="off"></label>
-      <button type="button">Carregar projetos</button>
-      <button type="button">Salvar storyboard</button>
-      <label>Projeto salvo <select></select></label>
-      <button type="button">Abrir projeto</button>
-      <button type="button">Desconectar</button>
-      <p role="status"></p>
-      <p data-connection role="status">Verificando conexão com o servidor…</p>`;
-    form.after(library);
-    const token = library.querySelector('input');
-    const projects = library.querySelector('select');
-    const message = library.querySelector('p');
-    const connection = library.querySelector('[data-connection]');
-    fetch(new URL('/ready', endpoint), {
-      credentials: 'omit',
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-    }).then(async response => {
-      const readiness = response.ok && (await response.json()).status === 'ready';
-      connection.textContent = readiness ? 'Servidor conectado.' : 'Servidor indisponível.';
-    }).catch(() => {
-      connection.textContent = 'Servidor inacessível por este endereço.';
-    });
-    const [loadButton, saveButton, openButton, disconnectButton] = library.querySelectorAll('button');
-    let ownerToken='',disconnectAI;
-    aiRequest=async(path,body)=>{
-      if(token.value.trim()){ownerToken=token.value.trim();token.value='';}
-      if(!ownerToken)throw Error('Informe o token do proprietário.');
-      const r=await fetch(new URL(path,endpoint),{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+ownerToken,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
-      if(!r.ok){let detail;try{detail=(await r.json()).detail}catch{}throw Error(typeof detail==='string'?detail:'Falha no backend (HTTP '+r.status+').');}
-      return r.json();
-    };
-    mountProviderPanel(library,aiRequest,fn=>{disconnectAI=fn;});
-    disconnectButton.onclick=()=>{disconnectAI?.();ownerToken='';token.value='';projects.replaceChildren();message.textContent='Sessão encerrada.';};
-    async function requestProject(path, data) {
-      const response = await fetch(`${endpoint.href.replace(/\/$/, '')}/api/projects${path}`, {
-        credentials: 'omit',
-        redirect: 'error',
-        signal: AbortSignal.timeout(8000),
-        method: data === undefined ? 'GET' : 'POST',
-        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
-        body: data === undefined ? undefined : JSON.stringify(data),
-      });
-      if (!response.ok) {
-        if (response.status === 401) throw new Error('Token do proprietário inválido.');
-        throw new Error(`Falha ao acessar projetos (HTTP ${response.status}).`);
-      }
-      return response.json();
-    }
-    async function refreshProjects() {
-      const entries = await requestProject('');
-      projects.replaceChildren(...entries.map(entry => new Option(entry.title, entry.id)));
-      message.textContent = entries.length ? 'Projetos carregados.' : 'Ainda não há projetos salvos.';
-    }
-    function onProjectAction(button, action) {
-      button.addEventListener('click', async () => {
-        if (active) return;
-        if(token.value.trim()){ownerToken=token.value.trim();token.value='';}
-        if (!ownerToken) {
-          message.textContent = 'Informe o token do proprietário.';
-          token.focus();
-          return;
-        }
-        const buttons = [loadButton, saveButton, openButton];
-        buttons.forEach(item => { item.disabled = true; });
-        try {
-          await action();
-        } catch (error) {
-          message.textContent = error.message;
-        } finally {
-          buttons.forEach(item => { item.disabled = false; });
-        }
-      });
-    }
-    onProjectAction(loadButton, refreshProjects);
-    onProjectAction(saveButton, async () => {
-      const storyboard = validateBoard(JSON.parse(editor.value || JSON.stringify(board)));
-      await requestProject('', { title: (storyboard.title?.trim() || theme.value.trim() || 'Storyboard sem título').slice(0, 160), storyboard });
-      await refreshProjects();
-      message.textContent = 'Storyboard salvo.';
-    });
-    onProjectAction(openButton, async () => {
-      if (!projects.value) return;
-      const project = await requestProject('/' + encodeURIComponent(projects.value));
-      const next=validateBoard(project.storyboard);setBoard(next);imported=true;get('clear').disabled=false;
-      message.textContent = 'Storyboard carregado no editor.';
-    });
+try{
+  const endpoint=new URL(projectApi,location.origin);
+  const client=createAccountClient(endpoint);
+  const library=document.createElement('section');
+  library.innerHTML='<h2>Meus projetos</h2><p data-user>Entre na sua conta para salvar e abrir projetos.</p><button type="button" data-settings>Minha conta e provedores</button><button type="button" data-load>Carregar projetos</button><button type="button" data-save>Salvar storyboard</button><label>Projeto salvo <select></select></label><button type="button" data-open>Abrir projeto</button><p role="status" data-message></p>';
+  form.after(library);
+  const settings=document.createElement('section');
+  settings.className='account-settings';settings.hidden=true;
+  settings.innerHTML='<button type="button" data-back>Voltar ao estúdio</button><h1>Minha conta</h1><p class="hint">Cada conta usa somente suas próprias credenciais e projetos. As chaves são enviadas ao backend HTTPS e nunca retornam ao navegador.</p><form data-login><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><button type="submit">Entrar</button></form><details data-register><summary>Criar conta por convite</summary><form data-signup><label>Usuário <input name="username" autocomplete="username" minlength="3" maxlength="40" required></label><label>Senha (mínimo 12 caracteres) <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Convite ou token inicial do proprietário <input name="invite" type="password" autocomplete="off" required></label><button type="submit">Criar conta</button></form></details><div data-private hidden><p data-identity></p><button type="button" data-logout>Sair da conta</button><button type="button" data-invite hidden>Gerar convite de 24 horas</button><p data-code></p><div data-providers></div><details><summary>Meu histórico de consumo</summary><button type="button" data-usage>Atualizar histórico</button><div data-history></div></details></div><p role="status" aria-live="polite" data-status></p>';
+  document.querySelector('main').append(settings);
+  const controls=document.querySelector('.controls'),stage=document.querySelector('.stage');
+  const sel=library.querySelector('select'),msg=library.querySelector('[data-message]');
+  const notice=settings.querySelector('[data-status]'),privateArea=settings.querySelector('[data-private]');
+  const login=settings.querySelector('[data-login]'),signup=settings.querySelector('[data-signup]');
+  const registration=settings.querySelector('[data-register]');
+  const invite=settings.querySelector('[data-invite]'),code=settings.querySelector('[data-code]');
+  const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
+  let disconnectPanel,account,busy=false;
+  function view(show){if(active||busy)return;settings.hidden=!show;controls.hidden=stage.hidden=show;if(show)settings.scrollIntoView({block:'start'});}
+  library.querySelector('[data-settings]').onclick=()=>view(true);
+  settings.querySelector('[data-back]').onclick=()=>view(false);
+  function resetPrivate(){
+    disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';
+    sel.replaceChildren();account=undefined;
+    privateArea.hidden=true;login.hidden=registration.hidden=false;
+    library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
+    // Prevent the next account on the same device from inheriting a private board or export.
+    clearMovie();kind.value='assisted';theme.value=PHONE_TITLE;get('script').value=PHONE_SCRIPT;
+    get('assisted-input').hidden=false;get('multi-controls').hidden=true;
+    setBoard(phonePilot());imported=true;
   }
-}
+  aiRequest=async(path,body)=>{
+    try{return await client.api(path,body)}
+    catch(e){if(account&&!client.hasSession()){resetPrivate();notice.textContent='Sessão expirada. Entre novamente.';}throw e;}
+  };
+  function showAccount(info){
+    account=info;login.hidden=registration.hidden=true;privateArea.hidden=false;
+    library.querySelector('[data-user]').textContent='Conta: '+info.username;
+    settings.querySelector('[data-identity]').textContent='Sessão de '+info.username;
+    invite.hidden=!info.admin;
+    providers.replaceChildren();
+    mountProviderPanel(providers,aiRequest,fn=>{disconnectPanel=fn;}).open=true;
+  }
+  for(const [form,mode] of [[login,'login'],[signup,'register']]){
+    form.onsubmit=async e=>{
+      e.preventDefault();if(busy||active)return;busy=true;
+      const button=form.querySelector('button');button.disabled=true;
+      const data=Object.fromEntries(new FormData(form));
+      form.reset();
+      try{showAccount(await client.authenticate(mode,data));notice.textContent='Conta conectada.'}
+      catch(error){notice.textContent=error.message}
+      finally{busy=false;button.disabled=false;}
+    };
+  }
+  settings.querySelector('[data-logout]').onclick=async()=>{
+    if(active||busy)return;busy=true;disconnectPanel?.();
+    try{await client.logout();notice.textContent='Sessão encerrada.'}
+    catch{notice.textContent='Sessão apagada deste navegador; não foi possível confirmar revogação no servidor.'}
+    finally{resetPrivate();busy=false;}
+  };
+  invite.onclick=async()=>{try{const result=await aiRequest('/api/auth/invite',{});code.textContent='Convite (uso único): '+result.invite;notice.textContent='Compartilhe apenas com a pessoa convidada.'}catch(e){notice.textContent=e.message}};
+  settings.querySelector('[data-usage]').onclick=async()=>{
+    try{
+      const rows=await aiRequest('/api/ai/usage');history.replaceChildren();
+      for(const row of rows){
+        const p=document.createElement('p');
+        p.textContent=new Date(row.created_at).toLocaleString('pt-BR')+' · '+row.provider+' / '+row.model+' · '+row.status+' · '+(row.input_tokens??'—')+' / '+(row.output_tokens??'—')+' tokens';
+        history.append(p);
+      }
+      if(!rows.length)history.textContent='Nenhuma chamada registrada.';
+    }catch(e){notice.textContent=e.message}
+  };
+  async function refreshProjects(){
+    const entries=await aiRequest('/api/projects');
+    sel.replaceChildren(...entries.map(p=>new Option(p.title,p.id)));
+    msg.textContent=entries.length?'Projetos carregados.':'Nenhum projeto salvo.';
+  }
+  function action(selector,fn){library.querySelector(selector).onclick=async()=>{
+    if(active||busy)return;busy=true;
+    try{await fn()}catch(e){msg.textContent=e.message}finally{busy=false}
+  };}
+  action('[data-load]',refreshProjects);
+  action('[data-save]',async()=>{
+    const storyboard=validateBoard(JSON.parse(editor.value||JSON.stringify(board)));
+    await aiRequest('/api/projects',{title:storyboard.title.slice(0,160),storyboard});
+    await refreshProjects();msg.textContent='Storyboard salvo.';
+  });
+  action('[data-open]',async()=>{
+    if(!sel.value)return;
+    const project=await aiRequest('/api/projects/'+encodeURIComponent(sel.value));
+    setBoard(validateBoard(project.storyboard));imported=true;get('clear').disabled=false;msg.textContent='Projeto carregado.';
+  });
+}catch(error){status(error.message);}

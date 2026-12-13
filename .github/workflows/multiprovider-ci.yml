@@ -1,7 +1,7 @@
 name: Multiprovider studio validation
 on:
   push:
-    branches: [feat/multiprovider-zero]
+    branches: [feat/byok-accounts]
 permissions:
   contents: read
 jobs:
