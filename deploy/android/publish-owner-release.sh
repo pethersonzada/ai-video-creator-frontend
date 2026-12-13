@@ -9,7 +9,8 @@ origin=https://137-131-243-114.sslip.io
 curl -fsS --max-time 8 "$origin/ready" | python3 -c 'import sys,json;assert json.load(sys.stdin)=={"status":"ready","release":"cinema-production-v1"}'
 curl -fsS --max-time 8 "$origin/api/auth/capabilities" | python3 -c 'import sys,json;assert json.load(sys.stdin)["emailRegistration"] is True'
 (cd "$release";sha256sum -c SHA256SUMS)
-apksigner verify --verbose --print-certs "$release/ai-video-creator.apk" > /dev/null
+fingerprint="$(apksigner verify --verbose --print-certs "$release/ai-video-creator.apk" | awk '/Signer #1 certificate SHA-256 digest:/{print $NF}')"
+[[ "$fingerprint" == "$(sha256sum "$cert" | cut -d' ' -f1)" ]]
 python3 "$here/publish-release.py" "$release" --certificate "$cert"
 read -r -p 'Digite PUBLICAR-ANDROID para publicar APK e manifesto HTTPS: ' answer
 [[ "$answer" == PUBLICAR-ANDROID ]] || exit 1
@@ -22,7 +23,7 @@ backup="/var/backups/ai-video-creator/caddy-$stamp"
 install -d -m 0700 "$backup"
 cp -p "$config" "$backup/Caddyfile"
 temp="$(mktemp /etc/caddy/.avc-release.XXXXXX)"
-changed=0;success=0
+changed=0;success=0;checkdir=""
 cleanup(){
  code=$?
  set +e
@@ -31,6 +32,7 @@ cleanup(){
   systemctl reload caddy || echo 'Rollback Caddy requer intervenção local.'
  fi
  rm -f "$temp"
+ if [[ -n "$checkdir" ]];then rm -rf "$checkdir";fi
  exit "$code"
 }
 trap cleanup EXIT
@@ -60,8 +62,8 @@ if ! cmp -s "$temp" "$config";then
  mv -T "$temp" "$config"
  systemctl reload caddy
 fi
-channel="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["channel"])' "$release/manifest-readable.json")"
-apk_url="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["url"])' "$release/manifest-readable.json")"
+channel="$(python3 -c 'import base64,json,sys;print(json.loads(base64.b64decode(json.load(open(sys.argv[1]))["payload"]))["channel"])' "$release/manifest.json")"
+apk_url="$(python3 -c 'import base64,json,sys;print(json.loads(base64.b64decode(json.load(open(sys.argv[1]))["payload"]))["url"])' "$release/manifest.json")"
 # Use authenticated manifest for values (verified before publication); no arbitrary URLs.
 [[ "$channel" == experimental || "$channel" == stable ]]
 [[ "$apk_url" =~ ^https://137-131-243-114\.sslip\.io/android-updates/apk/[0-9a-f]{64}\.apk$ ]]

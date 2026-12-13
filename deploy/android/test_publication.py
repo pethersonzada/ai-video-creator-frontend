@@ -32,7 +32,8 @@ class Publication(unittest.TestCase):
    sign(m);self.assertEqual(invoke(publish=True).returncode,0)
    self.assertEqual((root/"apk"/(sha+".apk")).read_bytes(),original)
    self.assertEqual((root/"experimental/manifest.json").read_bytes(),manifest.read_bytes())
-   self.assertNotEqual(invoke(publish=True).returncode,0)
+   self.assertEqual(invoke(publish=True).returncode,0) # idempotent retry of exact signed bytes
+   sign(dict(m,changelog="Changed same version"));self.assertNotEqual(invoke(publish=True).returncode,0)
    sign(dict(m,versionCode=99));self.assertNotEqual(invoke(publish=True).returncode,0)
    sign(dict(m,versionCode=101,versionName="0.1.0-test.101"));self.assertEqual(invoke(publish=True).returncode,0)
    self.assertEqual(json.loads(base64.b64decode(json.loads((root/"experimental/manifest.json").read_bytes())["payload"]))["versionCode"],101)

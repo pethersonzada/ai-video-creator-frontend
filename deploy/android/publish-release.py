@@ -43,7 +43,7 @@ with (root.parent/".avc-android-publish.lock").open("a") as lock:
  target=channel/"manifest.json"
  if target.exists():
   old=json.loads(base64.b64decode(json.loads(target.read_bytes())["payload"]))
-  check(m["versionCode"]>old["versionCode"],"Non-monotonic publication")
+  check(m["versionCode"]>old["versionCode"] or (m["versionCode"]==old["versionCode"] and target.read_bytes()==manifest.read_bytes()),"Non-monotonic publication")
  files=root/"apk";files.mkdir(mode=0o755,exist_ok=True)
  dest=files/(m["sha256"]+".apk")
  if not dest.exists():
