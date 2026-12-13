@@ -32,4 +32,29 @@ class GateTests(unittest.TestCase):
         data,_=self.fixture()
         with tempfile.TemporaryDirectory() as d,patch.object(p,"get",return_value=io.BytesIO(data)),self.assertRaises(RuntimeError):
             p.fetch_apk("fixture",{"commit":"a"*40},{"id":123,"digest":"sha256:"+"0"*64},pathlib.Path(d))
+
+    def test_approval_requires_exact_successful_candidate(self):
+        commit="a"*40
+        approval={"run_id":100,"commit":commit,"decision":"PUBLICAR-ANDROID"}
+        def mock_api(path,token):
+            base={"head_sha":commit,"head_branch":p.BRANCH,"head_repository":{"full_name":p.REPO}}
+            if path=="/actions/runs/200":
+                return dict(base,head_sha="b"*40,path=".github/workflows/android-publish-approved.yml",event="push",actor={"login":p.OWNER},triggering_actor={"login":p.OWNER},status="in_progress")
+            if path.startswith("/commits/"):
+                return {"commit":{"message":"PUBLICAR-ANDROID"},"files":[{"filename":"deploy/android/approval.json"}]}
+            if path=="/actions/runs/100":
+                return dict(base,path=".github/workflows/android-candidate.yml",status="completed",conclusion="success")
+            if "/jobs?" in path:return {"jobs":[{"name":"apk","conclusion":"success"},{"name":"emulator","conclusion":emulator}]}
+            if "/workflows/452443493/" in path:return {"workflow_runs":[dict(base,conclusion="success")]}
+            if "/workflows/452624939/" in path:return {"workflow_runs":[dict(base,conclusion="success")] if native else []}
+            if "/artifacts?" in path:return {"artifacts":[{"id":321,"name":"android-private-candidate","expired":False,"size_in_bytes":123,"digest":"sha256:"+"c"*64}]}
+            raise AssertionError(path)
+        for emulator,native,ok in [("success",True,True),("failure",True,False),("success",False,False)]:
+            with self.subTest(emulator=emulator,native=native),patch.object(p,"api",side_effect=mock_api),patch.object(p,"get",return_value=io.BytesIO(json.dumps(approval).encode())):
+                if ok:
+                    result,artifact=p.verify_approval({"approval_run":200},"fixture")
+                    self.assertEqual(result,approval);self.assertEqual(artifact["id"],321)
+                else:
+                    with self.assertRaises(RuntimeError):p.verify_approval({"approval_run":200},"fixture")
+
 if __name__=="__main__":unittest.main()
