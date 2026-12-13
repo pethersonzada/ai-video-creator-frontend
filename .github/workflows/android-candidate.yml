@@ -28,6 +28,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
           bash android-source/prepare.sh
+          cp ../deploy/android/ci/CodecProbe.java android/app/src/androidTest/java/com/petherson/avc/CodecProbe.java
           cd android
           ./gradlew --no-daemon :capacitor-cordova-android-plugins:dependencyInsight --configuration debugAndroidTestRuntimeClasspath --dependency kotlin-stdlib
           ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest assembleRelease
@@ -68,6 +69,7 @@ jobs:
           python3 web/android-source/make-update-manifest.py "$tmp/signed/ai-video-creator.apk" "$tmp/proof.p12" "$tmp/signed" --changelog 'CI fixture only, never publish'
           cp "$tmp/signed/manifest.json" android-artifacts/fixture-manifest.json
           keytool -exportcert -keystore "$tmp/proof.p12" -alias avc-owner -storepass:env AVC_STORE_PASSWORD -file "$tmp/cert.der"
+          cp "$tmp/cert.der" android-instrumentation/fixture-cert.der
           openssl x509 -inform DER -in "$tmp/cert.der" -pubkey -noout > "$tmp/public.pem"
           python3 - "$tmp" <<'PY'
           import pathlib,base64,json,sys
@@ -79,6 +81,9 @@ jobs:
           cp "$tmp/signed/manifest-readable.json" android-artifacts/fixture-manifest-readable.json
           cp "$tmp/signed/signing.txt" android-artifacts/signing-procedure-test.txt
           printf '%s\n' 'PASS: owner-signing procedure with disposable CI-only certificate; no owner key used.' > android-artifacts/signing-procedure-status.txt
+      - name: Bind instrumentation artifacts to build
+        run: |
+          (cd android-instrumentation && sha256sum app-debug-androidTest.apk update-n-plus-one.apk wrong-signer.apk fixture-cert.der > instrumentation-SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-private-candidate
@@ -95,74 +100,43 @@ jobs:
       cancel-in-progress: true
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Host resources and KVM access
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          mkdir -p emulator-evidence
+          uname -a | tee emulator-evidence/host-kernel.log
+          df -h | tee emulator-evidence/host-disk.log
+          free -m | tee emulator-evidence/host-memory.log
+          lscpu | tee emulator-evidence/host-cpu.log
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod 660 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
       - name: Install Android emulator SDK
-        run: bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+        timeout-minutes: 6
+        run: |
+          bash web/android-source/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          command -v ffprobe
+          command -v ffmpeg
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-private-candidate
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-instrumentation
-      - name: Boot Android emulator and verify private login
-        run: |
-          set -euo pipefail
-          echo no | avdmanager create avd --force --name avc-ci --package "system-images;android-35;google_apis;x86_64"
-          accel=off
-          if [ -e /dev/kvm ]; then
-            sudo chmod 666 /dev/kvm
-            if emulator -accel-check > emulator-accel.log 2>&1; then accel=on; fi
-          fi
-          printf 'accel=%s\n' "$accel" >> emulator-accel.log
-          emulator -avd avc-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel "$accel" > emulator-boot.log 2>&1 &
-          pid=$!
-          trap 'adb logcat -d -t 400 > emulator-logcat.log 2>&1 || true; tail -n 80 emulator-boot.log || true; kill "$pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 150); do
-            kill -0 "$pid" || { echo "Emulator exited before boot"; exit 1; }
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
-            sleep 4
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb install -r ai-video-creator-test.apk
-          adb shell 'run-as com.petherson.avc sh -c "mkdir -p files; echo retained > files/upgrade-proof.txt"'
-          if adb install -r wrong-signer.apk > emulator-wrong-signer.log 2>&1; then echo 'Incompatible signature accepted'; exit 1; fi
-          grep -q 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' emulator-wrong-signer.log
-          adb install -r update-n-plus-one.apk
-          test "$(adb shell run-as com.petherson.avc cat files/upgrade-proof.txt | tr -d '\r')" = retained
-          adb shell dumpsys package com.petherson.avc | grep -E 'versionCode=|versionName=' > emulator-version.log
-          if adb install -r ai-video-creator-test.apk > emulator-downgrade.log 2>&1; then echo 'Downgrade accepted'; exit 1; fi
-          grep -q 'INSTALL_FAILED_VERSION_DOWNGRADE' emulator-downgrade.log
-          adb shell am start -n com.petherson.avc/.MainActivity
-          sleep 15
-          adb shell uiautomator dump /sdcard/window.xml
-          adb pull /sdcard/window.xml emulator-login.xml
-          grep -q 'Acesse seu estúdio privado.' emulator-login.xml
-          ! grep -q 'Qual é a sua próxima história' emulator-login.xml
-          adb shell "am start -a android.intent.action.VIEW -d 'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid&code=invalid' -p com.petherson.avc"
-          sleep 4
-          adb shell uiautomator dump /sdcard/window.xml
-          adb pull /sdcard/window.xml emulator-invalid-return.xml
-          grep -q 'Acesse seu estúdio privado.' emulator-invalid-return.xml
-          adb install -r app-debug-androidTest.apk
-          adb shell am instrument -w com.petherson.avc.test/com.petherson.avc.CodecProbe | tee emulator-codec.log
-          grep -q 'INSTRUMENTATION_CODE: 0' emulator-codec.log
-          adb exec-out run-as com.petherson.avc cat cache/codec-proof.mp4 > emulator-codec.mp4
-          test -s emulator-codec.mp4
-          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; fi
-          ffprobe -v error -show_streams -show_format -of json emulator-codec.mp4 > emulator-codec.json
-          ffmpeg -v error -xerror -i emulator-codec.mp4 -f null -
-          python3 -c 'import json;d=json.load(open("emulator-codec.json"));v,a=next(x for x in d["streams"] if x["codec_type"]=="video"),next(x for x in d["streams"] if x["codec_type"]=="audio");assert v["codec_name"]=="h264" and a["codec_name"]=="aac" and v["width"]==320 and v["height"]==576 and 2.8<float(d["format"]["duration"])<3.3'
+      - name: Mandatory infrastructure, application, update and audiovisual tests
+        timeout-minutes: 11
+        run: python3 -u deploy/android/ci/run_emulator.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: android-emulator-evidence
-          path: |
-            emulator-*.xml
-            emulator-*.log
-            emulator-*.mp4
-            emulator-*.json
+          path: emulator-evidence/
           retention-days: 14
+          if-no-files-found: error
