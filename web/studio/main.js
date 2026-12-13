@@ -500,7 +500,7 @@ try{
   const providers=settings.querySelector('[data-providers]'),history=settings.querySelector('[data-history]');
   let disconnectPanel,account,busy=false,googleEnabled=false,linked=false,enrollment=null;
   const auth=mountAuthScreens(settings,{isSignedIn:()=>Boolean(account),isBusy:()=>busy||Boolean(active),onCancelEnroll:()=>{enrollment=null;}});
-  // The Android CI gate exercises this private entry in the actual WebView with FLAG_SECURE intact.
+  // Release CI binds the secure WebView, updater resume and authentication checks to this revision.
   // Optional updater failures must never block password authentication.
   try{mountUpdates({parent:preferences,recovery:settings.querySelector('[data-auth-recovery]'),isBusy:()=>Boolean(active||productionPanel?.isBusy?.()||busy)});}catch(error){console.warn('AVC updater initialization:',error?.name||'Error');settings.querySelector('[data-auth-recovery]').textContent='Atualizador indisponível nesta sessão.';}
   client.api('/api/auth/capabilities',undefined,false).then(r=>auth.setCapability(r.emailRegistration)).catch(()=>{});
