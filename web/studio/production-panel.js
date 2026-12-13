@@ -1,0 +1,132 @@
+import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from './production-model.js';
+import {waitJob} from './multi.js';
+const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
+function select(parent,label,choices,value){const wrapper=el('label',label,parent),s=el('select',undefined,wrapper);s.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));s.value=value;return s;}
+function area(parent,label,max,rows=3){const l=el('label',label,parent),t=el('textarea',undefined,l);t.maxLength=max;t.rows=rows;return t;}
+function button(parent,label,fn){const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;}
+export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navigate,validateBoard}){
+  const host=document.querySelector('.home-copy'),panel=el('details',undefined,host);
+  panel.className='production-panel';el('summary','Produção por IA e séries',panel);
+  const body=el('div',undefined,panel);body.className='production-body';
+  el('p','Crie uma ideia inédita, importe um roteiro completo ou planeje uma série. As tarefas usam seus provedores BYOK autorizados.',body).className='hint';
+  const category=select(body,'Categoria',CATEGORIES,'suspense');
+  const ideaBox=el('div',undefined,body);ideaBox.hidden=true;
+  const title=area(ideaBox,'Título',90,1),theme=area(ideaBox,'Tema',90,2),hook=area(ideaBox,'Gancho',250,2),synopsis=area(ideaBox,'Sinopse',1000,4),
+    characters=area(ideaBox,'Personagens',1600,2),structure=area(ideaBox,'Estrutura narrativa',3200,3),art=area(ideaBox,'Direção artística',500,2),ending=area(ideaBox,'Desfecho',500,2),claims=area(ideaBox,'Afirmações a verificar (sem checagem externa)',4800,3);
+  const controls=el('div',undefined,body);controls.className='production-options';
+  const parts=select(controls,'Partes',[1,2,3,4].map(n=>[String(n),String(n)]),'1');
+  const duration=select(controls,'Duração alvo por parte',[30,45,60,75,90].map(n=>[String(n),n+' s']),'60');
+  const genre=select(controls,'Gênero do motor',[['suspense','Suspense'],['adventure','Aventura'],['drama','Drama']],'suspense');
+  const world=select(controls,'Ambiente',[['auto','Automático'],['city','Cidade'],['forest','Floresta'],['ocean','Oceano'],['space','Espaço'],['lab','Laboratório'],['desert','Deserto']],'auto');
+  const narrator=select(controls,'Narrador',[['pm_santa','Santa'],['pf_dora','Dora'],['pm_alex','Alex']],'pm_santa');
+  const fullScript=area(body,'Roteiro próprio completo (opcional; narração sem marcadores)',12000,6);
+  el('p','Formato atual: 9:16, 30 FPS, 720p ou 1080p, áudio e SRT. Render local. Processamento remoto ainda indisponível.',body).className='hint';
+  const feedback=el('p','Entre na conta para usar a produção por IA.',body);feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+  let current=null,selected=0,controller=null,epoch=0,activeIdea=null,loaded=null;
+  const status=s=>{feedback.textContent=s;};
+  const actions=el('div',undefined,body);actions.className='production-actions';
+  const cancel=button(actions,'Cancelar tarefa',()=>controller?.abort());cancel.hidden=true;
+  const saved=select(body,'Séries salvas',[['','Selecione uma série']],'');
+  const seriesBox=el('div',undefined,body);seriesBox.hidden=true;
+  const episode=select(seriesBox,'Episódio',[],'');
+  const canon=el('div',undefined,seriesBox);
+  const script=area(seriesBox,'Narração do episódio',3500,6);
+  const summary=el('p',undefined,seriesBox);
+  const reviewLabel=el('label',undefined,seriesBox),review=el('input',undefined,reviewLabel);review.type='checkbox';reviewLabel.append(' Revisei as afirmações factuais com fontes confiáveis (revisão manual).');
+  const episodeActions=el('div',undefined,seriesBox);episodeActions.className='production-actions';
+  const seriesStatus=el('p',undefined,seriesBox);seriesStatus.className='hint';
+  const allButtons=[];
+  function sync(){
+    const e=current?.manifest?.episodes[selected];
+    seriesBox.hidden=!e;
+    if(e){
+      episode.replaceChildren(...current.manifest.episodes.map((x,i)=>new Option((i+1)+'. '+x.plan.title+(x.approved?' · aprovado':x.board?' · storyboard pronto':''),String(i))));
+      episode.value=String(selected);script.value=e.plan.script;script.disabled=e.approved;
+      summary.textContent=e.plan.arc+' · '+e.plan.ending+' · Continuidade: '+e.plan.continuity;
+      canon.textContent=current.manifest.outline.cast.map(p=>p.name+' · '+p.voiceId+' · '+p.hairStyle).join(' / ');
+      reviewLabel.hidden=!factual(current.manifest.category);review.checked=current.manifest.factual_review;
+      seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard');
+      for(const b of episodeActions.querySelectorAll('[data-edit]'))b.disabled=!!controller||e.approved;
+      open.disabled=!!controller||!e.board;
+      prev.disabled=next.disabled=!!controller||current.manifest.episodes.some(x=>x.approved);
+    }
+    for(const b of allButtons)b.disabled=!!controller;
+    cancel.hidden=!controller;
+  }
+  function signed(){if(!isSignedIn())throw Error('Entre na conta e configure um provedor autorizado.');if(isBusy())throw Error('Finalize a operação do estúdio primeiro.');}
+  async function task(fn){
+    if(controller)return;
+    const gen=epoch;
+    try{signed();controller=new AbortController();sync();await fn(controller.signal,gen);}
+    catch(e){if(gen===epoch)status(controller?.signal.aborted?'Tarefa cancelada.':e.message);}
+    finally{if(gen===epoch){controller=null;sync();}}
+  }
+  async function save(manifest,gen){
+    if(gen!==epoch)throw Error('Sessão alterada.');
+    const old=current;
+    const data=await api('/api/production/series'+(old?'/'+encodeURIComponent(old.id):''),{revision:old?.revision??0,manifest});
+    if(gen!==epoch)throw Error('Sessão alterada.');
+    current=data;sync();
+    return data;
+  }
+  async function list(gen){
+    const rows=await api('/api/production/series');
+    if(gen!==epoch)return;
+    saved.replaceChildren(new Option('Selecione uma série',''),...rows.map(r=>new Option(r.title,r.id)));
+    if(current)saved.value=current.id;
+  }
+  async function generate(req,signal){
+    const result=await waitJob(api,req,status,signal,'/api/production/jobs');
+    if(result.result?.operation!==req.operation||!result.result.production)throw Error('Resposta de produção inválida.');
+    return result.result.production;
+  }
+  function add(parent,label,fn,edit=false){const b=button(parent,label,()=>task(fn));if(edit)b.dataset.edit='';else if(parent!==episodeActions)allButtons.push(b);return b;}
+  add(actions,'Surpreenda-me',async(signal,gen)=>{
+    const idea=await generate({operation:'idea',category:category.value,history:activeIdea?[activeIdea.title]:[]},signal);
+    if(gen!==epoch)return;
+    activeIdea=idea;ideaBox.hidden=false;title.value=idea.title;theme.value=idea.theme;hook.value=idea.hook;synopsis.value=idea.synopsis;characters.value=idea.characters.join('\n');structure.value=idea.structure.join('\n');art.value=idea.art_direction;ending.value=idea.ending;claims.value=idea.claims.join('\n');
+    status(factual(category.value)?'Ideia gerada. Afirmações ainda não verificadas.':'Ideia inédita recebida do provedor.');
+  });
+  add(actions,'Usar tema da ideia no estúdio',async()=>{
+    if(!activeIdea)throw Error('Gere uma ideia primeiro.');
+    const input=document.getElementById('idea');input.value=theme.value;input.dispatchEvent(new Event('input'));document.getElementById('home-method').value='multi';status('Tema transferido ao compositor.');
+  });
+  add(actions,'Planejar e salvar produção',async(signal,gen)=>{
+    if(current)throw Error('Selecione Nova produção antes de criar outra.');
+    const topic=(activeIdea?theme.value:document.getElementById('idea').value).trim();
+    if(topic.length<3)throw Error('Informe o tema no compositor ou gere uma ideia.');
+    const req={operation:'outline',category:category.value,theme:topic,script:fullScript.value.trim(),parts:Number(parts.value),duration:Number(duration.value),narrator:narrator.value,genre:genre.value,world:world.value,
+      brief:activeIdea?[title.value,hook.value,synopsis.value,characters.value,structure.value,art.value,ending.value,claims.value].join('\n').slice(0,8000):''};
+    const outline=await generate(req,signal);
+    if(gen!==epoch)return;
+    selected=0;await save(makeManifest(outline,req.category,req.duration,crypto.getRandomValues(new Uint32Array(1))[0]),gen);await list(gen);status('Produção salva. Revise o roteiro e gere cada storyboard.');
+  });
+  add(actions,'Nova produção',async()=>{current=null;loaded=null;selected=0;saved.value='';status('Nova produção. O projeto anterior continua salvo.');});
+  add(actions,'Atualizar séries',async(_signal,gen)=>{await list(gen);status('Séries atualizadas.');});
+  saved.onchange=()=>{if(saved.value)task(async(_signal,gen)=>{const data=await api('/api/production/series/'+encodeURIComponent(saved.value));if(gen===epoch){current=data;selected=0;loaded=null;sync();status('Produção recuperada.');}});};
+  episode.onchange=()=>{selected=Number(episode.value);sync();};
+  add(episodeActions,'Salvar narração',async(_signal,gen)=>{await save(editEpisode(current.manifest,selected,{script:script.value}),gen);status('Narração salva; gere novamente o storyboard deste episódio.');},true);
+  add(episodeActions,'Gerar storyboard deste episódio',async(signal,gen)=>{
+    const index=selected,base=script.value.trim()===current.manifest.episodes[index].plan.script?current.manifest:editEpisode(current.manifest,index,{script:script.value});
+    const outline=base.outline,board=await generate({operation:'episode',category:base.category,theme:outline.title,duration:base.duration,parts:base.episodes.length,narrator:outline.narratorVoice,world:outline.world,genre:outline.genre,outline,episode:index},signal);
+    validateBoard(board);
+    await save(editEpisode(base,index,{board}),gen);status('Storyboard salvo apenas neste episódio.');
+  },true);
+  const open=add(episodeActions,'Abrir prévia e editar no estúdio',async()=>{
+    const e=current.manifest.episodes[selected];if(!e.board)throw Error('Storyboard ainda não gerado.');
+    loadBoard(e.board);loaded={id:current.id,episode:e.id,revision:current.revision};navigate();status('Storyboard carregado no estúdio.');
+  });
+  add(episodeActions,'Salvar edição do estúdio',async(_signal,gen)=>{
+    const e=current.manifest.episodes[selected];if(!loaded||loaded.id!==current.id||loaded.episode!==e.id||loaded.revision!==current.revision)throw Error('Abra novamente este episódio antes de salvar a edição.');
+    const next=sourceBoard(readBoard());validateBoard(next);
+    await save(editEpisode(current.manifest,selected,{board:next}),gen);loaded.revision=current.revision;status('Edição salva no episódio.');
+  },true);
+  add(episodeActions,'Aprovar e bloquear episódio',async(_signal,gen)=>{
+    const m=structuredClone(current.manifest);if(factual(m.category))m.factual_review=review.checked;
+    await save(editEpisode(m,selected,{approved:true}),gen);status('Episódio aprovado e bloqueado.');
+  },true);
+  const prev=add(episodeActions,'Mover para cima',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,-1),gen);selected=Math.max(0,old-1);});
+  const next=add(episodeActions,'Mover para baixo',async(_signal,gen)=>{const old=selected;await save(reorder(current.manifest,old,1),gen);selected=Math.min(current.manifest.episodes.length-1,old+1);});
+  function reset(){epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));status('Entre na conta para usar a produção por IA.');sync();}
+  return {reset,connected(){status('Conta conectada. Use os provedores configurados.');}};
+}

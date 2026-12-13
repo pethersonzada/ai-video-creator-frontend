@@ -1,12 +1,13 @@
 import './style.css';
 import './refinement.js';
+import {mountProduction} from './production-panel.js';
 import { mountWorkspace } from './workspace.js';
 import {compileAI,waitJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
-let aiRequest;
+let aiRequest, productionPanel;
 import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
@@ -526,6 +527,7 @@ try{
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     syncAccount(false);
+    productionPanel?.reset();
     privateArea.hidden=true;googlePrivate.hidden=true;linked=false;confirm.reset();settings.querySelector('[data-photo]').removeAttribute('src');settings.querySelector('[data-google-profile]').textContent='';cancelEnroll();
     library.querySelector('[data-user]').textContent='Entre na sua conta para salvar e abrir projetos.';
     // Prevent the next account on the same device from inheriting a private board or export.
@@ -539,6 +541,7 @@ try{
   };
   function showAccount(info){
     syncAccount(true);
+    productionPanel?.connected();
     selectSettings(0);
     account=info;login.hidden=registration.hidden=googlePublic.hidden=true;enroll.hidden=true;privateArea.hidden=false;
     library.querySelector('[data-user]').textContent='Conta: '+info.username;
@@ -675,3 +678,5 @@ try{
   });
 }catch(error){status(error.message);}
 
+
+productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:()=>document.body.dataset.account==='signed-in',isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard});

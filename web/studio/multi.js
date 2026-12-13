@@ -24,11 +24,11 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
   signal?.addEventListener('abort',abort,{once:true});
 });
-export async function waitJob(api,body,status,signal){
+export async function waitJob(api,body,status,signal,submitPath='/api/jobs'){
   let job;
   try{
     // Do not abort submission: retain the ID so a cancellation can be persisted.
-    job=await api('/api/jobs',body);
+    job=await api(submitPath,body);
     const deadline=Date.now()+12*60*1000;
     while(Date.now()<deadline){
       signal?.throwIfAborted();
