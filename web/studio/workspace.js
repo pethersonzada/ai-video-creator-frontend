@@ -1,6 +1,6 @@
 const screens = ['inicio', 'estudio', 'projetos', 'conta'];
 
-export function mountWorkspace({ create, projectTab }) {
+export function mountWorkspace({ create, projectTab, studioTab=()=>{} }) {
   const workspace = document.getElementById('workspace');
   const panels = [...workspace.querySelectorAll('[data-screen]')];
   let route, signedIn=false, ready=false;
@@ -19,8 +19,10 @@ export function mountWorkspace({ create, projectTab }) {
       window.scrollTo(0, 0);
       (panels.find(panel => panel.dataset.screen === next)?.querySelector('h1') ?? workspace).focus({ preventScroll: true });
     }
-    if (next === 'projetos' && route !== next) projectTab();
+    const previous=route;
     route = next;
+    if (next === 'projetos' && previous !== next) projectTab();
+    if (next === 'estudio' && previous !== next && signedIn) studioTab();
   }
 
   function navigate(next) {
