@@ -113,7 +113,7 @@ chmod 0644 "$home/.ssh/authorized_keys"
 effective="$(sshd -T -C "user=$account,host=localhost,addr=127.0.0.1")"
 grep -qx 'authorizedkeyscommand none' <<< "$effective"
 grep -qx 'trustedusercakeys none' <<< "$effective"
-grep -Eq '^authorizedkeysfile \.ssh/authorized_keys( \.ssh/authorized_keys2)?
+grep -Fxq 'authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2' <<< "$effective" || grep -Fxq 'authorizedkeysfile .ssh/authorized_keys' <<< "$effective"
 grep -qx 'permituserenvironment no' <<< "$effective"
 grep -qx 'pubkeyauthentication yes' <<< "$effective"
 grep -qx 'usepam yes' <<< "$effective"
@@ -128,23 +128,6 @@ set -e
 as_owner gh secret set AVC_ANDROID_PUBLISH_SSH_KEY --repo "$repo" < "$tmp/transport"
 printf '137.131.243.114 %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" | as_owner gh secret set AVC_ANDROID_PUBLISH_KNOWN_HOSTS --repo "$repo"
 complete=1
-logger -t avc-android-release 'Restricted publisher installed; no APK published'
-echo "Provisioned. Recovery metadata: $backup"
-echo 'No new APK published. Approve only after all authentication checks pass.'
- <<< "$effective"
-grep -qx 'permituserenvironment no' <<< "$effective"
-grep -qx 'pubkeyauthentication yes' <<< "$effective"
-grep -qx 'usepam yes' <<< "$effective"
-# A loopback probe must reject a different command without invoking any signer.
-printf '127.0.0.1 %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > "$tmp/local-known"
-set +e
-ssh -F /dev/null -T -i "$tmp/transport" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/local-known" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=5 "$account@127.0.0.1" diagnostic </dev/null
-rc=$?
-set -e
-[[ "$rc" == 126 ]] || { echo "Restricted command probe failed ($rc); no credential registration."; exit 1; }
-# Register only the dedicated transport credential, using the owner's existing authenticated CLI.
-as_owner gh secret set AVC_ANDROID_PUBLISH_SSH_KEY --repo "$repo" < "$tmp/transport"
-printf '137.131.243.114 %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" | as_owner gh secret set AVC_ANDROID_PUBLISH_KNOWN_HOSTS --repo "$repo"
 logger -t avc-android-release 'Restricted publisher installed; no APK published'
 echo "Provisioned. Recovery metadata: $backup"
 echo 'No new APK published. Approve only after all authentication checks pass.'
