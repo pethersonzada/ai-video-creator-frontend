@@ -1,0 +1,72 @@
+name: Synthetic graphics and voice CPU reference
+on:
+  push:
+    branches: [lab/kaggle-gpu-probe]
+    paths: ['lab/graphics/**','web/visual-review/graphics-lab.mjs','.github/workflows/lab-graphics-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node visual-review/graphics-lab.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graphics-swiftshader-reference
+          path: graphics-lab-output/
+          retention-days: 7
+  blender:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender xvfb xauth
+          mkdir -p graphics-lab-output
+          set -o pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a blender -b -t 4 -P lab/graphics/blender_probe.py -- --engine eevee --device CPU | tee graphics-lab-output/eevee.log
+      - run: |
+          blender -b -t 4 -P lab/graphics/blender_probe.py -- --engine cycles --device CPU | tee graphics-lab-output/cycles.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graphics-blender-cpu-reference
+          path: graphics-lab-output/
+          retention-days: 7
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng
+          python -m venv "$RUNNER_TEMP/voice"
+          "$RUNNER_TEMP/voice/bin/pip" install 'onnxruntime==1.23.2' 'numpy==2.2.6'
+          mkdir -p "$RUNNER_TEMP/voice-assets/onnx" "$RUNNER_TEMP/voice-assets/voices"
+          base=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231
+          for name in onnx/model_quantized.onnx tokenizer.json voices/pf_dora.bin; do curl -fLsS --max-time 120 "$base/$name" -o "$RUNNER_TEMP/voice-assets/$name"; done
+          "$RUNNER_TEMP/voice/bin/python" lab/graphics/voice_probe.py "$RUNNER_TEMP/voice-assets" --device cpu
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graphics-kokoro-cpu-reference
+          path: graphics-lab-output/
+          retention-days: 7
