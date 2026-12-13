@@ -11,7 +11,8 @@ try{
   const req=route.request(),path=new URL(req.url()).pathname,body=req.postDataJSON?.();
   if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers:{'access-control-allow-origin':'http://127.0.0.1:4173','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'}});return}
   let data={ok:true};
-  if(path.endsWith('/auth/login'))data={username:'alice',admin:true,token:'test-session-token'};
+  if(path.endsWith('/auth/google/status'))data={enabled:false};
+  else if(path.endsWith('/auth/login'))data={username:'alice',admin:true,token:'test-session-token'};
   else{
    assert.equal(req.headers().authorization,'Bearer test-session-token');
    if(path.endsWith('/ai/providers'))data={providers:[{id:'openrouter',allowed_models:['openai/gpt-oss-120b:free'],configured:false,enabled:false}],ratings:[]};

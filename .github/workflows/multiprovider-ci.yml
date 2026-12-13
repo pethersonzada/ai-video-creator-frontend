@@ -28,6 +28,7 @@ jobs:
           npm run preview -- --host 127.0.0.1 > /tmp/studio-vite.log 2>&1 &
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/studio.html >/dev/null && break; sleep 1; done
           node studio/byok-browser.mjs
+          node studio/google-browser.mjs
           EXPORT_SHORT=1 EXPORT_MAX_MINUTES=5 node studio/sprint-smoke.mjs
           if ! command -v ffprobe; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffprobe -v error -show_streams -show_format -of json ../sprint-artifacts/export-smoke.mp4 > /tmp/byok-regression.json
