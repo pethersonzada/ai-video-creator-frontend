@@ -71,6 +71,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
       const output=currentMedia(e);
       seriesStatus.textContent='Revisão '+current.revision+' · '+(e.approved?'Aprovado e bloqueado':e.board?'Storyboard disponível':'Roteiro sem storyboard')+(output?' · MP4 nesta sessão'+(output.fallback?' · voz alternativa':''):'');
       exportEpisode.disabled=!!controller||!e.board;
+      generatePending.disabled=!!controller||!current.manifest.episodes.some(x=>!x.approved&&!x.board);
       downloadEpisode.disabled=!!controller||!output;
       downloadZip.disabled=!!controller||!current.manifest.episodes.every(x=>currentMedia(x));
       for(const b of episodeActions.querySelectorAll('[data-edit]'))b.disabled=!!controller||e.approved;
@@ -131,9 +132,10 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   });
   add(actions,'Planejar e salvar produção',async(signal,gen)=>{
     if(current)throw Error('Selecione Nova produção antes de criar outra.');
-    const topic=(activeIdea?theme.value:document.getElementById('idea').value).trim();
+    const sourceScript=fullScript.value.trim();
+    const topic=(activeIdea?theme.value:document.getElementById('idea').value).trim()||(sourceScript.length>=3?'Roteiro próprio':'');
     if(topic.length<3)throw Error('Informe o tema no compositor ou gere uma ideia.');
-    const req={operation:'outline',category:category.value,theme:topic,script:fullScript.value.trim(),parts:Number(parts.value),duration:Number(duration.value),narrator:narrator.value,genre:genre.value,world:world.value,
+    const req={operation:'outline',category:category.value,theme:topic,script:sourceScript,parts:Number(parts.value),duration:Number(duration.value),narrator:narrator.value,genre:genre.value,world:world.value,
       brief:activeIdea?[title.value,hook.value,synopsis.value,characters.value,structure.value,art.value,ending.value,claims.value].join('\n').slice(0,8000):''};
     const outline=await generate(req,signal);
     if(gen!==epoch)return;
@@ -150,6 +152,19 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     validateBoard(board);
     await save(editEpisode(base,index,{board}),gen);status('Storyboard salvo apenas neste episódio.');
   },true);
+  const generatePending=add(episodeActions,'Gerar storyboards pendentes',async(signal,gen)=>{
+    const total=current.manifest.episodes.length;
+    for(let index=0;index<total;index++){
+      if(signal.aborted||gen!==epoch)throw Error('Tarefa cancelada.');
+      const base=current.manifest,e=base.episodes[index];
+      if(e.approved||e.board)continue;
+      const outline=base.outline;
+      status('Gerando episódio '+(index+1)+' de '+total+'...');
+      const board=await generate({operation:'episode',category:base.category,theme:outline.title,duration:base.duration,parts:total,narrator:outline.narratorVoice,world:outline.world,genre:outline.genre,outline,episode:index},signal);
+      validateBoard(board);await save(editEpisode(base,index,{board}),gen);
+    }
+    status('Storyboards pendentes gerados e salvos. Episódios aprovados preservados.');
+  });
   const open=add(episodeActions,'Abrir prévia e editar no estúdio',async()=>{
     const e=current.manifest.episodes[selected];if(!e.board)throw Error('Storyboard ainda não gerado.');
     loadBoard(e.board);loaded={id:current.id,episode:e.id,revision:current.revision};navigate();status('Storyboard carregado no estúdio.');

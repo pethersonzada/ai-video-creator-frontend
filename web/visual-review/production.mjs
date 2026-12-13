@@ -39,9 +39,11 @@ try{
    await panel.getByRole('button',{name:'Surpreenda-me',exact:true}).click();
    await panel.getByText('Ideia inédita recebida do provedor.').waitFor();
    await panel.getByLabel('Partes',{exact:true}).selectOption('2');
+   const originalScript=script+' '+script;
+   await panel.getByLabel('Roteiro próprio completo (opcional; narração sem marcadores)').fill(originalScript);
    await panel.getByRole('button',{name:'Planejar e salvar produção'}).click();
    await panel.getByText('Produção salva.',{exact:false}).waitFor();
-   assert.equal(job.operation,'outline');assert.equal(job.parts,2);
+   assert.equal(job.operation,'outline');assert.equal(job.parts,2);assert.equal(job.script,originalScript);
    await panel.getByLabel('Narração do episódio').fill('Texto alterado sem perda.');
    await panel.getByRole('button',{name:'Salvar narração'}).click();
    await panel.getByText('Narração salva;', {exact:false}).waitFor();
@@ -54,8 +56,9 @@ try{
    assert.ok(saved.manifest.episodes[0].approved);
    const approved=JSON.stringify(saved.manifest.episodes[0]);
    await panel.getByLabel('Episódio',{exact:true}).selectOption('1');
-   await panel.getByRole('button',{name:'Gerar storyboard deste episódio'}).click();
-   await panel.getByText('Storyboard salvo apenas neste episódio.').waitFor();
+   await panel.getByRole('button',{name:'Gerar storyboards pendentes'}).click();
+   await panel.getByText('Storyboards pendentes gerados e salvos. Episódios aprovados preservados.').waitFor();
+   assert.equal(job.episode,1);assert.ok(saved.manifest.episodes[1].board);
    assert.equal(JSON.stringify(saved.manifest.episodes[0]),approved);
    await panel.getByLabel('Cena para regenerar').selectOption('0');
    await panel.getByRole('button',{name:'Regenerar somente a cena selecionada'}).click();
