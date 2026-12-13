@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:390,height:844}});
-let saved=null,oauth=null,finishes=0,logins=0;
+let saved=null,oauth=null,finishes=0,logins=0,engineRequests=0;
+// Intentionally make WebGL unavailable. Authentication must not initialize or fetch the engine.
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 await page.exposeFunction('fixtureSave',v=>{saved=v;});
@@ -11,7 +12,11 @@ await page.exposeFunction('fixtureRead',()=>saved);
 await page.exposeFunction('fixtureClear',()=>{saved=null;});
 await page.exposeFunction('fixtureOpen',v=>{oauth=v;});
 await page.exposeFunction('fixtureTake',state=>{if(oauth?.state!==state)return null;const out={browser:oauth.browser};oauth=null;return out;});
+await page.route('**/assets/composite-*.js',route=>{engineRequests++;return route.abort();});
 await page.addInitScript(()=>{
+  window.__avcCanvasCalls=[];
+  const getContext=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,...args){window.__avcCanvasCalls.push(type);if(String(type).startsWith('webgl'))return null;return getContext.call(this,type,...args);};
   window.Capacitor={isNativePlatform:()=>true,Plugins:{
     AvcNative:{
       readSession:()=>window.fixtureRead(),saveSession:v=>window.fixtureSave(v),clearSession:()=>window.fixtureClear(),clearStoredSession:()=>window.fixtureClear(),
@@ -50,17 +55,20 @@ try{
  await page.goto('http://127.0.0.1:4173/studio.html#estudio');
  await page.locator('body[data-account=signed-out]').waitFor();
  assert.equal(await page.locator('[data-screen=estudio]').isVisible(),false);
- report.tests.push('private startup despite optional native bridge failures');
+ const assertCold=async()=>{assert.equal(engineRequests,0);assert.deepEqual(await page.evaluate(()=>window.__avcCanvasCalls),[]);assert.equal(await page.locator('body').getAttribute('data-preview-state'),'idle');};
+ await assertCold();
+ report.tests.push('private startup despite optional native bridge failures and unavailable WebGL; no canvas or engine request');
  const login=page.locator('[data-login]');
  await login.locator('[name=username]').fill('pessoa@example.test');
  await login.locator('[name=password]').fill('invalid-password-123');
  await login.locator('button[type=submit]').click();
  await page.locator('[data-auth-status]').getByText('Credenciais inválidas.').waitFor();
+ await assertCold();
  await login.locator('[name=password]').fill('fixture-password-123');
  await login.locator('button[type=submit]').click();
  await page.locator('body[data-account=signed-in]').waitFor();
  for(let i=0;i<20&&!saved;i++)await new Promise(r=>setTimeout(r,100));
- assert.equal(saved?.token,'fixture-session');assert.equal(logins,2);
+ assert.equal(saved?.token,'fixture-session');assert.equal(logins,2);await assertCold();
  report.tests.push('traditional login rejected invalid credentials and persisted valid token through mock vault');
  await page.reload();await page.locator('body[data-account=signed-in]').waitFor();assert.equal(logins,2);
  report.tests.push('session restored after reload without password');
@@ -78,7 +86,17 @@ try{
  await page.locator('body[data-account=signed-in]').waitFor();assert.equal(finishes,1);
  await page.evaluate(url=>window.fixtureReturn({url}),callback);
  await page.waitForTimeout(200);assert.equal(finishes,1);
- report.tests.push('native OAuth callback rejects wrong origin/state and replay');
+ await assertCold();
+ report.tests.push('native OAuth callback rejects wrong origin/state and replay without starting renderer');
+ await page.locator('[data-route-link=estudio]').click();
+ await page.locator('body[data-preview-state=failed]').waitFor();
+ assert.ok(engineRequests>0,'Expected private renderer request only after opening studio');
+ await page.locator('[data-route-link=conta]').click();
+ await page.locator('.avc-settings-nav').getByRole('button',{name:/Segurança/}).click();
+ await page.locator('[data-logout]').click();
+ await page.locator('body[data-account=signed-out]').waitFor();assert.equal(saved,null);
+ assert.equal(await page.locator('body').getAttribute('data-preview-state'),'idle');
+ report.tests.push('engine loading failure does not prevent account navigation or logout');
  assert.deepEqual(errors,[]);
  report.status='passed';
 }finally{await browser.close();await fs.mkdir('../native-auth-artifacts',{recursive:true});await fs.writeFile('../native-auth-artifacts/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}
