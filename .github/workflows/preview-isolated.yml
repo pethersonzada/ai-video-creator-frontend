@@ -1,0 +1,65 @@
+name: Isolated installable Android preview (no publication)
+on:
+  push:
+    branches: [fix/preview-isolation]
+    paths: ['apps/android/**','infra/ci/**','.github/workflows/preview-isolated.yml','.github/workflows/mainactivity-recreation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: avc-preview-isolation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: avc-native-gradle-build
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: SDK 35
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/avc-distributions
+          key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+      - name: Build only isolated debug preview
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify installable preview identity and debug signature
+        run: |
+          set -euo pipefail
+          mkdir -p preview-apk
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk preview-apk/avc-isolated-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging preview-apk/avc-isolated-preview.apk > preview-apk/badging.txt
+          grep -F "package: name='com.petherson.avc.nativepreview' versionCode='33'" preview-apk/badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs preview-apk/avc-isolated-preview.apk > preview-apk/signature.txt
+          printf '%s\n' "$GITHUB_SHA" > preview-apk/revision.txt
+          (cd preview-apk; sha256sum avc-isolated-preview.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: avc-isolated-installable-preview
+          path: preview-apk/
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-ui-debug-only
+          path: |
+            apps/android/app/build/outputs/apk/debug/*.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/*.apk
+          retention-days: 7
+  preview-gate:
+    needs: compile
+    uses: ./.github/workflows/mainactivity-recreation.yml
+    with:
+      reuse-compiled-apks: true
+      check-preview-isolation: true

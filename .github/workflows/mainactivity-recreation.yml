@@ -8,6 +8,11 @@ on:
         required: false
         default: false
         type: boolean
+      check-preview-isolation:
+        description: Verify missing local fixture blocks MainActivity
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -95,6 +100,12 @@ jobs:
           test -f "$app"; test -f "$tests"
           adb install "$app"
           adb install "$tests"
+          if [ "${{ inputs.check-preview-isolation }}" = true ]; then
+            timeout 90 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
+            grep -F "OK (1 test)" native-evidence/preview-isolation.txt
+            ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
+            adb exec-out run-as com.petherson.avc.nativepreview cat files/preview-isolation.png > native-evidence/preview-isolation.png
+          fi
           export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
           export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
           (cd "$AVC_BACKEND_CHECKOUT"; exec "$RUNNER_TEMP/avc-api-env/bin/python" "$GITHUB_WORKSPACE/infra/ci/isolated-backend.py") >native-evidence/live-http.log 2>&1 &
