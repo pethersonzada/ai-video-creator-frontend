@@ -9,6 +9,16 @@ const voices=['pf_dora','pm_alex','pm_santa'];
 const clamp=n=>Math.min(14,Math.max(.65,n));
 
 export function atelierFromProduction(input,{episodeId}={}){
+  // The authenticated job endpoint returns a snapshot containing result.production.
+  // A pending or failed job must never be rendered as an example.
+  if(input?.status!==undefined){
+    if(input.status!=='succeeded'||!input.result)throw Error('Tarefa de direção ainda não concluída.');
+    input=input.result;
+  }
+  if(input?.production!==undefined){
+    if(!['episode','scene'].includes(input.operation))throw Error('Resultado não contém direção de cena.');
+    input=input.production;
+  }
   const episodes=input?.episodes;
   const episode=episodes?.find(item=>item.id===episodeId);
   if(episodes&&!episode)throw Error('Selecione um episódio válido.');

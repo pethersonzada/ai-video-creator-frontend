@@ -36,3 +36,46 @@ jobs:
           name: atelier-three-proof-films
           path: atelier-artifacts/
           retention-days: 14
+
+  production-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare local rendering and pinned voice assets
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
+          python3 -m venv /tmp/avc-voice-env
+          /tmp/avc-voice-env/bin/pip install --only-binary=:all: 'onnxruntime==1.23.2' 'onnx==1.19.1' 'numpy==2.2.6' 'scipy==1.15.3'
+          cd web
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node --test atelier/plan.test.mjs
+          assets=/tmp/avc-voice-assets/kokoro
+          mkdir -p "$assets/onnx" "$assets/voices"
+          base=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231
+          for name in onnx/model_quantized.onnx tokenizer.json voices/pf_dora.bin voices/pm_alex.bin voices/pm_santa.bin; do
+            curl -fLsS --retry 2 --max-time 180 "$base/$name" -o "$assets/$name"
+          done
+      - name: Synthesize original voice and render a short production-contract fixture
+        run: |
+          set -euo pipefail
+          mkdir -p production-evidence
+          cd web
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const board={version:2,kind:"fiction",title:"A chave da estação",genre:"suspense",world:"city",duration:15,narratorVoice:"pm_santa",cast:[{id:"joana",name:"Joana",profile:"operator",suit:"#315661",skin:"#b97758",hair:"#282133",hairStyle:"bun",voiceId:"pf_dora"}],scenes:[{label:"Exterior",stage:"relay-yard",shots:[{intent:"Joana observa a luz.",line:"A luz apareceu na estação.",light:"work",speaker:"narrator",camera:{format:"medium",subject:"joana"},actors:[{id:"joana",pose:"listen",mood:"focus",at:[0,0,1]}]}]},{label:"Painel",stage:"relay-control",shots:[{intent:"Joana responde.",line:"Agora sabemos onde procurar.",light:"work",speaker:"joana",camera:{format:"close",subject:"joana"},actors:[{id:"joana",pose:"listen",mood:"relief",at:[0,0,1]}]}]}]};
+            fs.writeFileSync("/tmp/avc-production-board.json",JSON.stringify({status:"succeeded",result:{operation:"episode",production:board}}));'
+          AVC_ATELIER_PYTHON=/tmp/avc-voice-env/bin/python node atelier/render-production.mjs /tmp/avc-production-board.json ../production-evidence/candidate.mp4 /tmp/avc-voice-assets cinema-720 | tee ../production-evidence/render.json
+          /tmp/avc-voice-env/bin/python ../atelier-tools/validate-media.py ../production-evidence/candidate.mp4 --captions ../production-evidence --report ../production-evidence/media.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: atelier-production-contract-fixture
+          path: production-evidence/
+          retention-days: 7

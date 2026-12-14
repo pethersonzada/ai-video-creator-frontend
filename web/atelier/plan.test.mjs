@@ -42,3 +42,13 @@ test('Cinema shots and isolated episode edits map to persistent drawn profiles',
   assert.equal(a.shots[0].voiceId,'pf_dora');
   assert.deepEqual(a.shots[1].cast[0].at,[0,0,0]);
 });
+
+test('authenticated job results are accepted only after direction succeeds',async()=>{
+  const {atelierFromProduction}=await import('./production.js');
+  const board={title:'A luz',version:2,world:'forest',cast:[{id:'ana',voiceId:'pf_dora'}],
+    scenes:[{shots:[{line:'Uma luz surgiu.',actors:[{id:'ana',at:[0,0,0]}]}]}]};
+  const result={operation:'episode',production:board};
+  assert.deepEqual(atelierFromProduction({status:'succeeded',result}),atelierFromProduction(board));
+  assert.throws(()=>atelierFromProduction({status:'running',result}),/não concluída/);
+  assert.throws(()=>atelierFromProduction({operation:'outline',production:board}),/direção/);
+});
