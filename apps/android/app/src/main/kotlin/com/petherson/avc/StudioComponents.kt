@@ -79,14 +79,14 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable internal fun ProductionCover(title:String,detail:String,stage:String?,onClick:()->Unit,poster:androidx.compose.ui.graphics.ImageBitmap?=null,actionLabel:String="Continuar produção") {
     val palette=MaterialTheme.colorScheme
     Surface(color=palette.surfaceContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.heightIn(min=176.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(104.dp).height(188.dp).background(palette.surfaceContainerHigh),contentAlignment=Alignment.Center) {
+        Row(Modifier.heightIn(min=212.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(126.dp).height(224.dp).background(palette.surfaceContainerHigh),contentAlignment=Alignment.Center) {
                 if(poster!=null)androidx.compose.foundation.Image(poster,contentDescription="Frame do vídeo",modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                 else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("Sem vídeo",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)}
             }
             Column(Modifier.weight(1f).padding(end=12.dp,top=12.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 Text(detail,style=MaterialTheme.typography.labelMedium,color=palette.primary)
-                Text(title,style=MaterialTheme.typography.titleLarge,maxLines=3,overflow=TextOverflow.Ellipsis)
+                Text(title,style=MaterialTheme.typography.headlineSmall,maxLines=3,overflow=TextOverflow.Ellipsis)
                 StudioTimeline(stage)
                 PrimaryButton(onClick=onClick,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)){
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text(actionLabel)

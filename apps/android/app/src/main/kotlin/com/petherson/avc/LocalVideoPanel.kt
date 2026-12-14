@@ -115,7 +115,7 @@ internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
     var seekRequest by remember(uri){mutableIntStateOf(0)}
     LaunchedEffect(uri){frames=videoFrames(context,uri)}
     if(fullscreen)Dialog(onDismissRequest={fullscreen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(color=Color(0xFF10131A),modifier=Modifier.fillMaxSize()){
+        Surface(color=StudioMediaTokens.monitor,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.Center){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){IconButton(onClick={fullscreen=false}){Icon(Icons.Default.Close,"Fechar tela cheia",tint=Color.White)}}
                 PlayerMonitor(uri,position,seekRequest,{position=it},true,{},onError)
@@ -136,7 +136,7 @@ internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
                         .clickable(role=Role.Button,onClick={position=frame.timeMs;seekRequest++})
                         .semantics{contentDescription="Ir para "+formatVideoTime(frame.timeMs)},contentAlignment=Alignment.BottomStart){
                         Image(frame.bitmap,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-                        Text(formatVideoTime(frame.timeMs),Modifier.padding(4.dp).background(Color(0xDD10131A)).padding(horizontal=4.dp,vertical=2.dp),
+                        Text(formatVideoTime(frame.timeMs),Modifier.padding(4.dp).background(StudioMediaTokens.timeScrim).padding(horizontal=4.dp,vertical=2.dp),
                             style=MaterialTheme.typography.labelSmall,color=Color.White)
                     }
                 }
@@ -172,7 +172,7 @@ private fun formatVideoTime(ms:Int):String {
     LaunchedEffect(seekRequest,prepared){
         if(prepared&&seekRequest>0)player?.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
     }
-    Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 238.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF10131A)),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 192.dp).clip(MaterialTheme.shapes.small).background(StudioMediaTokens.monitor),contentAlignment=Alignment.Center){
         AndroidView(factory={context->VideoView(context).apply{
             setOnPreparedListener{mp->
                 duration=mp.duration.coerceAtLeast(1);prepared=true

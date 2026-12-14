@@ -277,7 +277,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text("Revise antes de produzir",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Primeiro, o roteiro",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
                 }
@@ -301,7 +301,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("Ideia editável",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Você poderá revisar o roteiro",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

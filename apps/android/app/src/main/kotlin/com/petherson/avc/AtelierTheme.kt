@@ -59,3 +59,8 @@ private val StudioType=Typography(
         shapes=Shapes(extraSmall=RoundedCornerShape(6.dp),small=RoundedCornerShape(8.dp),
             medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(18.dp),extraLarge=RoundedCornerShape(24.dp)),content=content)
 }
+
+internal object StudioMediaTokens {
+    val monitor=Color(0xFF10131A)
+    val timeScrim=Color(0xDD10131A)
+}

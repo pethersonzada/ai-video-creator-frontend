@@ -7,6 +7,10 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
@@ -117,12 +121,18 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             var busy by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf<String?>(null) }
             Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),style=MaterialTheme.typography.headlineSmall)
-            Text(statusLabel(job.status),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-            StudioTimeline(job.stage)
+            val available=media?.get(job.id)!=null
+            val complete=job.status=="succeeded"
+            val label=when { available->"Vídeo disponível";complete&&job.stage=="outline"->"Roteiro pronto para revisão";complete&&job.stage in setOf("episode","scene")->"Storyboard pronto";else->statusLabel(job.status) }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Icon(if(job.errorCode!=null)Icons.Default.Warning else if(complete)Icons.Default.CheckCircle else Icons.Default.Info,null,modifier=Modifier.size(16.dp),tint=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text(label,style=MaterialTheme.typography.labelLarge,color=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+            StudioTimeline(if(available)"render" else job.stage)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(job.errorCode!=null) Text("A etapa foi interrompida. Verifique o provedor ou retome a tarefa.",color=MaterialTheme.colorScheme.error)
             if(job.status in setOf("queued","running")) {
-                SecondaryButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancelar tarefa")}
+                DestructiveButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancelar tarefa")}
             }
             if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Cancelar produção?")},
                 text={Text("O cancelamento será solicitado ao servidor. Sair desta tela não cancela a tarefa.")},
@@ -176,7 +186,6 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                 HorizontalDivider()
             }
             if(production!=null) {
-                Text(production.string("title").ifBlank{"Resultado da etapa"},style=MaterialTheme.typography.titleMedium)
                 val episodes=production["episodes"] as? JsonArray
                 episodes?.forEachIndexed { i,item ->
                     val ep=item as? JsonObject
@@ -278,15 +287,15 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.small,modifier=Modifier.size(44.dp)) {
-                    Box(contentAlignment=Alignment.Center){Text(name.take(1),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)}
+                    Box(contentAlignment=Alignment.Center){Icon(Icons.Default.Settings,contentDescription="Serviço de IA",tint=MaterialTheme.colorScheme.onPrimaryContainer)}
                 }
-                Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);if(!expanded&&provider.models.isNotEmpty())Text(provider.models.joinToString(", "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 TertiaryButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
             }
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
                 provider.rpd?.let{Text("Uso: ${provider.calls24h?:0} de $it chamadas locais/dia")}
-            } else if(provider.models.isNotEmpty()) Text(provider.models.joinToString(", "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if(expanded) {
                 OutlinedTextField(keyValue,{keyValue=it},Modifier.fillMaxWidth(),
                     label={Text(if(provider.configured)"Nova chave (opcional)" else "Chave de API")},
@@ -429,7 +438,7 @@ private fun <T> RemoteList(
         else "Conexão indisponível. Mostrando a última consulta.",
         color = MaterialTheme.colorScheme.error
     )
-    if (loading && current == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading && current == null) { Text("Carregando…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     current?.let { list ->
         if (list.isEmpty()) EmptyStudio(emptyMessage,"Os itens aparecerão aqui após a criação.")
         else list.forEach { row(it) { attempt++ } }

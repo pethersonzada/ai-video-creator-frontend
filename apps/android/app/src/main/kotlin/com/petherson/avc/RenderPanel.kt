@@ -133,7 +133,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         PrimaryButton(onClick={export.launch("video.mp4")},enabled=!busy,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
     }
     val current = task
-    if (!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     else if (current == null) {
         if (!ready && !deviceReady) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
         if (deviceReady && renderer is DeviceRenderRepository) {
