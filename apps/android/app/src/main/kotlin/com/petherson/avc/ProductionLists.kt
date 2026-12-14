@@ -26,6 +26,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -243,11 +245,27 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                 val original=ep.string("script")
                                 var edited by rememberSaveable(job.id,i){mutableStateOf(original)}
                                 var editing by rememberSaveable(job.id,i){mutableStateOf(false)}
+                                val focus=LocalFocusManager.current
+                                val keyboard=LocalSoftwareKeyboardController.current
+                                fun finishEditing(restore:Boolean){
+                                    if(busy)return
+                                    if(restore)edited=original
+                                    if(edited.trim().length<3)return
+                                    android.util.Log.w("AVC-stage","script_review_requested")
+                                    editing=false
+                                    focus.clearFocus(force=true)
+                                    keyboard?.hide()
+                                }
+                                LaunchedEffect(editing){
+                                    android.util.Log.w("AVC-stage",if(editing)"script_editing_presented" else "script_review_presented")
+                                }
                                 if(editing){
-                                    OutlinedTextField(edited,{edited=it.take(3500)},Modifier.fillMaxWidth(),label={Text("Roteiro do episódio")},minLines=4)
+                                    // Bound the editable field so the multiline draft cannot consume the entire
+                                    // IME-reduced viewport. Keep normal multiline typing and all text.
+                                    OutlinedTextField(edited,{edited=it.take(3500)},Modifier.fillMaxWidth(),label={Text("Roteiro do episódio")},minLines=3,maxLines=5)
                                     ActionBar{
-                                        TertiaryButton(onClick={edited=original;editing=false},enabled=!busy){Text("Restaurar original")}
-                                        SecondaryButton(onClick={editing=false},enabled=edited.trim().length>=3){Text("Revisar")}
+                                        TertiaryButton(onClick={finishEditing(true)},enabled=!busy){Text("Restaurar original")}
+                                        SecondaryButton(onClick={finishEditing(false)},enabled=!busy&&edited.trim().length>=3){Text("Revisar")}
                                     }
                                 }else{
                                     Text(edited)
@@ -261,6 +279,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     if (request != null) {
                                         Text("Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
+                                            android.util.Log.w("AVC-stage","episode_submit_clicked")
                                             busy = true
                                             message = null
                                             scope.launch {
