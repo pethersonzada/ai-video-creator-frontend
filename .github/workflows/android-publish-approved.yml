@@ -2,7 +2,7 @@ name: Android release - owner approval
 on:
   push:
     branches: [feat/cinema-engine-v2]
-    paths: ['deploy/android/approval.json','.github/workflows/android-publish-approved.yml']
+    paths: ['deploy/android/approval.json']
 permissions:
   contents: read
   actions: read
@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
+    if: github.repository == 'pethersonzada/ai-video-creator-frontend' && github.ref == 'refs/heads/feat/cinema-engine-v2' && github.event_name == 'push' && github.actor == 'pethersonzada' && github.triggering_actor == 'pethersonzada' && github.event.head_commit.message == 'PUBLICAR-ANDROID'
+    environment: android-publication
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -38,7 +40,8 @@ jobs:
           echo 'PASS: pinned SSH transport and server-side rejection; no signing or publication'
   publish:
     needs: probe
-    if: github.actor == 'pethersonzada' && github.event.head_commit.message == 'PUBLICAR-ANDROID'
+    if: github.repository == 'pethersonzada/ai-video-creator-frontend' && github.ref == 'refs/heads/feat/cinema-engine-v2' && github.event_name == 'push' && github.actor == 'pethersonzada' && github.triggering_actor == 'pethersonzada' && github.event.head_commit.message == 'PUBLICAR-ANDROID'
+    environment: android-publication
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
