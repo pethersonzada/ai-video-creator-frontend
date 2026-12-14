@@ -3,6 +3,12 @@ import com.petherson.avc.contracts.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -15,8 +21,20 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi internal constructor(private val origin:String,private val tls:javax.net.ssl.SSLSocketFactory?,private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository, ProjectLibraryRepository {
+class NativeApi internal constructor(private val origin:String,private val tls:javax.net.ssl.SSLSocketFactory?,private val sessionToken: () -> String?, private val pending: PendingOperations? = null) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository, ProjectLibraryRepository {
     constructor(sessionToken:()->String?):this("https://137-131-243-114.sslip.io",null,sessionToken)
+    constructor(sessionToken:()->String?, context:android.content.Context):this("https://137-131-243-114.sslip.io",null,sessionToken,PendingOperations(context))
+    private var boundAccount: String? = null
+    internal fun bindAccount(accountId:String):NativeApi {
+        check(boundAccount==null)
+        boundAccount=identifier(accountId)
+        return this
+    }
+    private val journalMutex=Mutex()
+    private val changes=MutableStateFlow(0L)
+    val pendingChanges=changes.asStateFlow()
+    private fun changed(){changes.update{it+1}}
+    private fun trace(phase:String) { android.util.Log.w("AVC-stage",phase) }
     private fun connection(path:String):HttpsURLConnection=(URL(origin+path).openConnection() as HttpsURLConnection).apply{tls?.let{sslSocketFactory=it}}
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
@@ -24,10 +42,12 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
         require(id in setOf("groq", "openrouter", "cerebras"))
         return id
     }
-    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true, idempotencyKey: String? = null, eventsAfter: Long? = null): String =
+    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true, idempotencyKey: String? = null, eventsAfter: Long? = null, expectedToken: String? = null): String =
         withContext(Dispatchers.IO) {
             require(path.startsWith("/api/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
             val token = if (authenticated) requireNotNull(sessionToken()) { "Sessão necessária" } else null
+            if(expectedToken!=null && token!=expectedToken)throw ApiFailure(401)
+            val traceProduction = path=="/api/production/jobs" && body!=null
             val query = eventsAfter?.let {
                 require(path == "/api/jobs/events" && it >= 0 && body == null && authenticated)
                 "?after=$it"
@@ -48,9 +68,11 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
                     c.doOutput = true
                     c.setRequestProperty("Content-Type", "application/json")
                     c.setFixedLengthStreamingMode(bytes.size)
+                    if(traceProduction)trace("submit_started")
                     c.outputStream.use { it.write(bytes) }
                 }
                 val status = c.responseCode
+                if(traceProduction)trace("submit_http_status="+status)
                 // Never return an in-flight response belonging to a previous account.
                 if (authenticated && token != sessionToken()) throw ApiFailure(401)
                 if (status !in 200..299) throw ApiFailure(status)
@@ -66,6 +88,7 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
                     out.toString("UTF-8")
                 }
                 if (authenticated && token != sessionToken()) throw ApiFailure(401)
+                if(traceProduction)trace("submit_body_received")
                 response
             } finally { c.disconnect() }
         }
@@ -88,8 +111,98 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
     suspend fun logout() { request("/api/auth/logout", "{}") }
     override suspend fun capabilities(): ProductionCapabilities =
         json.decodeFromString(request("/api/production/capabilities"))
-    override suspend fun submit(request: ProductionRequest, idempotencyKey: String): JobSnapshot =
-        json.decodeFromString(this.request("/api/production/jobs", json.encodeToString(request), idempotencyKey = idempotencyKey))
+    private suspend fun postProduction(body:String,key:String,token:String?=null):JobSnapshot {
+        val raw=request("/api/production/jobs",body,idempotencyKey=key,expectedToken=token)
+        val result=json.decodeFromString<JobSnapshot>(raw)
+        identifier(result.id)
+        if(token!=null && token!=sessionToken())throw ApiFailure(401)
+        trace("submit_decoded_id_valid")
+        return result
+    }
+    private suspend fun lookup(key:String,token:String):JobSnapshot? {
+        try {
+            val value=json.decodeFromString<JobSnapshot>(request("/api/jobs/by-idempotency/"+identifier(key),expectedToken=token))
+            identifier(value.id)
+            if(token!=sessionToken())throw ApiFailure(401)
+            return value
+        } catch(e:ApiFailure) {
+            if(e.status==404)return null
+            throw e
+        }
+    }
+    private fun scopedAccount(token:String):String {
+        if(token!=sessionToken())throw ApiFailure(401)
+        return requireNotNull(boundAccount) { "Account-scoped production API required" }
+    }
+    private suspend fun rememberConfirmation(account:String,key:String,value:JobSnapshot,token:String):JobSnapshot {
+        if(token!=sessionToken())throw ApiFailure(401)
+        withContext(Dispatchers.IO){pending?.confirmed(account,key,value.id)}
+        changed()
+        if(token!=sessionToken())throw ApiFailure(401)
+        return value
+    }
+    override suspend fun submit(request: ProductionRequest, idempotencyKey: String): JobSnapshot {
+        val body=json.encodeToString(request)
+        val store=pending ?: return postProduction(body,idempotencyKey)
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        return journalMutex.withLock {
+            val (record,existing)=withContext(Dispatchers.IO){store.reserve(account,request.operation,idempotencyKey,body)}
+            changed()
+            if(existing){
+                val found=lookup(record.key,token) ?: throw PendingConfirmation()
+                rememberConfirmation(account,record.key,found,token)
+            }else{
+                try {
+                    rememberConfirmation(account,record.key,postProduction(record.body,record.key,token),token)
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    trace("submit_confirmation_uncertain "+e.javaClass.simpleName)
+                    // Only GET here. Never automatically submit a second POST.
+                    val found=try{lookup(record.key,token)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}
+                    if(found!=null)rememberConfirmation(account,record.key,found,token) else throw PendingConfirmation()
+                }
+            }
+        }
+    }
+    suspend fun pendingOperations():List<PendingOperationInfo> {
+        val store=pending ?: return emptyList()
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        val records=withContext(Dispatchers.IO){store.list(account)}
+        if(token!=sessionToken())throw ApiFailure(401)
+        return records
+    }
+    suspend fun recoverPending(key:String):JobSnapshot? {
+        val store=pending ?: return null
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        return journalMutex.withLock {
+            val record=withContext(Dispatchers.IO){store.get(account,key)} ?: return@withLock null
+            lookup(record.key,token)?.let{rememberConfirmation(account,record.key,it,token)}
+        }
+    }
+    /** Explicit user action only; reuse the exact encrypted request and original key. */
+    suspend fun retryPending(key:String):JobSnapshot {
+        val store=requireNotNull(pending)
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        return journalMutex.withLock {
+            val record=requireNotNull(withContext(Dispatchers.IO){store.get(account,key)})
+            val existing=lookup(record.key,token)
+            if(existing!=null)return@withLock rememberConfirmation(account,record.key,existing,token)
+            try{rememberConfirmation(account,record.key,postProduction(record.body,record.key,token),token)}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){throw PendingConfirmation()}
+        }
+    }
+    suspend fun acknowledgePending(jobId:String){
+        val store=pending ?: return
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        withContext(Dispatchers.IO){store.acknowledge(account,jobId)}
+        changed()
+    }
     override suspend fun jobs(): List<JobSnapshot> = json.decodeFromString(request("/api/jobs"))
     suspend fun events(after: Long): JobEventPage = json.decodeFromString(request("/api/jobs/events", eventsAfter = after))
     override suspend fun job(id: String): JobSnapshot = json.decodeFromString(request("/api/jobs/" + identifier(id)))
