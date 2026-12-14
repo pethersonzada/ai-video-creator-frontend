@@ -94,12 +94,14 @@ try{
     const elapsedMs=performance.now()-begun;
     if(!stills){
       const total=plan.frames/30;
-      const audio=path.join(path.dirname(project),name+'.wav');
+      const prevalidated=process.env.ATELIER_PREVALIDATED_AUDIO==='1';
+      const audio=path.join(path.dirname(project),name+(prevalidated?'.m4a':'.wav'));
       const audioExists=await fs.access(audio).then(()=>true,()=>false);
+      if(prevalidated)assert.ok(audioExists,'Prevalidated audio missing');
       const mux=performance.now();
       const input=audioExists?['-i',audio]:['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000'];
       execFileSync('ffmpeg',['-v','error','-y','-i',vid+'-image.mp4',...input,'-t',String(total),
-        '-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','160k','-movflags','+faststart',vid+'.mp4']);
+        '-map','0:v:0','-map','1:a:0','-c:v','copy',...(prevalidated?['-c:a','copy']:['-c:a','aac','-b:a','160k']),'-movflags','+faststart',vid+'.mp4']);
       const muxMs=performance.now()-mux;
       console.log(`AVC_RENDER mux_done elapsed_ms=${Math.round(muxMs)}`);
       await fs.unlink(vid+'-image.mp4');

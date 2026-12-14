@@ -57,6 +57,12 @@ try{
   assert.ok(stamps.every(s=>s.last>s.first&&Array.isArray(s.mouth)&&s.mouth.length>0));
   const wav=await fs.stat(path.join(timed,'production.wav'));
   assert.ok(wav.size>44);
+  // Encode the original PCM before rasterization; no later lossy re-encode.
+  const audioStart=performance.now();
+  const checkedAudio=path.join(timed,'production.m4a');
+  const audioReport=JSON.parse(run(process.env.AVC_ATELIER_PYTHON||'python3',[path.join(web,'../atelier-tools/audio_preflight.py'),path.join(timed,'production.wav'),checkedAudio,String(compiled.frames)]).toString().trim().split('\n').at(-1));
+  console.log('AVC_AUDIO '+JSON.stringify(audioReport));
+  mark('audio_preflight_done',audioStart);
   const target=path.join(dir,'movie');
   const width=profile==='cinema-1080'?1080:720;
   const renderStart=performance.now();
@@ -64,7 +70,7 @@ try{
   run(process.execPath,[path.join(web,'atelier/render.mjs'),path.join(timed,'production.json')],{
     stdio:['ignore','inherit','ignore'],
     env:{...process.env,ATELIER_OUTPUT:target,ATELIER_MODE:'hybrid',ATELIER_WIDTH:String(width),
-      ATELIER_ECONOMY:profile==='economy-720'?'1':'0',ATELIER_BACKEND:'webgl',ATELIER_GPU:'0',ATELIER_MEASURE_GPU:'0'}
+      ATELIER_ECONOMY:profile==='economy-720'?'1':'0',ATELIER_BACKEND:'webgl',ATELIER_GPU:'0',ATELIER_MEASURE_GPU:'0',ATELIER_PREVALIDATED_AUDIO:'1'}
   });
   mark('render_done',renderStart);
   const verifyStart=performance.now();
@@ -80,6 +86,8 @@ try{
   assert.ok(Math.abs(Number(video.duration)-Number(audio.duration))<=.065);
   run('ffmpeg',['-nostdin','-v','error','-xerror','-i',movie,'-f','null','-']);
   assert.ok((await fs.stat(movie)).size<=128*1024*1024);
+  const audioDigest=file=>run('ffmpeg',['-nostdin','-v','error','-i',file,'-map','0:a:0','-c','copy','-f','hash','-hash','sha256','-']).toString().trim();
+  assert.equal(audioDigest(movie),audioDigest(checkedAudio),'Mux changed validated audio packets');
   const subtitle=await fs.readFile(srt,'utf8');
   for(const caption of captions)assert.ok(subtitle.includes(caption),'Subtitle content missing');
   const dstSrt=output.slice(0,-4)+'.srt';
