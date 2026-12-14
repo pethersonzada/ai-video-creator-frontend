@@ -1,7 +1,7 @@
 name: Native Android UI (no publication)
 on:
   push:
-    branches: [feat/android-native-ui, fix/operation-reconciliation, fix/render-phase-progress, fix/p0-consolidated, main]
+    branches: [fix/editor-journey]
     paths: ['apps/android/**','infra/ci/**','.github/workflows/native-android-ui.yml']
   pull_request:
     branches: [architecture/native-monorepo-bootstrap, main]
@@ -66,9 +66,14 @@ jobs:
             apps/android/core/contracts/build/reports/tests/
           if-no-files-found: error
           retention-days: 3
+  editor-gate:
+    needs: compile
+    uses: ./.github/workflows/mainactivity-recreation.yml
+    with:
+      reuse-compiled-apks: true
   emulator:
     if: github.event.repository.private == false
-    needs: compile
+    needs: [compile, editor-gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -190,6 +195,10 @@ jobs:
           touch "$stop"
           wait "$recorder" || true
           adb logcat -d -s AVC-stage:W > native-evidence/stage-diagnostics.log
+          adb shell run-as com.petherson.avc.nativepreview ls files | tr -d '\r' | grep '^editor-' | while read -r name; do
+            adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
+          done || true
+          grep -F 'POST /api/production/jobs 202' native-evidence/live-http.log > native-evidence/submissions.txt || true
           adb exec-out run-as com.petherson.avc.nativepreview cat files/live-recovery.txt > native-evidence/live-recovery.txt || true
           "$RUNNER_TEMP/avc-api-env/bin/python" infra/ci/collect-render-evidence.py
           for name in workspace provider outline edited-script storyboard render-progress render-slo render-complete player share export failure; do
@@ -209,6 +218,8 @@ jobs:
           fi
           test "$status" = 0
           grep -F "OK (1 test)" native-evidence/live-instrumentation.txt
+          grep -Fx 'physical_review=PASS' native-evidence/editor-checks.txt
+          grep -Fx 'submitted_edited_script=PASS' native-evidence/editor-checks.txt
           grep -Fx 'performance=PASS' native-evidence/live-render-performance.txt
           grep -Fx 'render/playback/export/share=PASS' native-evidence/live-functional.txt
           test -s native-evidence/live-production.mp4
