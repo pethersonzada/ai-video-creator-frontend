@@ -152,7 +152,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
 }
 
 @Composable
-internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit, onReturn: ((String)->Unit)?=null) {
+internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onReturn: ((String)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }

@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,13 +33,13 @@ class NativeScreenshotsTest {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
             AtelierTheme {
-                if (login.value) LoginScreen(null, onGoogle = {}) { _, _, _ -> }
+                if (login.value) LoginScreen(null, onGoogle = {}, onReturn={}) { _, _, _ -> }
                 else NativeUi(api = api, account = Account("fixture", "demo", "demo@example.test", "Conta de demonstração"))
             }
         }
         capture("01-entrar", "Entrar")
         compose.runOnIdle { login.value = false }
-        compose.onNodeWithText("Ideia do vídeo").assertIsDisplayed()
+        compose.onNodeWithText("Ideia do vídeo").performTextInput("Uma estação isolada recebe um sinal misterioso")
         capture("02-criar", "Criar vídeo")
         compose.onNodeWithText("Estúdio").performClick()
         compose.onNodeWithText("Etapa concluída").assertIsDisplayed()
@@ -48,13 +50,20 @@ class NativeScreenshotsTest {
         }
         compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().assertIsDisplayed()
         capture("07-producao", "Estúdio")
+        compose.onNodeWithText("Cena 1").performScrollTo().assertIsDisplayed()
+        capture("08-storyboard", "Estúdio")
         for ((label, file) in listOf("Projetos" to "04-projetos", "Conta" to "05-conta")) {
             compose.onNodeWithText(label).performClick()
             capture(file, if (label == "Conta") "Minha conta" else label)
         }
-        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithText("Perfil").performScrollTo().performClick()
         compose.onNodeWithText("Conta de demonstração").assertIsDisplayed()
         capture("06-perfil", "Perfil")
+        for ((label,file) in listOf("Provedores de IA" to "09-provedores","Consumo" to "10-consumo","Notificações" to "11-notificacoes","Preferências" to "12-preferencias","Atualizações" to "13-atualizador","Sobre o aplicativo" to "14-sobre")) {
+            compose.onNodeWithContentDescription("Voltar para Minha conta").performClick()
+            compose.onNodeWithText(label).performScrollTo().performClick()
+            capture(file,label)
+        }
     }
 
     @Test fun deviceRenderingIsAvailableWithoutRemoteWorker() {
@@ -107,16 +116,16 @@ class NativeScreenshotsTest {
 private class ScreenshotRepository(private val device: Boolean = false) : ProductionRepository, RenderRepository, DeviceRenderRepository {
     private val ident = "550e8400-e29b-41d4-a716-446655440000"
     private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode",
-        result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"Demonstração de storyboard","scenes":[{"shots":[{"line":"Uma luz apareceu na estação."}]}]}}"""))
+        result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"A estação na chuva","scenes":[{"label":"Estação","shots":[{"line":"Uma luz apareceu na estação."},{"line":"Joana seguiu o sinal do rádio."}]},{"label":"Painel de energia","shots":[{"line":"Ela encontrou o interruptor."}]}]}}"""))
     override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device))
     override suspend fun jobs() = listOf(direction)
     override suspend fun job(id: String) = direction
     override suspend fun submit(request: ProductionRequest, idempotencyKey: String) = direction
     override suspend fun cancel(id: String) = direction
     override suspend fun resume(id: String, idempotencyKey: String) = direction
-    override suspend fun projects() = listOf(ProjectSummary(1,"Projeto de demonstração"))
+    override suspend fun projects() = listOf(ProjectSummary(1,"A estação na chuva"),ProjectSummary(2,"Além do horizonte"),ProjectSummary(3,"O último sinal"))
     override suspend fun project(id: Long) = ProjectDetail(id,"Projeto de demonstração",JsonObject(emptyMap()))
-    override suspend fun providers() = ProviderCatalog(0,emptyList())
+    override suspend fun providers() = ProviderCatalog(0,listOf(ProviderState("groq",listOf("llama-3.3-70b-versatile"),true,true,listOf("llama-3.3-70b-versatile"),true,rpd=20,calls24h=5),ProviderState("openrouter",listOf("openrouter/free"),false,false,rpd=20),ProviderState("cerebras",listOf("gpt-oss-120b"),false,false,rpd=20)))
     override suspend fun configure(provider: String, config: ProviderConfig) = Unit
     override suspend fun remove(provider: String) = Unit
     override suspend fun renderFor(jobId: String): RenderTask? = if (device) null else RenderTask(ident,"cinema-720","completed",175,175,1,bytes=1000L,digest="a".repeat(64))

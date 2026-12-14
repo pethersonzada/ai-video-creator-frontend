@@ -5,6 +5,7 @@ import org.junit.Before
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
@@ -19,7 +20,7 @@ class NativeNavigationTest {
     fun switchingTabsRestoresAccountRoot() {
         compose.onNodeWithText("Conta").performClick()
         compose.onNodeWithText("Perfil").performClick()
-        compose.onNodeWithText("Voltar para Minha conta").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voltar para Minha conta").assertIsDisplayed()
         compose.onNodeWithText("Projetos").performClick()
         compose.onNodeWithText("Conta").performClick()
         compose.onNodeWithText("Minha conta").assertIsDisplayed()

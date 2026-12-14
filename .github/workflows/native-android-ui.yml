@@ -68,7 +68,7 @@ jobs:
   emulator:
     needs: compile
     runs-on: ubuntu-24.04
-    timeout-minutes: 19
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -105,14 +105,24 @@ jobs:
           test -f "$app"; test -f "$tests"
           adb install "$app"
           adb install "$tests"
-          timeout 90 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
+          adb shell cmd uimode night no
+          timeout 180 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
           grep -F "OK (12 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
-          mkdir -p native-evidence/screenshots
-          for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil 07-producao; do
-            timeout 15 adb exec-out run-as com.petherson.avc.nativepreview cat "files/${image}.png" > "native-evidence/screenshots/${image}.png"
-            file "native-evidence/screenshots/${image}.png" | grep -q "PNG image data"
-          done
+          capture_theme() {
+            mkdir -p "native-evidence/screenshots/$1"
+            for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil 07-producao 08-storyboard 09-provedores 10-consumo 11-notificacoes 12-preferencias 13-atualizador 14-sobre; do
+              timeout 15 adb exec-out run-as com.petherson.avc.nativepreview cat "files/${image}.png" > "native-evidence/screenshots/$1/${image}.png"
+              file "native-evidence/screenshots/$1/${image}.png" | grep -q "PNG image data"
+              adb shell run-as com.petherson.avc.nativepreview rm "files/${image}.png"
+            done
+          }
+          capture_theme light
+          adb shell cmd uimode night yes
+          timeout 180 adb shell am instrument -w -r -e class com.petherson.avc.NativeScreenshotsTest#captureFixtureScreens com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation-dark.txt
+          grep -F "OK (1 test)" native-evidence/instrumentation-dark.txt
+          ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation-dark.txt
+          capture_theme dark
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
