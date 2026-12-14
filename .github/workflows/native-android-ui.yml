@@ -1,0 +1,50 @@
+name: Native Android UI
+on:
+  push:
+    branches: [feat/android-native-ui]
+    paths: ['apps/android/**', '.github/workflows/native-android-ui.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'platform-tools'
+      - name: Validate wrapper and compile
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:lintDebug :core:contracts:test
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          working-directory: apps/android
+          disable-animations: true
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest
+            mkdir -p build/visual-evidence
+            for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil; do
+              adb exec-out run-as com.petherson.avc.nativepreview cat "files/${image}.png" > "build/visual-evidence/${image}.png"
+              file "build/visual-evidence/${image}.png" | grep -q 'PNG image data'
+            done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-ui-api35-evidence
+          path: |
+            apps/android/build/visual-evidence/*.png
+            apps/android/app/build/reports/
+            apps/android/core/contracts/build/reports/tests/
