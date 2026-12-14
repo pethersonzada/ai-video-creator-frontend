@@ -29,9 +29,10 @@ class AuthenticatedPayloadTest {
 
     @Test fun jobsAndProvidersPreserveServerMetadata() {
         val job = json.decodeFromString<JobSnapshot>(
-            """{"id":"fixture","provider":"multi","status":"cancel_requested","stage":"episode"}"""
+            """{"id":"fixture","provider":"multi","status":"cancel_requested","stage":"episode","attempt":1}"""
         )
         assertEquals("episode", job.stage)
+        assertEquals(1, job.attempt)
         assertFalse(job.terminal)
         val provider = json.decodeFromString<ProviderState>(
             """{"id":"cerebras","trial_until":"2027-01-15T00:00:00Z","configured":true}"""

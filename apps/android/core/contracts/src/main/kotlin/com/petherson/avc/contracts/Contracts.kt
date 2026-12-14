@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 }
 @Serializable data class JobSnapshot(val id: String, val provider: String, val model: String? = null,
     val status: String, val errorCode: String? = null, val createdAt: String? = null,
-    val updatedAt: String? = null, val result: JsonObject? = null, val stage: String? = null) {
+    val updatedAt: String? = null, val result: JsonObject? = null, val stage: String? = null, val attempt: Int = 0) {
     val terminal: Boolean get() = status in setOf("succeeded", "failed", "cancelled", "interrupted")
     override fun toString() = "JobSnapshot(status=" + status + ")"
 }
@@ -59,10 +59,11 @@ interface SessionRepository {
 }
 interface ProductionRepository {
     suspend fun capabilities(): ProductionCapabilities
-    suspend fun submit(request: ProductionRequest): JobSnapshot
+    suspend fun submit(request: ProductionRequest, idempotencyKey: String = SubmissionKeys.newOutline()): JobSnapshot
     suspend fun jobs(): List<JobSnapshot>
     suspend fun job(id: String): JobSnapshot
     suspend fun cancel(id: String): JobSnapshot
+    suspend fun resume(id: String, idempotencyKey: String): JobSnapshot
     suspend fun projects(): List<ProjectSummary>
     suspend fun project(id: Long): ProjectDetail
     suspend fun providers(): ProviderCatalog

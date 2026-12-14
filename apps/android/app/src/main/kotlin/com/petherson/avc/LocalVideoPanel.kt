@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -26,12 +27,13 @@ internal fun LocalVideoPanel() {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
-    var source by remember { mutableStateOf<Uri?>(null) }
+    var savedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    val source = savedSource?.let(Uri::parse)
     var message by remember { mutableStateOf<String?>(null) }
     var copying by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri?.scheme == "content") {
-            source = uri
+            savedSource = uri.toString()
             message = null
         }
     }
@@ -77,6 +79,10 @@ internal fun LocalVideoPanel() {
             onClick = { export.launch("video.mp4") },
             enabled = !copying, modifier = Modifier.fillMaxWidth()
         ) { Text("Salvar cópia") }
+        TextButton(enabled = !copying, onClick = {
+            savedSource = null
+            message = null
+        }) { Text("Fechar vídeo") }
     }
     if (copying) LinearProgressIndicator(Modifier.fillMaxWidth())
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

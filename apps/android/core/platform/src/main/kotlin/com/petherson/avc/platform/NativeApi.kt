@@ -22,7 +22,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
         require(id in setOf("groq", "openrouter", "cerebras"))
         return id
     }
-    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true): String =
+    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true, idempotencyKey: String? = null): String =
         withContext(Dispatchers.IO) {
             require(path.startsWith("/api/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
             val token = if (authenticated) requireNotNull(sessionToken()) { "Sessão necessária" } else null
@@ -35,6 +35,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
                 c.requestMethod = if (body == null) "GET" else "POST"
                 c.setRequestProperty("Accept", "application/json")
                 if (token != null) c.setRequestProperty("Authorization", "Bearer " + token)
+                if (idempotencyKey != null) c.setRequestProperty("Idempotency-Key", identifier(idempotencyKey))
                 if (body != null) {
                     val bytes = body.toByteArray(Charsets.UTF_8)
                     require(bytes.size <= 512 * 1024)
@@ -74,12 +75,14 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
     suspend fun logout() { request("/api/auth/logout", "{}") }
     override suspend fun capabilities(): ProductionCapabilities =
         json.decodeFromString(request("/api/production/capabilities"))
-    override suspend fun submit(request: ProductionRequest): JobSnapshot =
-        json.decodeFromString(this.request("/api/production/jobs", json.encodeToString(request)))
+    override suspend fun submit(request: ProductionRequest, idempotencyKey: String): JobSnapshot =
+        json.decodeFromString(this.request("/api/production/jobs", json.encodeToString(request), idempotencyKey = idempotencyKey))
     override suspend fun jobs(): List<JobSnapshot> = json.decodeFromString(request("/api/jobs"))
     override suspend fun job(id: String): JobSnapshot = json.decodeFromString(request("/api/jobs/" + identifier(id)))
     override suspend fun cancel(id: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
+    override suspend fun resume(id: String, idempotencyKey: String): JobSnapshot =
+        json.decodeFromString(request("/api/jobs/" + identifier(id) + "/resume", "{}", idempotencyKey = idempotencyKey))
     override suspend fun projects(): List<ProjectSummary> = json.decodeFromString(request("/api/projects"))
     override suspend fun project(id: Long): ProjectDetail {
         require(id > 0)

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.petherson.avc.contracts.ProductionRepository
 import com.petherson.avc.contracts.ProductionRequest
+import com.petherson.avc.contracts.SubmissionKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,16 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
             operation = "outline", theme = theme, category = category, genre = genre,
             parts = parts.value, duration = duration.value
         )
+        // Match the exact outline options; retain a random key across lost responses and process recreation.
+        val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(listOf(theme, category, genre, request.parts.toString(), request.duration.toString(), request.target,
+                request.narrator, request.world).joinToString("\u0000").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val key = if (state.get<String>("outlineFingerprint") == fingerprint)
+            state.get<String>("outlineKey") ?: SubmissionKeys.newOutline()
+        else SubmissionKeys.newOutline()
+        state["outlineFingerprint"] = fingerprint
+        state["outlineKey"] = key
         feedback.value = null
         submission = viewModelScope.launch {
             try {
@@ -55,7 +66,9 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
                     request.parts > capabilities.maxParts ->
                         "Escolha até ${capabilities.maxParts} partes."
                     else -> {
-                        val job = api.submit(request)
+                        val job = api.submit(request, key)
+                        state.remove<String>("outlineKey")
+                        state.remove<String>("outlineFingerprint")
                         "Roteiro enviado. Acompanhe a tarefa ${job.id.take(8)} no Estúdio."
                     }
                 }

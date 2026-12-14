@@ -1,0 +1,24 @@
+package com.petherson.avc.contracts
+
+import java.util.UUID
+
+/** A stable operation key contains only a server-generated job ID and an operation discriminator. */
+object SubmissionKeys {
+    fun episode(jobId: String, index: Int): String {
+        require(index in 0..7)
+        return stable("episode", jobId, index.toString())
+    }
+
+    fun resume(jobId: String): String = stable("resume", jobId)
+
+    private fun stable(operation: String, jobId: String, suffix: String = ""): String =
+        UUID.nameUUIDFromBytes("avc:v1:$operation:${UUID.fromString(jobId)}:$suffix".toByteArray(Charsets.UTF_8)).toString()
+
+    fun newOutline(): String = UUID.randomUUID().toString()
+
+    fun canResume(status: String, errorCode: String?, attempt: Int): Boolean =
+        attempt < 2 && (status == "interrupted" || (status == "failed" && errorCode in setOf(
+            "provider_timeout", "network", "upstream", "upstream_deadline", "incomplete_output",
+            "invalid_provider_response", "production_contract_invalid", "invalid_storyboard"
+        )))
+}

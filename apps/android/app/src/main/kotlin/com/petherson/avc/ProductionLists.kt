@@ -116,6 +116,24 @@ internal fun JobList(api: ProductionRepository) {
                     }
                 }){Text("Cancelar tarefa")}},
                 dismissButton={TextButton(onClick={confirm=false}){Text("Manter")}})
+            if (com.petherson.avc.contracts.SubmissionKeys.canResume(job.status, job.errorCode, job.attempt)) {
+                OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            api.resume(job.id, com.petherson.avc.contracts.SubmissionKeys.resume(job.id))
+                            refresh()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            message = safeError(e)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Retomar tarefa") }
+            }
             val result = job.result
             val production = result?.get("production") as? JsonObject
             if(production!=null) {
@@ -139,8 +157,8 @@ internal fun JobList(api: ProductionRepository) {
                                                 try {
                                                     val capability = api.capabilities()
                                                     check(capability.budgetUsd == 0 && request.target in capability.targets)
-                                                    val next = api.submit(request)
-                                                    message = "Storyboard na fila · ${next.id.take(8)}"
+                                                    val next = api.submit(request, com.petherson.avc.contracts.SubmissionKeys.episode(job.id, i))
+                                                    selected = next.id
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
@@ -280,7 +298,11 @@ private fun episodeRequest(
 }
 
 private fun validTrial(value: String): Boolean =
-    runCatching { java.time.OffsetDateTime.parse(value.trim()).toInstant().isAfter(java.time.Instant.now()) }
+    runCatching {
+        val now = java.time.Instant.now()
+        val expiry = java.time.OffsetDateTime.parse(value.trim()).toInstant()
+        expiry.isAfter(now) && !expiry.isAfter(now.plusSeconds(31L * 86400))
+    }
         .getOrDefault(false)
 
 private fun stageLabel(stage: String?) = when (stage) {
@@ -320,7 +342,7 @@ private fun <T> RemoteList(
                 } finally {
                     loading = false
                 }
-                val shouldFollow = latestFollow?.let { check -> items?.let(check) ?: failed } ?: false
+                val shouldFollow = latestFollow?.let { check -> failed || (items?.let(check) == true) } ?: false
                 if (shouldFollow) delay(if (failed) 15_000 else 5_000)
             } while (shouldFollow)
         }
