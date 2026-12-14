@@ -14,6 +14,12 @@ class Sessions(private val vault: SessionVault,private val apiFactory:((()->Stri
     val api = apiFactory { token }
     private val mutable = MutableStateFlow<SessionState>(SessionState.SignedOut)
     override val state = mutable.asStateFlow()
+    /** A retained coroutine for account A must not obtain account B's session. */
+    fun scopedApi(accountId:String):NativeApi = apiFactory {
+        val captured=token
+        val signed=state.value as? SessionState.SignedIn
+        captured?.takeIf { signed?.account?.accountId==accountId && token==captured }
+    }.bindAccount(accountId)
     override suspend fun login(username:String,password:String,remember:Boolean)=authenticate(remember){api.login(username,password)}
     suspend fun register(email:String,name:String,password:String,invite:String,remember:Boolean)=authenticate(remember){api.register(email,name,password,invite)}
     private suspend fun authenticate(remember:Boolean,credentials:suspend ()->AuthResult)=lock.withLock {
