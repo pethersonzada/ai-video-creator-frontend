@@ -1,4 +1,4 @@
-name: Autonomous offline Android preview (no publication)
+name: Networkless owner Android preview (no publication)
 on:
   push:
     branches: [fix/preview-autonomous]
@@ -30,6 +30,8 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/avc-distributions
           key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-8.9-java17-Linux-e6b55eec02bcb705523853ab7333ce7fcf14d9e62fb24afff9c4783b13037f58
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: synthetic-media-validation-evidence
@@ -57,20 +59,22 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest
+          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh -PavcOfflinePreview=true :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify installable preview identity and debug signature
         run: |
           set -euo pipefail
           mkdir -p preview-apk
-          cp apps/android/app/build/outputs/apk/debug/app-debug.apk preview-apk/avc-isolated-preview.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging preview-apk/avc-isolated-preview.apk > preview-apk/badging.txt
-          grep -F "package: name='com.petherson.avc.nativepreview' versionCode='33'" preview-apk/badging.txt
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs preview-apk/avc-isolated-preview.apk > preview-apk/signature.txt
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk preview-apk/avc-offline-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging preview-apk/avc-offline-preview.apk > preview-apk/badging.txt
+          grep -F "package: name='com.petherson.avc.nativepreview.offline' versionCode='33'" preview-apk/badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions preview-apk/avc-offline-preview.apk > preview-apk/permissions.txt
+          ! grep -E 'android.permission.(INTERNET|REQUEST_INSTALL_PACKAGES|POST_NOTIFICATIONS)' preview-apk/permissions.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs preview-apk/avc-offline-preview.apk > preview-apk/signature.txt
           printf '%s\n' "$GITHUB_SHA" > preview-apk/revision.txt
-          (cd preview-apk; sha256sum avc-isolated-preview.apk > SHA256SUMS)
+          (cd preview-apk; sha256sum avc-offline-preview.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: avc-autonomous-installable-preview
+          name: avc-networkless-installable-preview
           path: preview-apk/
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -82,7 +86,80 @@ jobs:
           retention-days: 7
   preview-gate:
     needs: compile
-    uses: ./.github/workflows/mainactivity-recreation.yml
-    with:
-      reuse-compiled-apks: true
-      check-preview-isolation: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: SDK install
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: SDK verify
+        run: bash infra/ci/check-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-debug-only
+          path: native-apks
+      - name: Install exact networkless APK and run offline demo
+        run: |
+          set -Eeuo pipefail
+          mkdir -p native-evidence
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/offline-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/native-preview.avd" --force
+          emulator -list-avds | grep -Fx native-preview
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >native-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            kill -0 "$pid"
+            if timeout 3 adb get-state 2>/dev/null | grep -Fx device; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb get-state)" = device
+          for i in $(seq 1 120); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          app=$(find native-apks -name app-debug.apk)
+          tests=$(find native-apks -name app-debug-androidTest.apk)
+          test -f "$app"; test -f "$tests"
+          sha256sum "$app" "$tests" > native-evidence/apks.sha256
+          adb install "$app"
+          adb install "$tests"
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          echo 'airplane_mode=1' >native-evidence/demo-network.txt
+          stop="$RUNNER_TEMP/offline-stop"
+          bash infra/ci/record-segments.sh native-evidence/offline-demo-segments "$stop" >native-evidence/offline-demo-recording.log 2>&1 &
+          recorder=$!
+          set +e
+          timeout 240 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.offline.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          touch "$stop"
+          wait "$recorder" || true
+          adb shell run-as com.petherson.avc.nativepreview.offline ls files | tr -d '\r' | grep '^demo-' | while read -r name; do
+            adb exec-out run-as com.petherson.avc.nativepreview.offline cat "files/$name" > "native-evidence/$name"
+          done || true
+          test "$status" = 0
+          grep -F 'OK (1 test)' native-evidence/preview-isolation.txt
+          ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
+          grep -Fx 'offline_demo=PASS' native-evidence/demo-result.txt
+          grep -Fx 'sample_export=PASS' native-evidence/demo-result.txt
+          grep -Fx 'sample_share_intent=PASS' native-evidence/demo-result.txt
+          echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  native-evidence/demo-exported.mp4' | sha256sum -c -
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: networkless-preview-evidence
+          path: |
+            native-evidence/
+            emulator-evidence/
+          retention-days: 7

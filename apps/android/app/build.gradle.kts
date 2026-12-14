@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val offlinePreview = providers.gradleProperty("avcOfflinePreview").orNull == "true"
 android {
     namespace = "com.petherson.avc"
     compileSdk = 35
@@ -16,9 +17,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview"; resValue("string", "app_name", "AVC Native Preview") }
+        debug { applicationIdSuffix = if(offlinePreview) ".nativepreview.offline" else ".nativepreview"; versionNameSuffix = if(offlinePreview) "-offline" else "-preview"; resValue("string", "app_name", if(offlinePreview) "AVC Demo Offline" else "AVC Native Preview") }
         release { isMinifyEnabled = false }
     }
+    if(offlinePreview) sourceSets.getByName("debug").manifest.srcFile("src/offlinePreview/AndroidManifest.xml")
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

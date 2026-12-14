@@ -24,7 +24,10 @@ class PreviewIsolationTest {
         compose.waitUntil(timeoutMillis=ms){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}
     }
     @Test fun autonomousWorkspaceWithoutFixture(){
-        assertEquals("com.petherson.avc.nativepreview",context.packageName)
+        assertTrue(context.packageName in setOf("com.petherson.avc.nativepreview","com.petherson.avc.nativepreview.offline"))
+        if(context.packageName.endsWith(".offline")){
+            assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,context.packageManager.checkPermission(android.Manifest.permission.INTERNET,context.packageName))
+        }
         assertFalse(File(context.filesDir,"ci-ca.pem").exists())
         assertFalse(File(context.filesDir,"ci-invite").exists())
         ActivityScenario.launch(MainActivity::class.java).use{scenario->
