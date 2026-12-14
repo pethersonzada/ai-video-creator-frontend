@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.petherson.avc.contracts.*
 import com.petherson.avc.platform.ApiFailure
+import com.petherson.avc.platform.NativeApi
+import com.petherson.avc.platform.PendingConfirmation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -51,7 +53,7 @@ private fun statusLabel(status: String) = when(status) {
     "interrupted" -> "Interrompida"
     else -> "Estado ainda não reconhecido"
 }
-private fun safeError(e: Exception) = when((e as? ApiFailure)?.status) {
+private fun safeError(e: Exception) = if(e is PendingConfirmation) "Envio sem confirmação. Consulte a operação salva antes de reenviar." else when((e as? ApiFailure)?.status) {
     401,403 -> "Sessão expirada ou acesso recusado. Entre novamente."
     409 -> "O estado mudou no servidor. Atualize a lista."
     422 -> "Configuração recusada pelo servidor. Confira os dados selecionados."
@@ -133,7 +135,13 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
     } else {
         val library=libraryApi(api)
         if(onBack==null)TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
-        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
+        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={android.util.Log.w("AVC-stage","stage_query_started");listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
+            LaunchedEffect(job.id,job.status){
+                android.util.Log.w("AVC-stage","stage_presented status="+if(job.status in setOf("queued","running","succeeded","failed","cancelled","interrupted","cancel_requested"))job.status else "unknown")
+                if(api is NativeApi)try{api.acknowledgePending(job.id)}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){android.util.Log.w("AVC-stage","journal_ack_failed")}
+            }
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
             var busy by remember { mutableStateOf(false) }
@@ -253,7 +261,9 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     val key=if(changed)SubmissionKeys.editedEpisode(job.id,i,edited.trim())else SubmissionKeys.episode(job.id,i)
                                                     val next = api.submit(request,key)
                                                     message = "Storyboard enviado. Abra a etapa no Estúdio se necessário."
-                                                    open(next.id)
+                                                    android.util.Log.w("AVC-stage","episode_submit_returned")
+                                                    android.util.Log.w("AVC-stage","stage_open_requested")
+                                        open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
