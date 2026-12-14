@@ -18,28 +18,36 @@ jobs:
     # No additional private-runner consumption. Public repository standard runners only.
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 30
+    concurrency:
+      group: avc-native-gradle-build
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Android SDK 35
         run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Restore exact Gradle dependency cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/avc-distributions
+          key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
       - name: Compile isolated native preview and unit tests
         run: |
           test -x "$JAVA_HOME_17_X64/bin/java"
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          set -o pipefail
-          tasks=(:core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:assembleRelease)
-          if bash apps/android/gradle/gradle-build.sh "${tasks[@]}" 2>&1 | tee /tmp/avc-build.log; then
-            echo "Native build completed"
-          elif grep -Eq "could not resolve plugin artifact|was not found in any of the following sources|Received status code 429 from server" /tmp/avc-build.log; then
-            echo "Retrying one dependency resolution failure with unchanged versions"
-            bash apps/android/gradle/gradle-build.sh --refresh-dependencies "${tasks[@]}"
-          else
-            exit 1
-          fi
+          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:assembleRelease
+      - name: Preserve build diagnostics
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: gradle-build-failure
+          path: ${{ runner.temp }}/avc-build/
+          retention-days: 7
       - name: Prepare unsigned APK 33 (no signing key)
         run: |
           set -euo pipefail

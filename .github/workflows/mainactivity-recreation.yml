@@ -1,7 +1,5 @@
 name: Actual MainActivity editor regression (isolated)
 on:
-  push:
-    branches: [test/editor-regression, fix/editor-review]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -43,12 +41,20 @@ jobs:
         run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
       - name: SDK verify
         run: bash infra/ci/check-sdk.sh
+      - name: Restore exact Gradle dependency cache
+        if: ${{ !inputs.reuse-compiled-apks }}
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/avc-distributions
+          key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
       - name: Build focused debug instrumentation and verify release compiles
         if: ${{ !inputs.reuse-compiled-apks }}
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          bash apps/android/gradle/gradle-build.sh :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :app:assembleDebug :app:assembleDebugAndroidTest
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: ${{ inputs.reuse-compiled-apks }}
         with:
