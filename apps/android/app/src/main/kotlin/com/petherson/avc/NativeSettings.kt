@@ -27,6 +27,10 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun UpdateSettingsScreen(canInstall: Boolean = true) {
     val ctx = LocalContext.current
+    if(AppSessionFactory.isolated(ctx.applicationContext as android.app.Application)){
+        Text("Atualizações desativadas na prévia isolada.")
+        return
+    }
     val client = remember(ctx) { NativeUpdateClient(ctx.applicationContext) }
     val scope = rememberCoroutineScope()
     val production = ctx.packageName == "com.petherson.avc"
