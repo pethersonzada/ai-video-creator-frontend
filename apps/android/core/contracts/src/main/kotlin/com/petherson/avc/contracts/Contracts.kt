@@ -25,10 +25,15 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
 @Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,
     val targets: List<String>, val budgetUsd: Int, val taskRecovery: RenderCapabilities? = null,val projectLibrary:Boolean=false)
-@Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false, val deviceRender: Boolean = false)
+@Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false, val deviceRender: Boolean = false, val idempotencyLookup: Boolean = false, val renderPhases: Boolean = false)
 @Serializable data class RenderTask(val id: String, val profile: String, val state: String,
     val frames: Int = 0, val total: Int = 0, val attempts: Int = 0, val error: String? = null,
-    val bytes: Long? = null, val digest: String? = null) {
+    val bytes: Long? = null, val digest: String? = null,
+    val phase: String? = null, val processedFrames: Int = 0, val plannedFrames: Int = 0,
+    val validatedFrames: Int = 0, val elapsedSeconds: Long? = null) {
+    // Counts are phase-local; never interpret them as overall completion.
+    val frameFraction: Float? get() = if (phase=="rendering" && plannedFrames in 1..2700 &&
+        processedFrames in 0..plannedFrames) processedFrames.toFloat()/plannedFrames else null
     val active: Boolean get() = state in setOf("queued", "running", "cancel_requested")
     val exportable: Boolean get() = state == "completed" && (bytes ?: 0) in 1L..134217728L &&
         digest?.matches(Regex("[0-9a-f]{64}")) == true
