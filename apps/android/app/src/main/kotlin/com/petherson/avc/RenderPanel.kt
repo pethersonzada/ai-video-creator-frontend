@@ -38,6 +38,8 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     var refresh by remember(jobId) { mutableIntStateOf(0) }
     var confirm by remember(jobId) { mutableStateOf(false) }
     var message by remember(jobId) { mutableStateOf<String?>(null) }
+    var messageIsError by remember(jobId){mutableStateOf(false)}
+    var queryError by remember(jobId){mutableStateOf(false)}
     val media=LocalStudioMedia.current
     var movie by remember(jobId) { mutableStateOf(media?.get(jobId)?.file) }
 
@@ -56,16 +58,15 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     task = if (ready) renderer.renderFor(jobId) else try { renderer.renderFor(jobId) }
                         catch (e: ApiFailure) { if (e.status in setOf(404,503)) null else throw e }
                     loaded = true
+                    queryError = false
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiFailure) {
-                    ready = false
-                    loaded = true
-                    if (e.status !in setOf(404,503)) message = "Não foi possível consultar a produção."
+                    ready = false; deviceReady = false
+                    loaded = true; queryError = true
                 } catch (_: Exception) {
-                    ready = false
-                    loaded = true
-                    message = "Conexão indisponível. A tarefa continua no servidor."
+                    ready = false; deviceReady = false
+                    loaded = true; queryError = true
                 }
                 if (task?.active == true) delay(5000)
             } while (task?.active == true)
@@ -78,7 +79,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         scope.launch {
             try { task = block(); refresh++ }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { message = "Operação sem confirmação. Atualize o estado da produção." }
+            catch (_: Exception) { messageIsError=true; message = "Operação sem confirmação. Atualize o estado da produção." }
             finally { busy = false }
         }
     }
@@ -104,16 +105,19 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                             }
                         }
                     }
-                    message = "MP4 exportado."
+                    messageIsError=false;message = "MP4 exportado."
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { message = "A exportação falhou; verifique se o destino contém uma cópia parcial." }
+                catch (_: Exception) { messageIsError=true;message = "A exportação falhou; verifique se o destino contém uma cópia parcial." }
                 finally { busy = false }
             }
         }
     }
 
-    SectionTitle("Prévia e exportação")
     val hasVideo=movie!=null || localVideo!=null
+    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+        SectionTitle("Prévia e exportação",Modifier.weight(1f))
+        if(!hasVideo||queryError)IconButton(onClick={refresh++},enabled=!busy){Icon(Icons.Default.Refresh,"Atualizar produção")}
+    }
     val footer=LocalProductionFooter.current
     val review by rememberUpdatedState(onReview)
     LaunchedEffect(footer,hasVideo,busy){
@@ -127,18 +131,20 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         }
     }
     val visibleUri=movie?.let(Uri::fromFile)?:localVideo
-    visibleUri?.let{uri->key(uri){LocalVideoPlayer(uri){message="Não foi possível reproduzir o arquivo."}}}
+    if(movie==null&&localVideo!=null)Text("Arquivo local escolhido · vínculo com a produção não verificado",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    visibleUri?.let{uri->key(uri){LocalVideoPlayer(uri)}}
     if(hasVideo&&footer==null)ActionBar{
         onReview?.let{reviewAction->SecondaryButton(onClick=reviewAction,enabled=!busy){Text("Revisar cenas")}}
         PrimaryButton(onClick={export.launch("video.mp4")},enabled=!busy,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
     }
     val current = task
+    if(queryError)Text("Não foi possível consultar o servidor. Atualize a produção; os dados exibidos podem estar desatualizados.",color=MaterialTheme.colorScheme.error)
     if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     else if (current == null) {
-        if (!ready && !deviceReady) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
+        if (!ready && !deviceReady && !queryError) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
-            Text("Gere a voz e as cenas no celular. Mantenha o navegador aberto até concluir.", style = MaterialTheme.typography.bodyMedium)
+            Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
             PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 message = null
@@ -149,19 +155,18 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                         val link = Uri.parse("https://137-131-243-114.sslip.io/avc-render/atelier/device.html#ticket=" + grant.ticket)
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { message = "Não foi possível abrir a produção. Tente novamente." }
+                    catch (_: Exception) { messageIsError=true;message = "Não foi possível abrir a produção. Tente novamente." }
                     finally { busy = false }
                 }
             }) { Text("Produzir vídeo no aparelho") }
             SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
                 modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
             localVideo?.let { uri ->
-                Text("Arquivo local escolhido", style = MaterialTheme.typography.labelLarge)
                 TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
             }
             Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (ready || !deviceReady) PrimaryButton(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
+        if (ready) PrimaryButton(enabled = !busy, onClick = { act { renderer.submitRender(jobId) } },
             modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }
     } else {
         Text(when (current.state) {
@@ -193,29 +198,30 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 busy = true
                 message = null
                 scope.launch {
-                    val temporary = File.createTempFile("avc-preview-", ".mp4", context.cacheDir)
+                    var temporary:File?=null
                     var accepted = false
                     try {
-                        renderer.downloadRender(current, temporary)
-                        media?.retain(jobId,temporary)
-                        movie = temporary
+                        val file=withContext(Dispatchers.IO){File.createTempFile("avc-preview-", ".mp4", context.cacheDir)}
+                        temporary=file
+                        renderer.downloadRender(current, file)
+                        media?.retain(jobId,file)
+                        movie = file
                         accepted = true
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { message = "Não foi possível baixar e verificar o MP4." }
-                    finally { if (!accepted) temporary.delete(); busy = false }
+                    catch (_: Exception) { messageIsError=true;message = "Não foi possível baixar e verificar o MP4." }
+                    finally { if (!accepted) temporary?.delete(); busy = false }
                 }
             }) { Text("Baixar e reproduzir MP4") }
         }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
             title = { Text("Cancelar produção?") },
-            text = { Text("O processamento será interrompido no servidor.") },
+            text = { Text("O processamento será interrompido no servidor. O roteiro e as cenas permanecem salvos; o trabalho já realizado não será recuperado.") },
             confirmButton = { TertiaryButton(onClick = {
                 confirm = false
                 act { renderer.cancelRender(current.id) }
             }) { Text("Cancelar") } },
             dismissButton = { TertiaryButton(onClick = { confirm = false }) { Text("Manter") } })
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){IconButton(onClick={refresh++},enabled=!busy){Icon(androidx.compose.material.icons.Icons.Default.Refresh,"Atualizar produção")}}
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (busy) { Text("Processando solicitação…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    message?.let { Text(it, color = if(messageIsError)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
 }

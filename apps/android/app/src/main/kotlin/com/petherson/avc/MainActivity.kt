@@ -213,9 +213,9 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         when {
                             index == 0 && account != null -> {
                                 ListItem(headlineContent = { Text(account.displayName ?: account.username) },
-                                    supportingContent = { Text(account.username) })
+                                    supportingContent = { Text(account.username) },leadingContent={Icon(Icons.Default.Person,"Identidade da conta")})
                                 account.email?.let { email ->
-                                    ListItem(headlineContent = { Text("E-mail") }, supportingContent = { Text(email) })
+                                    ListItem(headlineContent = { Text("E-mail") }, supportingContent = { Text(email) },leadingContent={Icon(Icons.Default.Email,null)})
                                 }
                             }
                             index == 1 -> googleAccount?.invoke()
@@ -277,7 +277,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text("Primeiro, o roteiro",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Usa a cota de IA",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
                 }
@@ -301,7 +301,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("Você poderá revisar o roteiro",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

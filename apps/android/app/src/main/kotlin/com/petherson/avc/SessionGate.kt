@@ -138,7 +138,9 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 when (current) {
                     SessionState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            CircularProgressIndicator();Text("Verificando sessão…")
+                        }
                     }
                     SessionState.Unavailable -> Page("Reconectar") {
                         Text("A sessão salva não pôde ser verificada.")

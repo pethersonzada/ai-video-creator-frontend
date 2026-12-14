@@ -92,7 +92,7 @@ internal fun LocalVideoPanel() {
         enabled = !copying, modifier = Modifier.heightIn(min=48.dp)
     ) { Text("Abrir MP4") }
     source?.let { uri ->
-        key(uri) { LocalVideoPlayer(uri, onError = { message = "Não foi possível reproduzir este arquivo." }) }
+        key(uri) { LocalVideoPlayer(uri) }
         SecondaryButton(
             onClick = { export.launch("video.mp4") },
             enabled = !copying, modifier = Modifier.heightIn(min=48.dp)
@@ -107,7 +107,7 @@ internal fun LocalVideoPanel() {
 }
 
 @Composable
-internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
+internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit = {}) {
     val context=LocalContext.current
     var frames by remember(uri){mutableStateOf<List<VideoFrame>>(emptyList())}
     var position by rememberSaveable(uri.toString()){mutableIntStateOf(0)}
@@ -156,10 +156,12 @@ private fun formatVideoTime(ms:Int):String {
     var duration by remember{mutableIntStateOf(0)}
     var playing by remember{mutableStateOf(false)}
     var prepared by remember{mutableStateOf(false)}
+    var failed by remember{mutableStateOf(false)}
+    var retry by remember{mutableIntStateOf(0)}
     var scrubbing by remember{mutableStateOf(false)}
     var seekPosition by remember{mutableIntStateOf(0)}
     DisposableEffect(owner,player){
-        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP){player?.pause();playing=false}}
+        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP){player?.let{if(prepared)latestPosition(it.currentPosition.coerceAtLeast(0));it.pause()};playing=false}}
         owner.lifecycle.addObserver(observer)
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
@@ -173,16 +175,25 @@ private fun formatVideoTime(ms:Int):String {
         if(prepared&&seekRequest>0)player?.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
     }
     Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 192.dp).clip(MaterialTheme.shapes.small).background(StudioMediaTokens.monitor),contentAlignment=Alignment.Center){
-        AndroidView(factory={context->VideoView(context).apply{
+        key(retry){ AndroidView(factory={context->VideoView(context).apply{
             setOnPreparedListener{mp->
-                duration=mp.duration.coerceAtLeast(1);prepared=true
+                duration=mp.duration.coerceAtLeast(1);prepared=true;failed=false
                 seekTo(position.coerceIn(1,duration));playing=false
             }
             setOnCompletionListener{playing=false;latestPosition(duration)}
-            setOnErrorListener{_,_,_->playing=false;prepared=false;latestError();true}
+            setOnErrorListener{_,_,_->playing=false;prepared=false;failed=true;latestError();true}
             setVideoURI(uri);player=this
-        }},onReset=null,onRelease={it.stopPlayback()},modifier=Modifier.fillMaxSize())
-        if(!prepared)CircularProgressIndicator(Modifier.size(30.dp),color=MaterialTheme.colorScheme.primary)
+        }},onReset=null,onRelease={it.stopPlayback()},modifier=Modifier.fillMaxSize()) }
+        if(failed) Surface(color=StudioMediaTokens.monitor,modifier=Modifier.fillMaxSize()) {
+            Column(Modifier.padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Text("Não foi possível reproduzir o vídeo.",color=Color.White,style=MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(onClick={failed=false;prepared=false;playing=false;retry++}){Text("Tentar novamente")}
+            }
+        } else if(!prepared) Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+            CircularProgressIndicator(Modifier.size(30.dp),color=MaterialTheme.colorScheme.primary)
+            Text("Abrindo vídeo…",color=Color.White,style=MaterialTheme.typography.bodySmall)
+        }
     }
     val shown=if(scrubbing)seekPosition else position
     val textColor=if(fullscreen)Color.White else MaterialTheme.colorScheme.onSurface

@@ -115,12 +115,15 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
         }
     } else {
         if(onBack==null)TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
-        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } }) { job,refresh ->
+        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
             var busy by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf<String?>(null) }
-            Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),style=MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+                IconButton(onClick=refresh,enabled=!busy){Icon(Icons.Default.Refresh,"Atualizar etapa")}
+            }
             val available=media?.get(job.id)!=null
             val complete=job.status=="succeeded"
             val label=when { available->"Vídeo disponível";complete&&job.stage=="outline"->"Roteiro pronto para revisão";complete&&job.stage in setOf("episode","scene")->"Storyboard pronto";else->statusLabel(job.status) }
@@ -346,7 +349,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
     }
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
     if(remove)AlertDialog(onDismissRequest={remove=false},title={Text("Remover credencial?")},
-        text={Text("A chave desta conta será removida do servidor.")},
+        text={Text("A chave será apagada do servidor e não poderá ser recuperada pelo aplicativo. Para pausar o uso sem perder a chave, desative o provedor nas configurações.")},
         confirmButton={DestructiveButton(onClick={
             remove=false;busy=true;keyValue=""
             scope.launch{
@@ -397,6 +400,7 @@ private fun <T> RemoteList(
     load: suspend () -> List<T>,
     follow: ((List<T>) -> Boolean)? = null,
     title:String?=null,
+    toolbar:Boolean=true,
     row: @Composable (T, () -> Unit) -> Unit
 ) {
     val owner = LocalLifecycleOwner.current
@@ -426,7 +430,7 @@ private fun <T> RemoteList(
         }
     }
     val current = items
-    if (current != null || failed || title!=null) {
+    if ((toolbar && current != null) || failed || title!=null) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
             title?.let{SectionTitle(it,Modifier.weight(1f))}
             if(failed) SecondaryButton(onClick={attempt++},enabled=!loading){Text("Tentar novamente")}
@@ -447,9 +451,12 @@ private fun <T> RemoteList(
 
 @Composable internal fun UsagePanel(api:ProductionRepository) {
     RemoteList(emptyMessage="Nenhum consumo registrado.",load={api.providers().providers}) { provider,_ ->
-        SectionTitle(provider.id.replaceFirstChar{it.uppercase()})
-        Text("${provider.calls24h?:0} chamadas nas últimas 24 horas",style=MaterialTheme.typography.bodyMedium)
-        provider.rpd?.let{limit->if(limit>0)LinearProgressIndicator(progress={((provider.calls24h?:0).toFloat()/limit).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Icon(Icons.Default.Settings,"Serviço de IA",modifier=Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionTitle(when(provider.id){"groq"->"Groq";"openrouter"->"OpenRouter";"cerebras"->"Cerebras";else->provider.id})
+        }
+        provider.calls24h?.let{Text("$it chamadas nas últimas 24 horas",style=MaterialTheme.typography.bodyMedium)}?:Text("Consumo ainda não informado",style=MaterialTheme.typography.bodySmall)
+        provider.rpd?.let{limit->provider.calls24h?.let{calls->if(limit>0)LinearProgressIndicator(progress={(calls.toFloat()/limit).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}}
         Text("Limite local: "+(provider.rpd?.toString()?:"não informado"),style=MaterialTheme.typography.bodySmall)
     }
 }
@@ -497,7 +504,7 @@ private fun sceneRequest(context:JsonObject?,board:JsonObject,index:Int):Product
         }},confirmButton={PrimaryButton(enabled=brief.isNotBlank(),onClick={editing=false;confirming=true}){Text("Revisar")}},
         dismissButton={TertiaryButton(onClick={editing=false}){Text("Cancelar")}})
     if(confirming)AlertDialog(onDismissRequest={confirming=false},title={Text("Regenerar esta cena?")},
-        text={Text("Uma nova versão será gerada. As outras cenas e a produção original serão preservadas.")},
+        text={Text("Uma nova versão será gerada. As outras cenas e a produção original serão preservadas. A solicitação usa a cota do provedor de IA.")},
         confirmButton={PrimaryButton(onClick={confirming=false;onSubmit(brief.trim());brief=""}){Text("Gerar nova versão")}},
         dismissButton={TertiaryButton(onClick={confirming=false}){Text("Manter")}})
 }

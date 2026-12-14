@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal data class VideoFrame(val timeMs:Int,val bitmap:ImageBitmap)
@@ -33,8 +34,15 @@ internal suspend fun videoFrames(context:Context,uri:Uri,count:Int=3):List<Video
     try {
         if(uri.scheme=="file")retriever.setDataSource(requireNotNull(uri.path)) else retriever.setDataSource(context,uri)
         val duration=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceIn(1,90_000)?:return@withContext emptyList()
-        (0 until count.coerceIn(1,3)).mapNotNull { index->
-            val time=(duration*index/count).toInt()
+        val samples=count.coerceIn(1,3)
+        if(android.os.Build.VERSION.SDK_INT==26){
+            val width=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toLongOrNull()?:return@withContext emptyList()
+            val height=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toLongOrNull()?:return@withContext emptyList()
+            if(width !in 1..1920 || height !in 1..1920 || width*height>1920L*1080)return@withContext emptyList()
+        }
+        (0 until samples).mapNotNull { index->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val time=(duration*index/samples).toInt()
             val bmp=if(android.os.Build.VERSION.SDK_INT>=27)retriever.getScaledFrameAtTime(time*1000L,MediaMetadataRetriever.OPTION_CLOSEST,192,192)
                 else retriever.getFrameAtTime(time*1000L,MediaMetadataRetriever.OPTION_CLOSEST)?.let{raw->
                     val ratio=192f/maxOf(raw.width,raw.height)

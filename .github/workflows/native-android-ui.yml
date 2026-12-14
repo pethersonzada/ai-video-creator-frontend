@@ -121,7 +121,7 @@ jobs:
           adb shell run-as com.petherson.avc.nativepreview ls -l files/atelier-fixture.mp4
           adb shell cmd uimode night no
           timeout 260 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
-          grep -F "OK (12 tests)" native-evidence/instrumentation.txt
+          grep -F "OK (13 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
           capture_theme() {
             mkdir -p "native-evidence/screenshots/$1"
