@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
 import com.petherson.avc.platform.JobNotifications
+import com.petherson.avc.platform.NativeApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
@@ -101,6 +102,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val media=remember(account?.accountId){StudioMediaCache()}
     DisposableEffect(media){onDispose{media.clear()}}
     fun openJob(id:String) {
+        android.util.Log.w("AVC-stage","workspace_open_requested")
         val destination="production/"+android.net.Uri.encode(id)
         if(nav.currentBackStackEntry?.destination?.route=="production/{jobId}"){
             if(nav.currentBackStackEntry?.arguments?.getString("jobId")==id)return
@@ -164,9 +166,10 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             enterTransition = { fadeIn(tween(motionMillis(LayoutTokens.routeTransitionMillis))) },
             exitTransition = { fadeOut(tween(motionMillis(LayoutTokens.routeTransitionMillis))) }
         ) {
-            composable(Tab.Create.route) { CreateScreen(draft, api) }
+            composable(Tab.Create.route) { CreateScreen(draft, api, ::openJob) }
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
+                    if(api is NativeApi)PendingRecoveryPanel(api,::openJob)
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
                     else JobList(api,onOpen=::openJob)
                     HorizontalDivider()
@@ -188,12 +191,14 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         }
                     }
                 }
+                LaunchedEffect(id){android.util.Log.w("AVC-stage","workspace_active_recomposed")}
                 key(id){
                     CompositionLocalProvider(LocalProductionFooter provides actions){
                         Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
                             footer=productionFooter) {
                             val current=id
-                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->id=next},onBack={nav.popBackStack()})
+                            if(api is NativeApi)PendingRecoveryPanel(api){next->id=next}
+                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->android.util.Log.w("AVC-stage","stage_callback_invoked");id=next;android.util.Log.w("AVC-stage","workspace_active_updated")},onBack={nav.popBackStack()})
                             else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
                         }
                     }
@@ -268,7 +273,7 @@ internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
+private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOpen:(String)->Unit) {
     val prompt by draft.prompt.collectAsStateWithLifecycle()
     val duration by draft.duration.collectAsStateWithLifecycle()
     val parts by draft.parts.collectAsStateWithLifecycle()
@@ -300,6 +305,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     }
     val focusManager=LocalFocusManager.current
     Page("Criar vídeo",footer=footer,compactHeader=true) {
+        if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
         Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
         StudioTimeline("outline")
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
