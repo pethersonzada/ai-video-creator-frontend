@@ -8,7 +8,7 @@ export function mountScreenCapture(settings,preferences){
   const sensitiveActions='[data-password-toggle],.avc-password-toggle,[data-invite]';
   const all=()=>[...settings.querySelectorAll(fields)];
   const code=settings.querySelector('[data-code]');
-  let allowed=false,guard=true,locked=false,busy=false,initialized=false,message='';
+  let allowed=false,pending=null,guard=true,locked=false,busy=false,initialized=false,message='';
   const controls=[];
   for(const host of [settings.querySelector('[data-auth-capture]'),preferences]){
     const box=document.createElement('div');box.className='screen-capture-preference';
@@ -22,9 +22,10 @@ export function mountScreenCapture(settings,preferences){
   function render(nextMessage){
     if(nextMessage!==undefined)message=nextMessage;
     for(const {toggle,status,resume} of controls){
-      toggle.checked=allowed;toggle.disabled=!initialized||busy;
+      toggle.checked=pending??allowed;toggle.disabled=!initialized||busy;
+      toggle.setAttribute('aria-busy',String(busy));
       resume.hidden=!allowed||!guard;resume.disabled=busy;
-      status.textContent=message||(allowed?(guard?'Capturas pausadas para proteger credenciais.':'Capturas e gravações permitidas; credenciais protegidas ao editar.'):'Capturas e gravações bloqueadas.');
+      status.textContent=message||(pending!==null?'Aplicando preferência…':allowed?(guard?'Capturas pausadas para proteger credenciais.':'Capturas e gravações permitidas; credenciais protegidas ao editar.'):'Capturas e gravações bloqueadas.');
     }
   }
   function secureFields(lock){
@@ -47,7 +48,7 @@ export function mountScreenCapture(settings,preferences){
   const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   async function change(next){
     if(busy)return false;
-    busy=true;render('');
+    pending=next;busy=true;render('');
     try{
       if(next){
         if(hasSecret()){
@@ -61,21 +62,23 @@ export function mountScreenCapture(settings,preferences){
         secureFields(true);
         await painted();
         const result=await vault.screenCapture({allowed:true,sensitive:false});
-        allowed=result.allowed===true;guard=false;
+        allowed=result.allowed===true;guard=result.protected!==false;
         if(!allowed)throw Error('Preferência não aplicada');
       }else{
         const result=await vault.screenCapture({allowed:false,sensitive:true});
         if(result.protected!==true)throw Error('Proteção indisponível');
+        if(result.allowed!==false)throw Error('Preferência não aplicada');
         allowed=false;guard=true;secureFields(false);
       }
       return true;
     }catch{
       // Leave inputs inaccessible until native protection is confirmed.
-      try{const result=await vault.screenCapture({sensitive:true});if(result.protected===true){allowed=result.allowed===true;guard=true;secureFields(false);}}
-      catch{guard=true;secureFields(true);}
+      guard=true;secureFields(true);
+      try{const result=await vault.screenCapture({sensitive:true});if(result.protected!==true)throw Error('Proteção indisponível');allowed=result.allowed===true;secureFields(false);}
+      catch{initialized=false;}
       render('Não foi possível alterar a proteção. Tente novamente.');
       return false;
-    }finally{busy=false;render();}
+    }finally{pending=null;busy=false;render();}
   }
   async function protect(){
     if(busy||!initialized)return false;
