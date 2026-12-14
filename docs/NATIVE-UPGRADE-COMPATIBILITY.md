@@ -1,0 +1,8 @@
+# APK 31 compatibility (candidate)
+
+The production package remains com.petherson.avc. Preview stays isolated as com.petherson.avc.nativepreview. No release key is used in this workflow. The actual APK 31 installed in a phone remains unchanged.
+
+- SessionVault reads original avc_vault/session, AES/GCM alias avc.session.v1, exact AAD "session" and colon-separated base64 format. It does not recreate the old key or erase unreadable ciphertext. Sessions validates the bearer with the existing API before promoting it. New ciphertext and a resolved marker are committed together; logout blocks fallback and removes the old session and pending OAuth. Expired session requires login; no fabricated refresh.
+- DataStore falls back to original avc_screen_privacy/allow_screen_capture until the user sets a native value. FLAG_SECURE remains fail-closed; the Work must apply CaptureWindow before rendering sensitive content.
+- Projects, jobs, series, BYOK provider ciphertext and account identity remain server authoritative; this change does not copy or request actual provider keys. Legacy WebView files are left intact. Local-only drafts, full update installer parity, Google App Links and real account data recovery are still acceptance gates.
+- Existing APK 31 updater can install a higher-version signed APK of the same package without uninstalling, subject to its signed manifest, certificate, backend and Android compatibility checks. The first native release must pass a real same-package N→N+1 upgrade test signed by a fixture key in CI and owner certificate validation before publication. Fixture legacy data tests here are not that final end-to-end upgrade.

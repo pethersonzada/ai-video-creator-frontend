@@ -34,7 +34,13 @@ class Sessions(private val vault: SessionVault) : SessionRepository {
         mutable.value = SessionState.Checking
         try {
             token = withContext(Dispatchers.IO) { vault.read() }
-            mutable.value = if (token == null) SessionState.SignedOut else SessionState.SignedIn(api.account())
+            val stored = token
+            if (stored == null) mutable.value = SessionState.SignedOut
+            else {
+                val account = api.account()
+                withContext(Dispatchers.IO) { vault.promoteValidated(stored) }
+                mutable.value = SessionState.SignedIn(account)
+            }
         } catch (e: Exception) {
             token = null
             if (e is ApiFailure && e.status == 401) withContext(Dispatchers.IO) { vault.clear() }

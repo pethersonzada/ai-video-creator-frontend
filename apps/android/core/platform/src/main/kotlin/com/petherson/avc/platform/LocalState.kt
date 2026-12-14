@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.map
 private val Context.avcPreferences by preferencesDataStore("avc_native_preferences")
 class LocalPreferences(private val context: Context) {
     private val capture = booleanPreferencesKey("allow_screen_capture")
-    val allowCapture: Flow<Boolean> = context.avcPreferences.data.map { it[capture] ?: false }
+    // APK 31 opt-in is device-local. Do not erase or overwrite legacy preferences.
+    private val oldCapture = context.getSharedPreferences("avc_screen_privacy", Context.MODE_PRIVATE)
+    val allowCapture: Flow<Boolean> = context.avcPreferences.data.map { it[capture] ?: oldCapture.getBoolean("allow_screen_capture", false) }
     suspend fun setAllowCapture(value: Boolean) { context.avcPreferences.edit { it[capture] = value } }
 }
 @Entity(tableName = "job_index", primaryKeys = ["accountId", "jobId"])
