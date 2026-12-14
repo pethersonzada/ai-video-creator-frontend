@@ -190,6 +190,10 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }
             }
+            if (job.status == "succeeded" && job.stage == "episode" && api is RenderRepository) {
+                HorizontalDivider()
+                RenderPanel(api, api, job.id)
+            }
             if(busy)CircularProgressIndicator()
             message?.let{Text(it)}
         } }

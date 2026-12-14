@@ -2,6 +2,7 @@ package com.petherson.avc.platform
 import com.petherson.avc.contracts.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -14,7 +15,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi(private val sessionToken: () -> String?) : ProductionRepository {
+class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository {
     private val origin = "https://137-131-243-114.sslip.io"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
@@ -90,6 +91,55 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
     override suspend fun resume(id: String, idempotencyKey: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/resume", "{}", idempotencyKey = idempotencyKey))
+    override suspend fun renderFor(jobId: String): RenderTask? =
+        json.decodeFromString<RenderLookup>(request("/api/jobs/" + identifier(jobId) + "/render")).task
+    override suspend fun submitRender(jobId: String): RenderTask =
+        json.decodeFromString(request("/api/jobs/" + identifier(jobId) + "/render", "{}"))
+    override suspend fun cancelRender(id: String): RenderTask =
+        json.decodeFromString(request("/api/renders/" + identifier(id) + "/cancel", "{}"))
+    override suspend fun retryRender(id: String): RenderTask =
+        json.decodeFromString(request("/api/renders/" + identifier(id) + "/retry", "{}"))
+    override suspend fun downloadRender(task: RenderTask, target: java.io.File) =
+        withContext(Dispatchers.IO) {
+            require(task.exportable)
+            val token = requireNotNull(sessionToken())
+            val expected = requireNotNull(task.bytes)
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            val c = URL(origin + "/api/renders/" + identifier(task.id) + "/media").openConnection() as HttpsURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 8000
+                c.readTimeout = 30000
+                c.useCaches = false
+                c.setRequestProperty("Accept", "video/mp4")
+                c.setRequestProperty("Authorization", "Bearer " + token)
+                if (c.responseCode != 200) throw ApiFailure(c.responseCode)
+                check(c.contentType?.substringBefore(';') == "video/mp4")
+                check(c.contentLengthLong == expected)
+                var total = 0L
+                c.inputStream.use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            if (token != sessionToken()) throw ApiFailure(401)
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            check(total <= expected)
+                            hash.update(buffer, 0, n)
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                if (token != sessionToken()) throw ApiFailure(401)
+                check(total == expected && hash.digest().joinToString("") { "%02x".format(it) } == task.digest)
+            } catch (e: Exception) {
+                target.delete()
+                throw e
+            } finally { c.disconnect() }
+            Unit
+        }
     override suspend fun projects(): List<ProjectSummary> = json.decodeFromString(request("/api/projects"))
     override suspend fun project(id: Long): ProjectDetail {
         require(id > 0)

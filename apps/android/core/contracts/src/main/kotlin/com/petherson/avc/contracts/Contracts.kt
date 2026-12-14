@@ -23,7 +23,16 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProjectSummary(val id: Long, val title: String, val createdAt: String? = null)
 @Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
 @Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,
-    val targets: List<String>, val budgetUsd: Int)
+    val targets: List<String>, val budgetUsd: Int, val taskRecovery: RenderCapabilities? = null)
+@Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false)
+@Serializable data class RenderTask(val id: String, val profile: String, val state: String,
+    val frames: Int = 0, val total: Int = 0, val attempts: Int = 0, val error: String? = null,
+    val bytes: Long? = null, val digest: String? = null) {
+    val active: Boolean get() = state in setOf("queued", "running", "cancel_requested")
+    val exportable: Boolean get() = state == "completed" && (bytes ?: 0) in 1L..134217728L &&
+        digest?.matches(Regex("[0-9a-f]{64}")) == true
+}
+@Serializable data class RenderLookup(val task: RenderTask? = null)
 @Serializable data class ProductionRequest(
     val operation: String, val category: String, val theme: String = "",
     val script: String = "", val brief: String = "", val parts: Int = 1,
@@ -72,6 +81,13 @@ interface ProductionRepository {
     suspend fun providers(): ProviderCatalog
     suspend fun configure(provider: String, config: ProviderConfig)
     suspend fun remove(provider: String)
+}
+interface RenderRepository {
+    suspend fun renderFor(jobId: String): RenderTask?
+    suspend fun submitRender(jobId: String): RenderTask
+    suspend fun cancelRender(id: String): RenderTask
+    suspend fun retryRender(id: String): RenderTask
+    suspend fun downloadRender(task: RenderTask, target: java.io.File)
 }
 interface MediaEngine {
     fun capabilities(): EngineCapabilities

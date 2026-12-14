@@ -89,7 +89,7 @@ internal fun LocalVideoPanel() {
 }
 
 @Composable
-private fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
+internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val errorHandler by rememberUpdatedState(onError)
     var player by remember { mutableStateOf<VideoView?>(null) }
