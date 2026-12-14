@@ -79,3 +79,29 @@ jobs:
           name: atelier-production-contract-fixture
           path: production-evidence/
           retention-days: 7
+
+  device-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build dedicated local renderer
+        run: |
+          set -euo pipefail
+          cd web
+          npm ci --no-audit --no-fund
+          node --test atelier/plan.test.mjs
+          npx vite build --config atelier/device-vite.config.js
+          test -s device-dist/atelier/device.html
+          mkdir -p ../device-artifact
+          tar -C device-dist -czf ../device-artifact/device-render.tar.gz .
+          cd ../device-artifact
+          sha256sum device-render.tar.gz > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > revision.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: device-render-release
+          path: device-artifact/
+          retention-days: 14

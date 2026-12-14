@@ -69,3 +69,11 @@ test('production camera and lighting direction survives compilation',async()=>{
   assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],lightAt:2}]}),/inválido/);
   assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],cameraSide:1.1}]}),/inválido/);
 });
+
+test('device timing respects narration and requested length',async()=>{
+  const {timeDevicePlan}=await import('./device-timing.js');
+  const {atelierFromProduction}=await import('./production.js');
+  const plan=atelierFromProduction({title:'Duração',duration:30,world:'lab',cast:[{id:'ana'}],scenes:[{shots:Array.from({length:3},()=>({line:'Uma luz surgiu.',actors:[{id:'ana',at:[0,0,0]}]}))}]});
+  assert.equal(compilePlan(timeDevicePlan(plan,[3,4,5],30)).frames,900);
+  assert.throws(()=>timeDevicePlan(plan,[15,4,5],30),/longa/);
+});
