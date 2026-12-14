@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
     if (error) Text("Não foi possível salvar a preferência.", color = MaterialTheme.colorScheme.error)
 }
 
-@Composable internal fun UpdateSettingsScreen() {
+@Composable internal fun UpdateSettingsScreen(canInstall: Boolean = true) {
     val ctx = LocalContext.current
     val client = remember(ctx) { NativeUpdateClient(ctx.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -97,8 +97,16 @@ import kotlinx.coroutines.launch
                     scope.launch { progress = if(total>0) (received.toDouble()/total).toFloat().coerceIn(0f,1f) else 0f }
                 };ready=true;message="APK verificado."
             }},modifier=Modifier.fillMaxWidth()){Text("Baixar / retomar")}
-            // Installation stays gated until the studio provides an authoritative idle state.
-            if (ready) Text("Download verificado. Instalação pela nova interface aguarda integração do estado de produção.")
+            if (ready) Button(enabled=production && !busy && canInstall && !current.pendingInstall,
+                onClick={action {
+                    when(client.install(idle=canInstall)) {
+                        InstallSubmission.PERMISSION_REQUIRED -> {
+                            ctx.startActivity(client.installPermissionIntent())
+                            message="Autorize a instalação e volte para confirmar."
+                        }
+                        InstallSubmission.SUBMITTED -> message="Confirme a atualização no Android."
+                    }
+                }},modifier=Modifier.fillMaxWidth()){Text("Instalar atualização")}
         }
         if(current.pendingInstall) Text("Existe uma instalação pendente. Confirme pelo Android.")
         if(current.history.isNotBlank()) Text(current.history,style=MaterialTheme.typography.bodySmall)

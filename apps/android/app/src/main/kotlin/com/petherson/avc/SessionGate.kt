@@ -121,5 +121,10 @@ internal fun LoginScreen(error: String?, onLogin: (String, String, Boolean) -> U
         ) { Text("Entrar") }
         HorizontalDivider()
         PrivacySettings()
+        var showUpdates by remember { mutableStateOf(false) }
+        OutlinedButton(onClick={showUpdates=!showUpdates},modifier=Modifier.fillMaxWidth()) {
+            Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")
+        }
+        if(showUpdates)UpdateSettingsScreen()
     }
 }

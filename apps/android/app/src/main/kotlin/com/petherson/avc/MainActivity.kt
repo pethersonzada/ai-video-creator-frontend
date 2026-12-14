@@ -63,6 +63,7 @@ private val sections = listOf(
 
 @Composable
 internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null) {
+    val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalContext.current as? MainActivity
     DisposableEffect(nav, activity) {
@@ -134,7 +135,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         when {
                             index == 2 && api != null -> ProviderList(api)
                             index == 5 -> PrivacySettings()
-                            index == 6 -> UpdateSettingsScreen()
+                            index == 6 -> UpdateSettingsScreen(canInstall = !sending)
                             index == 7 -> Text("AI Video Creator · Android nativo")
                             else -> Text("Ainda não integrado nesta versão de desenvolvimento.")
                         }
