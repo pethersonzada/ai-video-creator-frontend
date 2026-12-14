@@ -82,7 +82,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                feedback.value = "Envio sem confirmação. Confira o Estúdio antes de tentar novamente."
+                feedback.value = "Envio sem confirmação. Consulte as operações salvas ou o Estúdio antes de reenviar."
             } finally {
                 sending.value = false
             }
