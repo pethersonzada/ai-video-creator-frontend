@@ -42,3 +42,16 @@ Mantenha os itens abertos até homologar os critérios completos.
 - [[P0] Isolar e validar credenciais BYOK e regras de seleção de modelos](https://github.com/pethersonzada/ai-video-creator-backend/issues/5)
 - [[P0] Persistir tarefas de produção e recuperar processamento sem o aplicativo aberto](https://github.com/pethersonzada/ai-video-creator-backend/issues/4)
 - [[P0] Diagnosticar e corrigir falhas de geração de roteiro (segment timeout)](https://github.com/pethersonzada/ai-video-creator-backend/issues/3)
+
+## Referências de implementação
+
+As quatro referências estão em .agents/skills. Cada diretório registra a
+revisão de origem em SOURCE, a licença upstream e os checksums da cópia.
+O repositório jetpack-compose-skills chama o pacote modern-jetpack-compose.
+A interface aplica Material 3, coleta de estado vinculada ao ciclo de vida e
+tratamento de insets. A navegação permanece na versão Compose do bootstrap.
+
+O contrato da branch de arquitetura foi reutilizado. A implantação Oracle
+respondeu 200 em /health e /ready e 401 em /api/auth/status sem credenciais.
+A compatibilidade das respostas autenticadas e a migração do APK anterior
+precisam ser provadas antes de distribuição.

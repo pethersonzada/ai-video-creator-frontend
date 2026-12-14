@@ -54,10 +54,10 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
     Scaffold(
+        modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar(
-                modifier = Modifier.imePadding(),
                 windowInsets = WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                 )

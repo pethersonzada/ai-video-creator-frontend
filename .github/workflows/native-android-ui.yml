@@ -3,6 +3,9 @@ on:
   push:
     branches: [feat/android-native-ui]
     paths: ['apps/android/**', '.github/workflows/native-android-ui.yml']
+  pull_request:
+    branches: [architecture/native-monorepo-bootstrap]
+    paths: ['apps/android/**', '.github/workflows/native-android-ui.yml']
   workflow_dispatch:
 permissions:
   contents: read

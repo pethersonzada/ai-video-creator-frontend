@@ -2,11 +2,13 @@ package com.petherson.avc
 
 import android.app.Application
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -99,8 +101,14 @@ internal fun LoginScreen(error: String?, onLogin: (String, String, Boolean) -> U
             label = { Text("Senha") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(rememberSession, { rememberSession = it })
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = rememberSession, role = Role.Checkbox, onValueChange = { rememberSession = it }
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(rememberSession, onCheckedChange = null)
+            Spacer(Modifier.width(LayoutTokens.gap))
             Text("Manter sessão conectada")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
