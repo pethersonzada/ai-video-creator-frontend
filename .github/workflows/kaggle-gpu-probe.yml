@@ -1,43 +1,11 @@
-name: Private Kaggle GPU laboratory
+name: kaggle-gpu-probe (retired)
 on:
-  push:
-    branches: [lab/kaggle-gpu-probe]
-    paths: ['.github/workflows/kaggle-gpu-probe.yml', 'lab/kaggle/request.json']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: private-kaggle-gpu-probe
-  cancel-in-progress: false
 jobs:
-  probe:
+  retired:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Validate script and install pinned CLI without credentials
-        run: |
-          bash -n lab/kaggle/run-probe.sh
-          python3 -m py_compile lab/kaggle/probe.py
-          python3 -m venv "$RUNNER_TEMP/kaggle-venv"
-          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0'
-          "$RUNNER_TEMP/kaggle-venv/bin/pip" check
-          "$RUNNER_TEMP/kaggle-venv/bin/kaggle" --version
-          echo "$RUNNER_TEMP/kaggle-venv/bin" >> "$GITHUB_PATH"
-      - name: Authenticate and collect or explicitly submit private research
-        env:
-          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          KAGGLE_CONFIG_DIR: ${{ runner.temp }}/kaggle-config
-        run: bash lab/kaggle/run-probe.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: kaggle-private-gpu-probe
-          path: |
-            kaggle-probe-output/gpu-probe.json
-            kaggle-probe-output/auth-status.txt
-            kaggle-probe-output/notebook-ref.txt
-            kaggle-probe-output/status.txt
-            kaggle-probe-output/*-at.txt
-          retention-days: 7
+      - run: echo "Retired; no credentials, remote calls or deployment."
