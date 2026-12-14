@@ -1,0 +1,74 @@
+package com.petherson.avc.contracts
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+@Serializable data class Account(val accountId: String, val username: String,
+    val email: String? = null, val displayName: String? = null, val admin: Boolean = false)
+@Serializable data class AuthResult(val token: String, val username: String, val admin: Boolean = false) {
+    override fun toString() = "AuthResult(redacted)"
+}
+@Serializable data class LoginRequest(val username: String, val password: String) {
+    override fun toString() = "LoginRequest(redacted)"
+}
+@Serializable data class JobSnapshot(val id: String, val provider: String, val model: String? = null,
+    val status: String, val errorCode: String? = null, val createdAt: String? = null,
+    val updatedAt: String? = null, val result: JsonObject? = null) {
+    val terminal: Boolean get() = status in setOf("succeeded", "failed", "cancelled", "interrupted")
+    override fun toString() = "JobSnapshot(status=" + status + ")"
+}
+@Serializable data class ProjectSummary(val id: Long, val title: String, val createdAt: String? = null)
+@Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
+@Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,
+    val targets: List<String>, val budgetUsd: Int)
+@Serializable data class ProductionRequest(
+    val operation: String, val category: String, val theme: String = "",
+    val script: String = "", val brief: String = "", val parts: Int = 1,
+    val target: String = "auto", val duration: Int = 60, val narrator: String = "pm_santa",
+    val world: String = "auto", val genre: String = "suspense", val history: List<String> = emptyList(),
+    val outline: JsonObject? = null, val episode: Int? = null, val board: JsonObject? = null,
+    val scene: Int? = null
+) {
+    override fun toString() = "ProductionRequest(operation=" + operation + ")"
+}
+@Serializable data class ProviderConfig(val key: String = "", val models: List<String>,
+    val enabled: Boolean = false, val free_attested: Boolean = false,
+    val trial_until: String? = null, val rpm: Int = 5, val rpd: Int = 20) {
+    override fun toString() = "ProviderConfig(redacted)"
+}
+@Serializable data class ProviderState(val id: String, val allowed_models: List<String> = emptyList(),
+    val configured: Boolean = false, val enabled: Boolean = false, val models: List<String> = emptyList(),
+    val free_attested: Boolean = false, val reason: String? = null, val rpm: Int? = null,
+    val rpd: Int? = null, val calls24h: Int? = null, val blocked_until: String? = null)
+@Serializable data class ProviderCatalog(val budget_usd: Int, val providers: List<ProviderState>)
+sealed interface SessionState {
+    data object SignedOut : SessionState
+    data object Checking : SessionState
+    data class SignedIn(val account: Account) : SessionState
+    data object Unavailable : SessionState
+}
+enum class ProcessingStage { SCRIPT, DIRECTION, VOICE, RENDER, EXPORT }
+enum class ExecutionLocation { SERVER, DEVICE, UNAVAILABLE }
+data class EngineCapabilities(val location: ExecutionLocation, val h264: Boolean, val aac: Boolean,
+    val reason: String? = null)
+interface SessionRepository {
+    val state: Flow<SessionState>
+    suspend fun login(username: String, password: String, remember: Boolean)
+    suspend fun restore()
+    suspend fun logout()
+}
+interface ProductionRepository {
+    suspend fun capabilities(): ProductionCapabilities
+    suspend fun submit(request: ProductionRequest): JobSnapshot
+    suspend fun jobs(): List<JobSnapshot>
+    suspend fun job(id: String): JobSnapshot
+    suspend fun cancel(id: String): JobSnapshot
+    suspend fun projects(): List<ProjectSummary>
+    suspend fun project(id: Long): ProjectDetail
+    suspend fun providers(): ProviderCatalog
+    suspend fun configure(provider: String, config: ProviderConfig)
+    suspend fun remove(provider: String)
+}
+interface MediaEngine {
+    fun capabilities(): EngineCapabilities
+}

@@ -1,0 +1,81 @@
+package com.petherson.avc.platform
+import com.petherson.avc.contracts.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.util.UUID
+
+class ApiFailure(val status: Int) : Exception("HTTP " + status)
+class NativeApi(private val sessionToken: () -> String?) : ProductionRepository {
+    private val origin = "https://137-131-243-114.sslip.io"
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+    private fun identifier(id: String): String = UUID.fromString(id).toString()
+    private fun provider(id: String): String {
+        require(id in setOf("groq", "openrouter", "cerebras"))
+        return id
+    }
+    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true): String =
+        withContext(Dispatchers.IO) {
+            require(path.startsWith("/api/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
+            val token = if (authenticated) requireNotNull(sessionToken()) { "Sessão necessária" } else null
+            val c = URL(origin + path).openConnection() as HttpsURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 8000
+                c.readTimeout = 15000
+                c.useCaches = false
+                c.requestMethod = if (body == null) "GET" else "POST"
+                c.setRequestProperty("Accept", "application/json")
+                if (token != null) c.setRequestProperty("Authorization", "Bearer " + token)
+                if (body != null) {
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    require(bytes.size <= 512 * 1024)
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.setFixedLengthStreamingMode(bytes.size)
+                    c.outputStream.use { it.write(bytes) }
+                }
+                val status = c.responseCode
+                if (status !in 200..299) throw ApiFailure(status)
+                c.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        check(out.size() + n <= 2 * 1024 * 1024) { "Resposta excede limite" }
+                        out.write(buffer, 0, n)
+                    }
+                    out.toString("UTF-8")
+                }
+            } finally { c.disconnect() }
+        }
+    suspend fun login(username: String, password: String): AuthResult =
+        json.decodeFromString(request("/api/auth/login", json.encodeToString(LoginRequest(username, password)), false))
+    suspend fun account(): Account = json.decodeFromString(request("/api/auth/status"))
+    suspend fun logout() { request("/api/auth/logout", "{}") }
+    override suspend fun capabilities(): ProductionCapabilities =
+        json.decodeFromString(request("/api/production/capabilities"))
+    override suspend fun submit(request: ProductionRequest): JobSnapshot =
+        json.decodeFromString(this.request("/api/production/jobs", json.encodeToString(request)))
+    override suspend fun jobs(): List<JobSnapshot> = json.decodeFromString(request("/api/jobs"))
+    override suspend fun job(id: String): JobSnapshot = json.decodeFromString(request("/api/jobs/" + identifier(id)))
+    override suspend fun cancel(id: String): JobSnapshot =
+        json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
+    override suspend fun projects(): List<ProjectSummary> = json.decodeFromString(request("/api/projects"))
+    override suspend fun project(id: Long): ProjectDetail {
+        require(id > 0)
+        return json.decodeFromString(request("/api/projects/" + id))
+    }
+    override suspend fun providers(): ProviderCatalog = json.decodeFromString(request("/api/ai/providers"))
+    override suspend fun configure(provider: String, config: ProviderConfig) {
+        request("/api/ai/providers/" + provider(provider), json.encodeToString(config))
+    }
+    override suspend fun remove(provider: String) {
+        request("/api/ai/providers/" + provider(provider) + "/remove", "{}")
+    }
+}

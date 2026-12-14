@@ -1,0 +1,53 @@
+package com.petherson.avc.platform
+import com.petherson.avc.contracts.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+class Sessions(private val vault: SessionVault) : SessionRepository {
+    private val lock = Mutex()
+    @Volatile private var token: String? = null
+    val api = NativeApi { token }
+    private val mutable = MutableStateFlow<SessionState>(SessionState.SignedOut)
+    override val state = mutable.asStateFlow()
+    override suspend fun login(username: String, password: String, remember: Boolean) = lock.withLock {
+        check(token == null)
+        mutable.value = SessionState.Checking
+        try {
+            withContext(Dispatchers.IO) { vault.clear() }
+            token = api.login(username, password).token
+            val account = api.account()
+            if (remember) withContext(Dispatchers.IO) { vault.save(requireNotNull(token)) }
+            mutable.value = SessionState.SignedIn(account)
+        } catch (e: Exception) {
+            token = null
+            mutable.value = SessionState.SignedOut
+            throw e
+        }
+    }
+    override suspend fun restore() = lock.withLock {
+        if (token != null) return@withLock
+        mutable.value = SessionState.Checking
+        try {
+            token = withContext(Dispatchers.IO) { vault.read() }
+            mutable.value = if (token == null) SessionState.SignedOut else SessionState.SignedIn(api.account())
+        } catch (e: Exception) {
+            token = null
+            if (e is ApiFailure && e.status == 401) withContext(Dispatchers.IO) { vault.clear() }
+            mutable.value = if (e is ApiFailure && e.status == 401) SessionState.SignedOut else SessionState.Unavailable
+            if (e is CancellationException) throw e
+        }
+    }
+    override suspend fun logout() = lock.withLock {
+        try { if (token != null) api.logout() }
+        finally {
+            token = null
+            mutable.value = SessionState.SignedOut
+            withContext(NonCancellable + Dispatchers.IO) { vault.clear() }
+        }
+    }
+}
