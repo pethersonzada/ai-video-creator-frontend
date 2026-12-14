@@ -161,7 +161,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                         Text("A sessão salva não pôde ser verificada.")
                         PrimaryButton(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
-                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle=if(session.isolatedFixture)null else {remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn=if(session.isolatedFixture)null else {session.googleReturn(Uri.parse(it))})
+                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle=if(session.isolatedFixture)null else {remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn=if(session.isolatedFixture)null else ({ value:String -> session.googleReturn(Uri.parse(value)) }))
                 }
             }
         }
