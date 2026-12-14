@@ -139,7 +139,7 @@ class NativeUpdateClient(context: Context) {
     private fun part(m: JSONObject) = File(directory,m.getString("sha256")+".part.apk")
     private fun networkAllowed(): Boolean {
         if (!prefs.getBoolean("wifi",true)) return true
-        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
         return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
     private fun verifyApk(file: File,m: JSONObject) {
@@ -205,7 +205,7 @@ class NativeUpdateClient(context: Context) {
                     val callback = Intent(ctx,NativeUpdateStatusActivity::class.java)
                         .setAction("com.petherson.avc.UPDATE_STATUS").putExtra("sessionId",id)
                     val pending = PendingIntent.getActivity(ctx,id,callback,PendingIntent.FLAG_UPDATE_CURRENT or
-                        if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                        (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
                     check(prefs.edit().putInt("pendingSession",id).putString("pendingVersion",m.getString("versionName"))
                         .putLong("pendingCode",m.getLong("versionCode")).commit())
                     session.commit(pending.intentSender)

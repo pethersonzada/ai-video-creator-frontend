@@ -1,0 +1,85 @@
+name: Native signed update client (no publication)
+on:
+  push:
+    branches: [fix/native-updater]
+    paths: ['apps/android/**','infra/ci/**','.github/workflows/native-updater-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-updater-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Android SDK 35
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Compile isolated native preview and unit tests
+        run: |
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-updater-debug-only
+          path: |
+            apps/android/app/build/outputs/apk/debug/*.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 3
+  emulator:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: SDK 35
+        run: bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: SDK verification
+        run: bash infra/ci/check-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-updater-debug-only
+          path: native-apks
+      - name: Mandatory native instrumentation
+        run: |
+          set -euo pipefail
+          mkdir -p native-evidence
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >native-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 15 adb logcat -d -s AndroidRuntime:E >native-evidence/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          boot=false
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then boot=true; break; fi
+            sleep 1
+          done
+          test "$boot" = true
+          app=$(find native-apks -name app-debug.apk)
+          tests=$(find native-apks -name app-debug-androidTest.apk)
+          test -f "$app"; test -f "$tests"
+          adb install "$app"
+          adb install "$tests"
+          timeout 90 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
+          grep -F "OK (8 tests)" native-evidence/instrumentation.txt
+          ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-updater-evidence
+          path: |
+            native-evidence/
+            emulator-evidence/
+          retention-days: 7
