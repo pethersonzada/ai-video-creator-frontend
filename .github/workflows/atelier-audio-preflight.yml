@@ -1,0 +1,50 @@
+name: AVC exact synthetic audio preflight regression
+on:
+  push:
+    branches: [test/atelier-audio-preflight]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: avc-audio-preflight
+  cancel-in-progress: true
+jobs:
+  audio-only:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49408724399
+          github-token: ${{ github.token }}
+          path: rejected
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: synthetic-media-validation-evidence
+          run-id: 49400368164
+          github-token: ${{ github.token }}
+          path: reference
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Prepare exact pinned backend and candidate voice dependencies
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Regenerate source audio, reject failed AAC, and validate candidate remux
+        run: |
+          set -Eeuo pipefail
+          mkdir -p audio-evidence
+          "$AVC_TEST_RENDER_PYTHON" infra/ci/audio-preflight-regression.py rejected/native-evidence/render-benchmark-board.json rejected/native-evidence/synthetic-validation/fixture.mp4 reference/fixture.mp4 audio-evidence | tee audio-evidence/regression.log
+          test -s audio-evidence/audio-regression.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: exact-synthetic-audio-preflight
+          path: audio-evidence/
+          retention-days: 7

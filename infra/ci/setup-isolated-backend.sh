@@ -5,14 +5,14 @@ repo="$RUNNER_TEMP/avc-backend"
 atelier="$RUNNER_TEMP/avc-atelier"
 git init -q "$repo"
 git -C "$repo" remote add origin https://github.com/pethersonzada/ai-video-creator-backend.git
-git -C "$repo" fetch --quiet --depth=1 origin 412831ac2dda5c0780529a3f8885fc1b1c5d1845
+git -C "$repo" fetch --quiet --depth=1 origin 2ccbee4a0add6397581543ee81ca9ef5e42b180b
 git -C "$repo" checkout --quiet --detach FETCH_HEAD
-test "$(git -C "$repo" rev-parse HEAD)" = 412831ac2dda5c0780529a3f8885fc1b1c5d1845
+test "$(git -C "$repo" rev-parse HEAD)" = 2ccbee4a0add6397581543ee81ca9ef5e42b180b
 git init -q "$atelier"
 git -C "$atelier" remote add origin https://github.com/pethersonzada/ai-video-creator-frontend.git
-git -C "$atelier" fetch --quiet --depth=1 origin 7299134f595cb73befd5fa43b529d23f4c0f6f49
+git -C "$atelier" fetch --quiet --depth=1 origin 6b6c1cded2b0453254e216d637115af8b86dfdc9
 git -C "$atelier" checkout --quiet --detach FETCH_HEAD
- test "$(git -C "$atelier" rev-parse HEAD)" = 7299134f595cb73befd5fa43b529d23f4c0f6f49
+ test "$(git -C "$atelier" rev-parse HEAD)" = 6b6c1cded2b0453254e216d637115af8b86dfdc9
  mkdir -p native-evidence
  {
  printf "frontend=%s\n" "$(git rev-parse HEAD)"
