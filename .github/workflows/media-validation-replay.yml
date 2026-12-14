@@ -37,6 +37,8 @@ jobs:
           echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  media/no-query-evidence/full-cinema/candidate.mp4' | sha256sum -c
           mkdir -p validation-evidence
           git rev-parse HEAD > validation-evidence/harness.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version > validation-evidence/ffmpeg.txt
       - name: Prepare pinned dependencies
         run: bash infra/ci/setup-isolated-backend.sh
