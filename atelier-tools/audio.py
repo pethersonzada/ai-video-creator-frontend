@@ -229,7 +229,7 @@ def film(voices,source,out):
             audio.append((np.zeros(1,np.float32),[]))
         else:
             pcm=np.concatenate(clips)
-            mouth=[phones[min(len(phones)-1,int(n*40/30))] for n in range(math.ceil(len(pcm)/RATE*FPS))] if phones else []
+            mouth=[phones[min(len(phones)-1,int(n*40/30))] for n in range((len(pcm)*FPS+RATE-1)//RATE)] if phones else []
             audio.append((pcm,mouth))
             shot["seconds"]=max(shot["seconds"],math.ceil((len(pcm)/RATE+.63)*FPS)/FPS)
     lengths=[math.floor(s["seconds"]*FPS+.5) for s in data["shots"]]
