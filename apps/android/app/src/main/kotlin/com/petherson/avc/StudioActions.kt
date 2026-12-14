@@ -119,3 +119,6 @@ private val ActionShape=RoundedCornerShape(10.dp)
 
 internal data class ExportFooter(val enabled:Boolean,val onExport:()->Unit,val onReview:(()->Unit)?=null)
 internal val LocalProductionFooter=staticCompositionLocalOf<MutableState<ExportFooter?>?>{null}
+
+internal data class ScriptReviewFooter(val restoreEnabled:Boolean,val reviewEnabled:Boolean,val onRestore:()->Unit,val onReview:()->Unit)
+internal val LocalScriptReviewFooter=staticCompositionLocalOf<MutableState<ScriptReviewFooter?>?>{null}

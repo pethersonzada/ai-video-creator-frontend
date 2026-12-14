@@ -182,8 +182,17 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 // not a second navigation operation. The selected stage survives recreation.
                 var id by rememberSaveable(originalId){mutableStateOf(originalId)}
                 val actions=remember(id){mutableStateOf<ExportFooter?>(null)}
+                val scriptActions=remember(id){mutableStateOf<ScriptReviewFooter?>(null)}
+                val scriptFooter=scriptActions.value
                 val footer=actions.value
-                val productionFooter: (@Composable () -> Unit)? = if(footer==null)null else {
+                val productionFooter: (@Composable () -> Unit)? = if(scriptFooter!=null) {
+                    {
+                        ActionBar{
+                            TertiaryButton(onClick=scriptFooter.onRestore,enabled=scriptFooter.restoreEnabled,modifier=Modifier.weight(1f)){Text("Restaurar original")}
+                            SecondaryButton(onClick=scriptFooter.onReview,enabled=scriptFooter.reviewEnabled,modifier=Modifier.weight(1f)){Text("Revisar")}
+                        }
+                    }
+                } else if(footer==null)null else {
                     {
                         ActionBar{
                             footer.onReview?.let{review->SecondaryButton(onClick=review,enabled=footer.enabled){Text("Revisar cenas")}}
@@ -193,7 +202,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 }
                 LaunchedEffect(id){android.util.Log.w("AVC-stage","workspace_active_recomposed")}
                 key(id){
-                    CompositionLocalProvider(LocalProductionFooter provides actions){
+                    CompositionLocalProvider(LocalProductionFooter provides actions,LocalScriptReviewFooter provides scriptActions){
                         Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
                             footer=productionFooter) {
                             val current=id

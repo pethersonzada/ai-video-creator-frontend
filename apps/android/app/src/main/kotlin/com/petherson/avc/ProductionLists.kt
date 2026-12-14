@@ -259,17 +259,28 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                 LaunchedEffect(editing){
                                     android.util.Log.w("AVC-stage",if(editing)"script_editing_presented" else "script_review_presented")
                                 }
+                                val scriptFooter=LocalScriptReviewFooter.current
+                                val validReview=edited.trim().length>=3
+                                val latestFinish by rememberUpdatedState<(Boolean)->Unit>({restore->finishEditing(restore)})
+                                DisposableEffect(scriptFooter,editing,busy,validReview){
+                                    val registered=if(editing&&scriptFooter!=null)ScriptReviewFooter(!busy,!busy&&validReview,
+                                        {latestFinish(true)},{latestFinish(false)})else null
+                                    if(registered!=null)scriptFooter?.value=registered
+                                    onDispose{
+                                        if(registered!=null&&scriptFooter?.value===registered)scriptFooter?.value=null
+                                    }
+                                }
                                 if(editing){
                                     // Bound the editable field so the multiline draft cannot consume the entire
                                     // IME-reduced viewport. Keep normal multiline typing and all text.
                                     OutlinedTextField(edited,{edited=it.take(3500)},Modifier.fillMaxWidth(),label={Text("Roteiro do episódio")},minLines=3,maxLines=5)
-                                    ActionBar{
+                                    if(scriptFooter==null)ActionBar{
                                         TertiaryButton(onClick={finishEditing(true)},enabled=!busy){Text("Restaurar original")}
                                         SecondaryButton(onClick={finishEditing(false)},enabled=!busy&&edited.trim().length>=3){Text("Revisar")}
                                     }
                                 }else{
                                     Text(edited)
-                                    if(job.stage=="outline"&&job.status=="succeeded")TertiaryButton(onClick={editing=true},enabled=!busy){Text("Editar roteiro")}
+                                    if(job.stage=="outline"&&job.status=="succeeded")TertiaryButton(onClick={editing=true},enabled=!busy&&scriptFooter?.value==null){Text("Editar roteiro")}
                                 }
                                 val requestContext = result?.get("request_context") as? JsonObject
                                 if (requestContext != null && job.status == "succeeded" && job.stage == "outline") {

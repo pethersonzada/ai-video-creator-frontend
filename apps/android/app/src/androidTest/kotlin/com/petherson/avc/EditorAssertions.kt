@@ -42,21 +42,22 @@ internal class EditorAssertions(private val compose:ComposeTestRule,private val 
             compose.onNodeWithText("Gerar storyboard").assertIsNotEnabled()
         }
         val review=compose.onNodeWithText("Revisar")
-        review.performScrollTo().assertIsEnabled()
-        evidence("before-review")
         checked("physical_review"){
-            review.assertIsDisplayed().performClick()
             try{
+                review.assertIsEnabled()
+                if(!review.isDisplayed())review.performScrollTo()
+                evidence("before-review")
+                review.assertIsDisplayed().performTouchInput{click()}
                 compose.waitUntil(timeoutMillis=5000){compose.onAllNodesWithText("Roteiro do episódio").fetchSemanticsNodes().isEmpty()}
                 assertReviewed(edited)
             }catch(e:Throwable){
-                evidence("touch-failed")
+                runCatching{evidence("touch-failed")}
                 val result=runCatching{
                     review.performSemanticsAction(SemanticsActions.OnClick)
                     compose.waitUntil(timeoutMillis=5000){compose.onAllNodesWithText("Roteiro do episódio").fetchSemanticsNodes().isEmpty()}
                     assertReviewed(edited)
                 }
-                evidence("semantic-diagnostic")
+                runCatching{evidence("semantic-diagnostic")}
                 File(files,"editor-checks.txt").appendText("semantic_diagnostic="+if(result.isSuccess)"PASS\n" else "FAIL\n")
                 throw AssertionError("Physical review failed; diagnostic semantics callback="+result.isSuccess,e)
             }
