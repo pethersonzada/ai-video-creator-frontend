@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepository, jobId: String) {
+internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepository, jobId: String,onReview:(()->Unit)?=null) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -84,13 +86,13 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         if (uri?.scheme == "content") localVideo = uri
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { target ->
-        val source = movie
-        if (target != null && source != null) {
+        val source = movie?.let(Uri::fromFile)?:localVideo
+        if (target != null && source != null && target!=source) {
             busy = true
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        source.inputStream().use { input ->
+                        checkNotNull(context.contentResolver.openInputStream(source)).use { input ->
                             checkNotNull(context.contentResolver.openOutputStream(target,"wt")).use { output ->
                                 val buffer = ByteArray(65536)
                                 while (true) {
@@ -112,11 +114,23 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
 
     SectionTitle("Prévia e exportação")
     val hasVideo=movie!=null || localVideo!=null
+    val footer=LocalProductionFooter.current
+    val review by rememberUpdatedState(onReview)
+    LaunchedEffect(footer,hasVideo,busy){
+        footer?.value=if(hasVideo)ExportFooter(!busy,{export.launch("video.mp4")},if(review!=null){{review?.invoke()}}else null)else null
+    }
+    DisposableEffect(footer){onDispose{footer?.value=null}}
     if(!hasVideo) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
         Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             FilmMark();Text(if(task?.exportable==true)"Vídeo pronto para abrir" else "Prévia do vídeo",style=MaterialTheme.typography.titleMedium)
             Text(if(task?.exportable==true)"Abra o arquivo para assistir" else "A prévia aparece após a renderização",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    val visibleUri=movie?.let(Uri::fromFile)?:localVideo
+    visibleUri?.let{uri->key(uri){LocalVideoPlayer(uri){message="Não foi possível reproduzir o arquivo."}}}
+    if(hasVideo&&footer==null)ActionBar{
+        onReview?.let{reviewAction->SecondaryButton(onClick=reviewAction,enabled=!busy){Text("Revisar cenas")}}
+        PrimaryButton(onClick={export.launch("video.mp4")},enabled=!busy,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
     }
     val current = task
     if (!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -143,7 +157,6 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
             localVideo?.let { uri ->
                 Text("Arquivo local escolhido", style = MaterialTheme.typography.labelLarge)
-                key(uri) { LocalVideoPlayer(uri) { message = "Não foi possível reproduzir o arquivo." } }
                 TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
             }
             Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -193,13 +206,6 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 }
             }) { Text("Baixar e reproduzir MP4") }
         }
-        movie?.let { file ->
-            key(file) { LocalVideoPlayer(Uri.fromFile(file)) { message = "Falha na reprodução do MP4." } }
-            ActionBar {
-                SecondaryButton(enabled=!busy,onClick={refresh++}){Text("Atualizar")}
-                PrimaryButton(enabled = !busy, onClick = { export.launch("video.mp4") },modifier=Modifier.weight(1f)) { Text("Exportar MP4") }
-            }
-        }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
             title = { Text("Cancelar produção?") },
             text = { Text("O processamento será interrompido no servidor.") },
@@ -209,7 +215,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             }) { Text("Cancelar") } },
             dismissButton = { TertiaryButton(onClick = { confirm = false }) { Text("Manter") } })
     }
-    TertiaryButton(enabled = !busy, onClick = { refresh++ }) { Text("Atualizar produção") }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){IconButton(onClick={refresh++},enabled=!busy){Icon(androidx.compose.material.icons.Icons.Default.Refresh,"Atualizar produção")}}
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

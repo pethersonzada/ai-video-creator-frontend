@@ -167,13 +167,23 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             }
             composable("production/{jobId}") { entry ->
                 val id=entry.arguments?.getString("jobId")
-                Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true) {
-                    if(api!=null&&id!=null)JobList(api,requestedJob=id,onOpen=::openJob,onBack={nav.popBackStack()})
-                    else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
+                val actions=remember(id){mutableStateOf<ExportFooter?>(null)}
+                val footer=actions.value
+                CompositionLocalProvider(LocalProductionFooter provides actions){
+                    Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
+                        footer=footer?.let{action->{
+                            ActionBar{
+                                action.onReview?.let{review->SecondaryButton(onClick=review,enabled=action.enabled){Text("Revisar cenas")}}
+                                PrimaryButton(onClick=action.onExport,enabled=action.enabled,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
+                            }
+                        }}) {
+                        if(api!=null&&id!=null)JobList(api,requestedJob=id,onOpen=::openJob,onBack={nav.popBackStack()})
+                        else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
+                    }
                 }
             }
             composable(Tab.Projects.route) {
-                Page("Projetos") { if (api == null) Text("Nenhum projeto carregado.") else ProjectList(api) }
+                Page("Projetos") { if (api == null) Text("Nenhum projeto carregado.") else ProjectList(api,onOpenJob=::openJob) }
             }
             composable(Tab.Account.route) {
                 Page("Minha conta") {

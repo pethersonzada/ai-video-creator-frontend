@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,12 +53,12 @@ private fun safeError(e: Exception) = when((e as? ApiFailure)?.status) {
     else -> "Não foi possível confirmar a operação. Verifique a conexão antes de tentar novamente."
 }
 @Composable
-internal fun ProjectList(api: ProductionRepository) {
+internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=null) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val id=selected
     if(id==null) {
         RemoteList(emptyMessage="Nenhum projeto salvo.",title="Biblioteca",load=api::projects) { project,_ ->
-            ProjectTile(project,onOpen={selected=project.id})
+            ProjectTile(project,onOpen={selected=project.id},onOpenJob=onOpenJob)
         }
     } else {
         TertiaryButton(onClick={selected=null}) { Text("Voltar aos projetos") }
@@ -98,7 +102,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
     if(id==null) {
         var featured by remember{mutableStateOf<JobSnapshot?>(null)}
         RemoteList(emptyMessage="Nenhuma tarefa de produção.",title="Continue produzindo",load={api.jobs().sortedWith(compareBy<JobSnapshot>{it.terminal}.thenByDescending{it.updatedAt?:it.createdAt.orEmpty()}).also{featured=it.firstOrNull()}}, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
-            val name=(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
+            val name=job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
             if(job==featured) {
                 val cached=media?.get(job.id)
                 ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},if(cached!=null)"Vídeo disponível" else statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),if(cached!=null)"render" else job.stage,onClick={open(job.id)},poster=cached?.frame,actionLabel=if(cached!=null)"Reproduzir vídeo" else "Continuar produção")
@@ -111,7 +115,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             var confirm by remember { mutableStateOf(false) }
             var busy by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf<String?>(null) }
-            Text((job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),style=MaterialTheme.typography.headlineSmall)
+            Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),style=MaterialTheme.typography.headlineSmall)
             Text(statusLabel(job.status),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
             StudioTimeline(job.stage)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -164,8 +168,10 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                 }
             }
             val production = result?.get("production") as? JsonObject
-            if (job.status == "succeeded" && job.stage == "episode" && api is RenderRepository) {
-                RenderPanel(api, api, job.id)
+            val reviewRequester=remember{BringIntoViewRequester()}
+            val hasScenes=(production?.get("scenes") as? JsonArray)?.isNotEmpty()==true
+            if (job.status == "succeeded" && (job.stage == "episode" || job.stage=="scene"&&job.directionContext!=null) && api is RenderRepository) {
+                RenderPanel(api, api, job.id,onReview=if(hasScenes){{scope.launch{reviewRequester.bringIntoView()}}}else null)
                 HorizontalDivider()
             }
             if(production!=null) {
@@ -207,19 +213,37 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }
                 val scenes = production["scenes"] as? JsonArray
-                if(!scenes.isNullOrEmpty()) SectionTitle("Storyboard · "+scenes.size+" cenas")
+                if(!scenes.isNullOrEmpty()) SectionTitle("Storyboard · "+scenes.size+" cenas",Modifier.bringIntoViewRequester(reviewRequester))
                 scenes?.forEachIndexed { index, scene ->
                     val obj=scene as? JsonObject
                     val shots=obj?.get("shots") as? JsonArray
                     var expanded by rememberSaveable(index){mutableStateOf(index==0)}
                     StudioRow("Cena ${index+1}",obj?.string("label")?.takeIf{it.isNotBlank()}?:("${shots?.size?:0} planos"),onClick={expanded=!expanded})
-                    if(expanded) shots?.forEachIndexed { shotIndex,shot ->
-                        (shot as? JsonObject)?.string("line")?.takeIf{it.isNotBlank()}?.let{line->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Text((shotIndex+1).toString().padStart(2,'0'),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
-                                Text(line,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                    if(expanded){
+                        shots?.forEachIndexed { shotIndex,shot ->
+                            (shot as? JsonObject)?.string("line")?.takeIf{it.isNotBlank()}?.let{line->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                    Text((shotIndex+1).toString().padStart(2,'0'),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
+                                    Text(line,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
+                        val request=sceneRequest(job.directionContext,production,index)
+                        if(job.status=="succeeded"&&request!=null){
+                            SceneDirectionActions(enabled=!busy){brief->
+                                busy=true;message=null
+                                scope.launch{
+                                    try{
+                                        val caps=api.capabilities()
+                                        check(caps.budgetUsd==0&&request.target in caps.targets)
+                                        val next=api.submit(request.copy(brief=brief),SubmissionKeys.scene(job.id,index,brief))
+                                        open(next.id)
+                                    }catch(e:CancellationException){throw e}
+                                    catch(e:Exception){message=safeError(e)}
+                                    finally{busy=false}
+                                }
+                            }
+                        }else if(job.status=="succeeded"&&job.stage in setOf("episode","scene"))Text("A edição de direção depende do contexto original desta produção.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -420,13 +444,49 @@ private fun <T> RemoteList(
     }
 }
 
-@Composable private fun ProjectTile(project:ProjectSummary,onOpen:()->Unit) {
+@Composable private fun ProjectTile(project:ProjectSummary,onOpen:()->Unit,onOpenJob:((String)->Unit)?=null) {
     var menu by remember{mutableStateOf(false)}
+    val media=LocalStudioMedia.current
+    val preview=project.jobId?.let{media?.get(it)}
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(74.dp).height(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){FilmMark()}
+        Box(Modifier.width(74.dp).height(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){if(preview?.frame!=null)Image(preview.frame,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) else FilmMark()}
         Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=onOpen),verticalArrangement=Arrangement.Center){Text(project.title,style=MaterialTheme.typography.titleMedium);Text("Storyboard salvo",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);project.createdAt?.take(10)?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Opções do projeto")}
-            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})}}
+            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})
+                if(project.jobId!=null&&onOpenJob!=null)DropdownMenuItem(text={Text("Abrir produção")},onClick={menu=false;onOpenJob(project.jobId)})
+            }}
     }
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+}
+
+private fun sceneRequest(context:JsonObject?,board:JsonObject,index:Int):ProductionRequest? {
+    val raw=context?:return null
+    val outline=raw["outline"] as? JsonObject?:return null
+    val episode=raw.string("episode").toIntOrNull()?:return null
+    val parts=raw.string("parts").toIntOrNull()?:return null
+    val scenes=board["scenes"] as? JsonArray?:return null
+    if(index !in scenes.indices || index !in 0..31)return null
+    val base=episodeRequest(raw,outline,episode,parts)?:return null
+    return base.copy(operation="scene",board=board,scene=index)
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun SceneDirectionActions(enabled:Boolean,onSubmit:(String)->Unit) {
+    var editing by rememberSaveable{mutableStateOf(false)}
+    var confirming by rememberSaveable{mutableStateOf(false)}
+    var brief by rememberSaveable{mutableStateOf("")}
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        SecondaryButton(onClick={editing=true},enabled=enabled){Text("Editar direção")}
+        TertiaryButton(onClick={brief="";confirming=true},enabled=enabled){Text("Regenerar cena")}
+    }
+    if(editing)AlertDialog(onDismissRequest={editing=false},title={Text("Editar direção da cena")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Descreva a mudança de enquadramento, luz ou movimento. As falas serão preservadas.")
+            OutlinedTextField(brief,{brief=it.take(500)},label={Text("Orientação de direção")},minLines=3,maxLines=5)
+        }},confirmButton={PrimaryButton(enabled=brief.isNotBlank(),onClick={editing=false;confirming=true}){Text("Revisar")}},
+        dismissButton={TertiaryButton(onClick={editing=false}){Text("Cancelar")}})
+    if(confirming)AlertDialog(onDismissRequest={confirming=false},title={Text("Regenerar esta cena?")},
+        text={Text("Uma nova versão será gerada. As outras cenas e a produção original serão preservadas.")},
+        confirmButton={PrimaryButton(onClick={confirming=false;onSubmit(brief.trim());brief=""}){Text("Gerar nova versão")}},
+        dismissButton={TertiaryButton(onClick={confirming=false}){Text("Manter")}})
 }
