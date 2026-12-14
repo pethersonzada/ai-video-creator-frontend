@@ -8,12 +8,16 @@ B="pethersonzada/ai-video-creator-backend"
 HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
-NATIVE="3d6b9373cadba05c9b533c9e949fde9b70a4efd2"
+NATIVE="1893e8e3f8ce012a725f6207b301e8364ae956f1"
 BACKEND="3f1dd51c4733dbe1c3a0b41439e8214adb6436b6"
 RUNS=[
-    (F,49323840246,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
+    (F,49326906832,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
     (B,49317030493,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
 ]
+PINNED_ARTIFACTS={
+    "android":None, # Filled only from the completed reviewed native run; otherwise fail closed.
+    "backend":(16768472213,"4aaf36f9bd20d4d8a55ba67acf657f4598a9eff72af5a1ef72044f210979c788")
+}
 SCRIPTS={
  "web/android-source/sign-candidate.sh":"9a1dedac35069c30a9d144552fac8edffb8e62a4",
  "web/android-source/make-update-manifest.py":"6009ecb8a23b382304b69f9d8b20474e0e51b452",
@@ -118,6 +122,7 @@ def approved_artifacts():
         require(len(candidates)==1,"Artefato único não encontrado: "+name)
         a=candidates[0]
         require(re.fullmatch(r"sha256:[a-f0-9]{64}",a.get("digest","")) and 0<a["size_in_bytes"]<=128*1024*1024,"Digest/size inválido")
+        require(PINNED_ARTIFACTS.get(folder)==(a["id"],a["digest"][7:]),"Artefato ainda não fixado ou divergente: "+folder)
         found.append((repo,a["id"],a["digest"][7:],sha,folder,filename))
         print("CI e artefato confirmados:",rid,a["id"],flush=True)
     return found
@@ -139,13 +144,17 @@ def download(work,artifacts):
     write_json(work/"artifacts.json",artifacts)
 
 def private_password(path,uid):
-    st=path.lstat()
     owners={0,uid}
     if path==pathlib.Path("/var/lib/avc-android-release/passphrase"):
         try:owners.add(pwd.getpwnam("avc-android-publish").pw_uid)
         except KeyError:pass
-    require(stat.S_ISREG(st.st_mode) and st.st_uid in owners and not st.st_mode&0o077 and 0<st.st_size<=4096,"Arquivo privado de senha inválido")
-    value=path.read_bytes().rstrip(b"\r\n")
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+    except OSError:raise RuntimeError("Arquivo privado de senha ausente ou inválido") from None
+    with os.fdopen(fd,"rb") as secret:
+        st=os.fstat(secret.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_uid in owners and not st.st_mode&0o077 and 0<st.st_size<=4096,"Arquivo privado de senha inválido")
+        value=secret.read(4097).rstrip(b"\r\n")
+    require(len(value)<=4096,"Arquivo privado excede limite")
     require(value and b"\0" not in value and b"\n" not in value and b"\r" not in value,"Formato inválido de senha")
     return value
 
@@ -169,12 +178,43 @@ def sign(work,home,password):
     require("package: name='com.petherson.avc' versionCode='33'" in capture("aapt","dump","badging",apk).decode(),"Identidade APK inválida")
     shutil.copyfile(cert,out/"owner-cert.der")
 
+def validate_records(records):
+    expected=[(r[0],*PINNED_ARTIFACTS[r[7]],r[2],r[7],r[8]) for r in RUNS if PINNED_ARTIFACTS.get(r[7]) is not None]
+    require(len(expected)==len(RUNS) and records==[list(r) for r in expected],"Artefatos não correspondem aos pins revisados")
+
+def durable_link(path,target):
+    require(not path.exists() or path.is_symlink(),"Caminho de serviço inesperado")
+    temp=path.with_name("."+path.name+"-"+os.urandom(8).hex())
+    try:
+        temp.symlink_to(target)
+        os.replace(temp,path)
+        fd=os.open(path.parent,os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+    finally:
+        if temp.is_symlink():temp.unlink()
+
+def installed_matches(current,old,manifest,backend_archive):
+    marker=current/".avc-owner-release.json"
+    if not marker.is_file() or marker.is_symlink():return False
+    meta=json.loads(marker.read_bytes())
+    if (meta.get("native"),meta.get("backend"),meta.get("apk_sha"),meta.get("manifest_sha"))!=(NATIVE,BACKEND,old["sha256"],digest(manifest)):return False
+    if meta.get("artifacts")!=json.loads(json.dumps(PINNED_ARTIFACTS)):return False
+    with tarfile.open(backend_archive,"r:*") as archive:
+        for member in archive:
+            if not member.isfile():continue
+            path=current.joinpath(*safe_path(member.name).parts)
+            if not path.is_file() or path.is_symlink():return False
+            with archive.extractfile(member) as f:
+                if hashlib.sha256(f.read()).hexdigest()!=digest(path):return False
+    return True
+
 def root_stage(source,home,password_path,uid):
     require(os.geteuid()==0,"Etapa local requer sudo")
     with tempfile.TemporaryDirectory(prefix="avc33-private-",dir="/var/tmp") as directory:
         work=pathlib.Path(directory)
         records=json.loads((source/"artifacts.json").read_text())
-        require(len(records)==len(RUNS),"Metadados incompletos")
+        validate_records(records)
         for rec,expected in zip(records,RUNS):
             repo,aid,sha256,sha,folder,filename=rec
             require((repo,sha,folder,filename)==(expected[0],expected[2],expected[7],expected[8]) and type(aid)is int and re.fullmatch(r"[a-f0-9]{64}",sha256),"Proveniência inválida")
@@ -204,21 +244,31 @@ def deploy(work,password):
     require(envfile.stat().st_uid==0 and not envfile.stat().st_mode&0o077,"Ambiente inseguro")
     require(capture("systemctl","show","ai-video-creator","-p","User","--value").strip()==b"ai-video" and capture("systemctl","show","ai-video-creator","-p","WorkingDirectory","--value").strip()==str(current).encode() and capture("systemctl","show","ai-video-creator","-p","MemoryMax","--value").strip()==b"268435456","Serviço divergente")
     require(shutil.disk_usage(base).free>=2*1024**3 and int(psql("ai_video","SELECT pg_database_size(current_database())"))<=128*1024**2,"Recursos insuficientes")
-    ready();require(active(),"Fila ativa")
+    require(current.is_symlink(),"Esperado current simbólico da implantação APK32")
+    lock=open("/run/lock/ai-video-ops.lock","a");fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    ready()
     oldmanifest=manifest.read_bytes();old=payload(manifest)
-    require(old["versionCode"]==32 and old["certificateSha256"]==FP and old["packageName"]=="com.petherson.avc" and re.fullmatch(r"[a-f0-9]{64}",old["sha256"]),"APK32 anterior não confirmado")
+    require(old["versionCode"] in (32,33) and old["certificateSha256"]==FP and old["packageName"]=="com.petherson.avc" and old["channel"]=="experimental" and re.fullmatch(r"[a-f0-9]{64}",old["sha256"]),"Manifesto anterior não confirmado")
     oldapk=docroot/"apk"/(old["sha256"]+".apk")
-    require(digest(oldapk)==old["sha256"] and curl("/android-updates/experimental/manifest.json")==oldmanifest,"APK32 anterior divergente")
+    require(digest(oldapk)==old["sha256"] and curl("/android-updates/experimental/manifest.json")==oldmanifest,"APK anterior divergente")
     previous_release=work/"old";previous_release.mkdir()
     (previous_release/"manifest.json").write_bytes(oldmanifest)
     shutil.copyfile(oldapk,previous_release/"ai-video-creator.apk")
     run("python3",work/"scripts/publish-release.py",previous_release,"--certificate",cert)
+    if old["versionCode"]==33:
+        require(installed_matches(current,old,manifest,work/"backend/backend-candidate.tar"),"APK33 já publicado com outro conteúdo; não sobrescrever")
+        require(json.loads(curl("/ready"))=={"status":"ready","release":"cinema-production-v1"},"HTTPS API não pronta")
+        print("Candidato exato já ativo; nenhuma mudança.",flush=True);lock.close();return
+    require(active(),"Fila ativa")
+    stable=docroot/"stable/manifest.json"
+    stable_hash=digest(stable) if stable.is_file() else None
+    old_target=current.resolve()
+    require(old_target.parent==base and old_target.is_dir() and not old_target.stat().st_mode&0o022 and old_target.stat().st_uid==0,"Diretório anterior fora do plano de controle revisado")
     oldenv=envfile.read_bytes();oldcaddy=caddy.read_bytes()
     require(re.search(rb"(?m)^AVC_DEVICE_RENDER\s*=\s*1\s*$",oldenv) is not None,"Renderizador atual não confirmado")
     key=re.findall(rb"(?m)^BYOK_MASTER_KEY\s*=\s*(.*?)\s*$",oldenv)
     require(len(key)==1 and len(base64.b64decode(key[0].strip(b"'\""),validate=True))==32,"Chave BYOK inválida")
     require(curl("/avc-render/atelier/device.html"),"Renderizador estático não disponível")
-    lock=open("/run/lock/ai-video-ops.lock","a");fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     stamp=time.strftime("%Y%m%dT%H%M%SZ",time.gmtime())+"-"+str(os.getpid())
     stage=base/("candidate-"+BACKEND+"-"+stamp);previous=base/("previous-"+stamp)
     backup=pathlib.Path("/var/backups/ai-video-creator")/("native33-"+stamp)
@@ -246,41 +296,61 @@ def deploy(work,password):
             for name in ("database.dump","old.env","old.Caddyfile","manifest32.json","previous-path.txt"):tar.add(work/name,arcname=name,recursive=False)
         salt=os.urandom(32);(backup/"scrypt-salt.hex").write_text(salt.hex()+"\n")
         secret=backup_key(password,salt)
-        gpg=["gpg","--batch","--yes","--pinentry-mode","loopback","--passphrase-fd","0"]
+        gpg=["gpg","--batch","--yes","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0"]
         enc=backup/"backup.tar.gpg";dec=work/"verify.tar"
         run(*gpg,"--symmetric","--cipher-algo","AES256","-o",enc,plain,input=secret)
         run(*gpg,"--decrypt","-o",dec,enc,input=secret)
         require(digest(plain)==digest(dec),"Backup criptografado divergente")
         (backup/"SHA256SUMS").write_text(digest(enc)+"  backup.tar.gpg\n"+digest(backup/"scrypt-salt.hex")+"  scrypt-salt.hex\n")
         run("runuser","-u","postgres","--","createdb","-T","template0",scratch);restoring=True
-        with dump.open("rb") as inp:run("runuser","-u","postgres","--","pg_restore","--exit-on-error","--single-transaction","--dbname",scratch,stdin=inp)
+        with tarfile.open(dec,"r:") as archive:
+            restored=archive.extractfile("database.dump")
+            with (work/"restored.dump").open("xb") as out:shutil.copyfileobj(restored,out)
+        require(digest(work/"restored.dump")==digest(dump),"Dump recuperado divergente")
+        with (work/"restored.dump").open("rb") as inp:run("runuser","-u","postgres","--","pg_restore","--exit-on-error","--single-transaction","--dbname",scratch,stdin=inp)
         counts="SELECT count(*) FROM accounts; SELECT count(*) FROM projects; SELECT count(*) FROM byok_provider_config; SELECT count(*) FROM video_jobs; SELECT count(*) FROM production_series; SELECT count(*) FROM job_events;"
         require(psql("ai_video",counts)==psql(scratch,counts),"Restauração divergente")
         run("runuser","-u","postgres","--","dropdb",scratch);restoring=False
         require(psql("ai_video","SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('projects','video_jobs','byok_provider_config','byok_calls','byok_cache','byok_ratings','production_series','production_ideas','job_events') AND relrowsecurity AND relforcerowsecurity AND pg_get_userbyid(relowner)<>'ai-video'")=="9","RLS inválida")
         require(envfile.read_bytes()==oldenv and caddy.read_bytes()==oldcaddy,"Configuração mudou durante a janela")
         # Backend diff contains no migrations. Keep schema and device renderer intact.
-        os.rename(current,previous);switched=True;current.symlink_to(stage)
+        require(manifest.read_bytes()==oldmanifest,"Manifesto experimental mudou durante a janela")
+        require((digest(stable) if stable.is_file() else None)==stable_hash,"Manifesto estável mudou durante a janela")
+        # Recovery record is durable before changing the service link.
+        atomic(backup/"manifest32.json",oldmanifest,0o600)
+        journal={"native":NATIVE,"backend":BACKEND,"old_target":str(old_target),"new_target":str(stage),
+                 "old_manifest_sha":digest(backup/"manifest32.json"),"stable_sha":stable_hash,
+                 "new_manifest_sha":digest(signed/"manifest.json"),"apk_sha":digest(apk)}
+        atomic(backup/"recovery.json",json.dumps(journal).encode(),0o600)
+        marker={"native":NATIVE,"backend":BACKEND,"artifacts":PINNED_ARTIFACTS,
+                "apk_sha":digest(apk),"manifest_sha":digest(signed/"manifest.json"),"backup":str(backup)}
+        atomic(stage/".avc-owner-release.json",json.dumps(marker).encode(),0o600)
+        durable_link(previous,old_target)
+        switched=True;durable_link(current,stage)
         run("systemctl","start","ai-video-creator");ready()
         require(json.loads(curl("/ready"))=={"status":"ready","release":"cinema-production-v1"},"HTTPS API não pronta")
         require(curl("/avc-render/atelier/device.html"),"Renderizador indisponível")
+        require(json.loads(curl("/api/auth/google/status")).get("enabled") is True,"Google OAuth indisponível")
+        auth_status=capture("curl","-sS","--max-time","10","-o","/dev/null","-w","%{http_code}",ORIGIN+"/api/auth/status")
+        require(auth_status==b"401","Autorização da API não confirmada")
         status=capture("curl","-sS","--max-time","10","-o","/dev/null","-w","%{http_code}","-X","POST","-H","Content-Type: application/json","-H","Origin: "+ORIGIN,"-d",'{"ticket":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',ORIGIN+"/api/device-render/redeem")
         require(status==b"401","Autorização temporária não validada")
         # Only after backend readiness. Experimental manifest last; stable unchanged.
+        require(manifest.read_bytes()==oldmanifest,"Manifesto experimental mudou antes da publicação")
         published=True;run("python3",work/"scripts/publish-release.py",signed,"--certificate",cert,"--publish")
         require(curl("/android-updates/experimental/manifest.json")== (signed/"manifest.json").read_bytes(),"Manifesto HTTPS divergente")
         url=payload(signed/"manifest.json")["url"]
         require(url==ORIGIN+"/android-updates/apk/"+digest(apk)+".apk","URL inválida")
         require(curl(url[len(ORIGIN):],"-H","Range: bytes=0-15")==apk.open("rb").read(16),"APK HTTPS inválido")
+        require((digest(stable) if stable.is_file() else None)==stable_hash,"Manifesto estável mudou")
+        atomic(backup/"completed",b"OK\n",0o600)
         success=True;print("APK33 experimental publicado:",url,flush=True)
     finally:
         if restoring:subprocess.run(["runuser","-u","postgres","--","dropdb","--if-exists",scratch])
         if not success:
             if published:atomic(manifest,oldmanifest,0o644)
             if stopped:subprocess.run(["systemctl","stop","ai-video-creator"])
-            if switched or previous.exists() or previous.is_symlink():
-                if current.is_symlink() and current.resolve()==stage:current.unlink()
-                if not current.exists() and not current.is_symlink():os.rename(previous,current)
+            if switched or (current.is_symlink() and current.resolve()==stage):durable_link(current,old_target)
             if stopped:run("systemctl","start","ai-video-creator");ready()
             require(curl("/android-updates/experimental/manifest.json")==oldmanifest,"Rollback do manifesto não confirmado")
         else:print("Backup verificado:",backup,"; código anterior:",previous,flush=True)
@@ -303,10 +373,19 @@ def self_test():
         try:private_password(p/"symlink",os.getuid())
         except RuntimeError:pass
         else:raise AssertionError("symlink password")
+        old=p/"old";old.mkdir();new=p/"new";new.mkdir();link=p/"current"
+        durable_link(link,old);require(link.resolve()==old,"initial link")
+        durable_link(link,new);require(link.resolve()==new,"atomic switch")
+        durable_link(link,old);require(link.resolve()==old,"atomic rollback")
+        gpg_home=p/"gpg";gpg_home.mkdir(mode=0o700)
+        gpg=["gpg","--homedir",gpg_home,"--batch","--yes","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0"]
+        run(*gpg,"--symmetric","--cipher-algo","AES256","-o",p/"encrypted",p/"file",input=a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        run(*gpg,"--decrypt","-o",p/"decrypted",p/"encrypted",input=a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        require(digest(p/"file")==digest(p/"decrypted"),"Encrypted round trip")
         z=p/"safe.zip"
         with zipfile.ZipFile(z,"w") as f:f.writestr("folder/test","OK")
         unzip(z,p/"out");require((p/"out/folder/test").read_text()=="OK","ZIP")
-        print("PASS: KDF, safe path, atomic replacement, ZIP")
+        print("PASS: KDF/GPG encrypted round trip, password permissions, safe path, atomic link switch/rollback, ZIP")
 
 def main():
     os.umask(0o077)
