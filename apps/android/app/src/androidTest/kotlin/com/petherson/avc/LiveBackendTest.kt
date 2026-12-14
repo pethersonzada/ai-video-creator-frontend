@@ -88,33 +88,52 @@ class LiveBackendTest {
         scenario.recreate()
         waitText("Roteiro pronto para revisão",60000)
         capture("outline")
-        compose.onNodeWithText("Editar roteiro").performScrollTo().performClick()
-        val script=runBlocking{sessions.api.jobs().first{it.stage=="outline"}.let{sessions.api.job(it.id)}}.result!!.get("production") as kotlinx.serialization.json.JsonObject
+        val checks=EditorAssertions(compose,scenario)
+        val outline=runBlocking{sessions.api.jobs().single{it.stage=="outline"}}
+        val script=runBlocking{sessions.api.job(outline.id)}.result!!.get("production") as kotlinx.serialization.json.JsonObject
         val episode=(script["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject
         val original=(episode["script"] as kotlinx.serialization.json.JsonPrimitive).content
         val edited=original.trim()+" A luz voltou."
-        compose.onNodeWithText("Roteiro do episódio").performScrollTo().performTextReplacement(edited)
-        compose.onNodeWithText("Revisar").performScrollTo().performClick()
-        capture("edited-script")
-        compose.onNodeWithText("Gerar storyboard").performScrollTo().performClick()
-        // Verify actual server acceptance and UI route separately; a queued job alone is not success.
-        val deadline=SystemClock.elapsedRealtime()+60000
-        var episodeJob:JobSnapshot?=null
-        while(SystemClock.elapsedRealtime()<deadline){
-            episodeJob=runBlocking{sessions.api.jobs().firstOrNull{it.stage=="episode"}}
-            if(episodeJob?.terminal==true)break
-            SystemClock.sleep(1000)
+        checks.editAndReview(edited)
+        checks.checked("review_after_recreation"){
+            scenario.recreate()
+            waitText("Roteiro pronto para revisão",60000)
+            checks.assertReviewed(edited)
         }
-        val accepted=checkNotNull(episodeJob)
-        File(files,"live-stage.txt").writeText("episode_status=${accepted.status}\nepisode_error=${accepted.errorCode}\n")
-        assertEquals("episode server status; error="+accepted.errorCode,"succeeded",accepted.status)
-        waitText("Storyboard pronto",30000)
-        scenario.recreate()
-        waitText("Storyboard pronto",60000)
+        capture("edited-script")
+        val before=runBlocking{sessions.api.jobs().map{it.id}.toSet()}
+        checks.checked("generate_enabled_click"){
+            compose.onNodeWithText("Gerar storyboard").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        }
+        var episodeJob:JobSnapshot?=null
+        checks.checked("episode_http_acceptance"){
+            compose.waitUntil(timeoutMillis=15000){
+                episodeJob=runBlocking{sessions.api.jobs().firstOrNull{it.stage=="episode"&&it.id !in before}}
+                episodeJob!=null
+            }
+            assertNotNull("No new episode accepted after enabled generation click",episodeJob)
+        }
+        val acceptedId=requireNotNull(episodeJob).id
+        checks.checked("episode_backend_completion"){
+            compose.waitUntil(timeoutMillis=60000){
+                episodeJob=runBlocking{sessions.api.job(acceptedId)}
+                episodeJob?.terminal==true
+            }
+            val accepted=requireNotNull(episodeJob)
+            File(files,"live-stage.txt").writeText("episode_status=${accepted.status}\nepisode_error=${accepted.errorCode}\n")
+            assertEquals("Episode terminal status; error="+accepted.errorCode,"succeeded",accepted.status)
+        }
+        checks.checked("storyboard_transition"){waitText("Storyboard pronto",30000)}
+        checks.checked("storyboard_recreation"){
+            scenario.recreate()
+            waitText("Storyboard pronto",60000)
+        }
         capture("storyboard")
-        val job=runBlocking{sessions.api.jobs().first{it.stage=="episode"}.let{sessions.api.job(it.id)}}
-        val actual=job.directionContext!!.get("outline") as kotlinx.serialization.json.JsonObject
-        assertEquals(edited,(((actual["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject)["script"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val job=runBlocking{sessions.api.job(acceptedId)}
+        checks.checked("submitted_edited_script"){
+            val actual=job.directionContext!!.get("outline") as kotlinx.serialization.json.JsonObject
+            assertEquals(edited,(((actual["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject)["script"] as kotlinx.serialization.json.JsonPrimitive).content)
+        }
         compose.onNodeWithText("Salvar na biblioteca").performScrollTo().performClick()
         waitText("Projeto salvo na biblioteca.")
         val saved=runBlocking{sessions.api.saveProject(job.id)}
