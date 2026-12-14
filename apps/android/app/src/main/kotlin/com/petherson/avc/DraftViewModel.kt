@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.petherson.avc.contracts.ProductionRepository
 import com.petherson.avc.contracts.ProductionRequest
 import com.petherson.avc.contracts.SubmissionKeys
+import com.petherson.avc.platform.PendingJournalFull
+import com.petherson.avc.platform.PendingJournalUnreadable
+import com.petherson.avc.platform.RecoveryUnavailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,8 +84,13 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                feedback.value = "Envio sem confirmação. Consulte as operações salvas ou o Estúdio antes de reenviar."
+            } catch (e: Exception) {
+                feedback.value = when(e){
+                    is PendingJournalFull -> "Limite de operações pendentes. Consulte ou arquive uma operação."
+                    is PendingJournalUnreadable -> "Registro local ilegível. Reconcilie antes de gerar novamente."
+                    is RecoveryUnavailable -> "Consulta segura indisponível. Nenhum reenvio realizado."
+                    else -> "Envio sem confirmação. Consulte as operações salvas ou o Estúdio antes de reenviar."
+                }
             } finally {
                 sending.value = false
             }
