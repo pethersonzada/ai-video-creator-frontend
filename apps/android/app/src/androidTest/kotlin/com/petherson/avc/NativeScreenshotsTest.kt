@@ -36,7 +36,7 @@ class NativeScreenshotsTest {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
             AtelierTheme {
-                if (login.value) LoginScreen(null, onGoogle = {}, onReturn={}) { _, _, _ -> }
+                if (login.value) LoginScreen(null, onGoogle = {}, onReturn={},onRegister={_,_,_,_,_->}) { _, _, _ -> }
                 else NativeUi(api = api, account = Account("fixture", "demo", "demo@example.test", "Conta de demonstração"))
             }
         }

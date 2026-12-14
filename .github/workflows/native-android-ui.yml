@@ -69,7 +69,20 @@ jobs:
   emulator:
     needs: compile
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ai_video_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      APP_ORIGINS: https://localhost
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -95,6 +108,8 @@ jobs:
         run: |
           printf "%s  %s\n" 86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf atelier-review-media/candidate.mp4 | sha256sum -c -
           ffprobe -v error -show_entries stream=codec_name,width,height -of json atelier-review-media/candidate.mp4
+      - name: Prepare isolated candidate backend and real render worker
+        run: bash infra/ci/setup-isolated-backend.sh
       - name: Mandatory native instrumentation
         run: |
           set -euo pipefail
@@ -102,7 +117,7 @@ jobs:
           echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
           emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >native-evidence/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 15 adb logcat -d -s AndroidRuntime:E >native-evidence/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          trap 'if [ -n "${api_pid:-}" ]; then kill "$api_pid" 2>/dev/null || true; fi; timeout 15 adb logcat -d -s AndroidRuntime:E >native-evidence/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
           timeout 180 adb wait-for-device
           boot=false
           for i in $(seq 1 120); do
@@ -120,7 +135,7 @@ jobs:
           adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'mkdir -p files; cat > files/atelier-fixture.mp4'" < atelier-review-media/candidate.mp4
           adb shell run-as com.petherson.avc.nativepreview ls -l files/atelier-fixture.mp4
           adb shell cmd uimode night no
-          timeout 260 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
+          timeout 260 adb shell am instrument -w -r -e notClass com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
           grep -F "OK (14 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
           capture_theme() {
@@ -137,6 +152,23 @@ jobs:
           grep -F "OK (1 test)" native-evidence/instrumentation-dark.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation-dark.txt
           capture_theme dark
+          adb shell cmd uimode night no
+          export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
+          export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
+          (cd "$AVC_BACKEND_CHECKOUT"; exec "$RUNNER_TEMP/avc-api-env/bin/python" "$GITHUB_WORKSPACE/infra/ci/isolated-backend.py") >native-evidence/live-http.log 2>&1 &
+          api_pid=$!
+          for i in $(seq 1 60); do if curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready; then break; fi; kill -0 "$api_pid"; sleep 1; done
+          curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready
+          adb reverse tcp:8443 tcp:8443
+          for name in ci-ca.pem ci-invite; do adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'cat > files/$name'" < "$RUNNER_TEMP/$name"; done
+          timeout 540 adb shell am instrument -w -r -e class com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/live-instrumentation.txt
+          grep -F "OK (1 test)" native-evidence/live-instrumentation.txt
+          for name in live-production.mp4 live-production.png live-measurements.txt; do adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"; test -s "native-evidence/$name"; done
+          ffprobe -v error -show_streams -show_format -of json native-evidence/live-production.mp4 > native-evidence/live-media.json
+          ffmpeg -v error -i native-evidence/live-production.mp4 -f null -
+          adb shell dumpsys meminfo com.petherson.avc.nativepreview > native-evidence/meminfo.txt
+          adb shell dumpsys gfxinfo com.petherson.avc.nativepreview > native-evidence/gfxinfo.txt
+          "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print({t:c.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in ("accounts","projects","video_jobs","job_events","byok_calls")})' > native-evidence/db-counts.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

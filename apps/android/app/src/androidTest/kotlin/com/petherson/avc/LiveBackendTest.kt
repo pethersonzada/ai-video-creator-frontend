@@ -1,0 +1,135 @@
+package com.petherson.avc
+
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.petherson.avc.contracts.*
+import com.petherson.avc.platform.*
+import kotlinx.coroutines.*
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.Assert.*
+
+/** No fake repository: every request traverses TLS, FastAPI, PostgreSQL and the actual worker. */
+class LiveBackendTest {
+    @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
+    private val context get()=InstrumentationRegistry.getInstrumentation().targetContext
+    private fun waitText(text:String,timeout:Long=30000){
+        compose.waitUntil(timeoutMillis=timeout){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}
+    }
+    private fun fill(label:String,value:String){
+        compose.onNodeWithText(label).performScrollTo().performTextInput(value)
+    }
+    @Test fun realRegistrationProductionAndIsolation(){
+        val files=context.filesDir
+        val factory=IsolatedApi.factory(File(files,"ci-ca.pem").inputStream())
+        val vault=SessionVault(context)
+        vault.clear()
+        val sessions=Sessions(vault,factory)
+        val invite=File(files,"ci-invite").readText().trim()
+        val password="Isolated-only-password-123"
+        val email="creator@example.test"
+        var failure by mutableStateOf<String?>(null)
+        compose.setContent{
+            val state by sessions.state.collectAsState()
+            val scope=rememberCoroutineScope()
+            AtelierTheme{
+                when(val s=state){
+                    is SessionState.SignedIn->NativeUi(api=sessions.api,account=s.account)
+                    SessionState.Checking->androidx.compose.material3.Text("Verificando sessão…")
+                    else->LoginScreen(failure,onRegister={e,n,p,i,k->scope.launch{try{sessions.register(e,n,p,i,k)}catch(t:Exception){failure=t.javaClass.simpleName}}}){u,p,k->scope.launch{sessions.login(u,p,k)}}
+                }
+            }
+        }
+        compose.onNodeWithText("Criar conta com convite").performScrollTo().performClick()
+        fill("Nome","Criador de teste")
+        fill("E-mail",email)
+        fill("Senha (12 caracteres ou mais)",password)
+        fill("Confirmar senha",password)
+        fill("Convite",invite)
+        compose.onNodeWithText("Cadastrar").performScrollTo()
+        val t=SystemClock.elapsedRealtime()
+        compose.onNodeWithText("Cadastrar").performClick()
+        waitText("Criar vídeo")
+        val loginMs=SystemClock.elapsedRealtime()-t
+        val restored=Sessions(vault,factory)
+        runBlocking{restored.restore()}
+        val owner=(sessions.state.value as SessionState.SignedIn).account
+        assertEquals(owner,(restored.state.value as SessionState.SignedIn).account)
+        runBlocking{
+            sessions.api.configure("groq",ProviderConfig(key="fixture-key-not-real",models=listOf("openai/gpt-oss-20b"),enabled=true,free_attested=true,rpm=20,rpd=50))
+        }
+        compose.onNodeWithContentDescription("Ideia do vídeo").performTextInput("O sinal no farol")
+        compose.onNodeWithContentDescription("Ideia do vídeo").performImeAction()
+        compose.onNodeWithText("Suspense").performScrollTo().performClick()
+        compose.onNodeWithText("30 s").performScrollTo().performClick()
+        val submitAt=SystemClock.elapsedRealtime()
+        compose.onNodeWithText("Gerar roteiro").performClick()
+        waitText("Roteiro pronto para revisão",60000)
+        val outlineMs=SystemClock.elapsedRealtime()-submitAt
+        compose.onNodeWithText("Editar roteiro").performScrollTo().performClick()
+        val script=runBlocking{sessions.api.jobs().first{it.stage=="outline"}.let{sessions.api.job(it.id)}}.result!!.get("production") as kotlinx.serialization.json.JsonObject
+        val episode=(script["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject
+        val original=(episode["script"] as kotlinx.serialization.json.JsonPrimitive).content
+        val edited=original.replace("Joana", "Joana",ignoreCase=false).trim()+" A luz voltou."
+        compose.onNodeWithText("Roteiro do episódio").performScrollTo().performTextReplacement(edited)
+        compose.onNodeWithText("Revisar").performScrollTo().performClick()
+        compose.onNodeWithText("Gerar storyboard").performScrollTo().performClick()
+        waitText("Storyboard pronto",60000)
+        val job=runBlocking{sessions.api.jobs().first{it.stage=="episode"}.let{sessions.api.job(it.id)}}
+        val actual=job.directionContext!!.get("outline") as kotlinx.serialization.json.JsonObject
+        assertEquals(edited,(((actual["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject)["script"] as kotlinx.serialization.json.JsonPrimitive).content)
+        compose.onNodeWithText("Salvar na biblioteca").performScrollTo().performClick()
+        waitText("Projeto salvo na biblioteca.")
+        val saved=runBlocking{sessions.api.saveProject(job.id)}
+        assertEquals(saved,runBlocking{sessions.api.saveProject(job.id)})
+        compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
+        waitText("MP4 finalizado",360000)
+        compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().performClick()
+        waitText("Sequência",60000)
+        compose.onNodeWithContentDescription("Reproduzir").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis=10000){compose.onAllNodes(hasContentDescription("Pausar")).fetchSemanticsNodes().isNotEmpty()}
+        SystemClock.sleep(1000)
+        compose.onNodeWithContentDescription("Pausar").performClick()
+        val task=runBlocking{checkNotNull(sessions.api.renderFor(job.id))}
+        assertTrue(task.exportable)
+        val verified=File(files,"live-production.mp4")
+        runBlocking{sessions.api.downloadRender(task,verified)}
+        val file=File(context.cacheDir,"avc-preview/share-test.mp4")
+        verified.copyTo(file,overwrite=true)
+        val share=videoShareIntent(context,Uri.fromFile(file))
+        assertEquals(Intent.ACTION_SEND,share.action)
+        assertEquals("video/mp4",share.type)
+        assertTrue(share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
+        assertEquals("content",share.clipData!!.getItemAt(0).uri.scheme)
+        file.delete()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let{bmp->
+            File(files,"live-production.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+            bmp.recycle()
+        }
+        val newInvite=runBlocking{sessions.api.invite()}
+        runBlocking{
+            val api=sessions.api
+            assertEquals("Revisado",api.renameProject(saved.id,saved.title,"Revisado").title)
+            api.removeProject(saved.id,"Revisado")
+            val again=api.saveProject(job.id)
+            assertEquals(job.id,api.projects().first{it.id==again.id}.jobId)
+            sessions.logout()
+            sessions.login(email,password,false)
+            assertEquals(owner.accountId,(sessions.state.value as SessionState.SignedIn).account.accountId)
+            sessions.logout()
+            sessions.register("other@example.test","Outra conta",password,newInvite,false)
+            assertTrue(sessions.api.projects().isEmpty())
+            try{sessions.api.job(job.id);fail("cross-account job accepted")}catch(e:ApiFailure){assertEquals(404,e.status)}
+            try{sessions.api.downloadRender(task,File(files,"forbidden.mp4"));fail("cross-account media accepted")}catch(e:ApiFailure){assertEquals(404,e.status)}
+            sessions.logout()
+        }
+        File(files,"live-measurements.txt").writeText("registration_to_workspace_ms=$loginMs\noutline_submit_to_review_ms=$outlineMs\nmp4_bytes=${task.bytes}\nrender_frames=${task.frames}\nregistration/session/edited_outline/storyboard/render/playback/library/isolation=PASS\n")
+    }
+}

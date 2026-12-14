@@ -72,6 +72,7 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
     suspend fun login(username: String, password: String): AuthResult =
         json.decodeFromString(request("/api/auth/login", json.encodeToString(LoginRequest(username, password)), false))
     suspend fun register(email:String,name:String,password:String,invite:String):AuthResult=json.decodeFromString(request("/api/auth/register",buildJsonObject{put("username",email);put("display_name",name);put("password",password);put("invite",invite)}.toString(),false))
+    suspend fun invite():String=(json.decodeFromString<JsonObject>(request("/api/auth/invite","{}"))["invite"] as JsonPrimitive).content
     suspend fun googleEnabled(): Boolean {
         val result=json.decodeFromString<JsonObject>(request("/api/auth/google/status",authenticated=false))
         return (result["enabled"] as? JsonPrimitive)?.content=="true"
