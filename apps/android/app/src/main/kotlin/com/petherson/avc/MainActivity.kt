@@ -11,6 +11,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
@@ -113,26 +122,21 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if(!expanded && !keyboardVisible) NavigationBar(
-                containerColor=MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation=0.dp,
-                windowInsets = WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                )
-            ) {
-                Tab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selected == tab,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id)
-                                launchSingleTop = true
+            if(!expanded && !keyboardVisible) Surface(color=MaterialTheme.colorScheme.background) {
+                Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))){
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                        Tab.entries.forEach{tab->
+                            Column(Modifier.weight(1f).heightIn(min=58.dp).selectable(selected==tab,role=Role.Tab,onClick={
+                                nav.navigate(tab.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}
+                            }),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Box(Modifier.width(28.dp).height(2.dp).background(if(selected==tab)MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent))
+                                Spacer(Modifier.height(3.dp))
+                                Icon(tab.icon,null,tint=if(selected==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tab.label,style=MaterialTheme.typography.labelSmall,color=if(selected==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedTextColor=MaterialTheme.colorScheme.primary),
-                        label = { Text(tab.label) }
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -145,8 +149,8 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             navController = nav,
             startDestination = Tab.Create.route,
             modifier = Modifier.weight(1f).fillMaxHeight(),
-            enterTransition = { fadeIn(tween(LayoutTokens.routeTransitionMillis)) },
-            exitTransition = { fadeOut(tween(LayoutTokens.routeTransitionMillis)) }
+            enterTransition = { fadeIn(tween(motionMillis(LayoutTokens.routeTransitionMillis))) },
+            exitTransition = { fadeOut(tween(motionMillis(LayoutTokens.routeTransitionMillis))) }
         ) {
             composable(Tab.Create.route) { CreateScreen(draft, api) }
             composable(Tab.Studio.route) {
@@ -176,7 +180,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         if(index==4)SectionTitle("Aplicativo")
                         StudioRow(title,detail[index],icons[index],onClick={nav.navigate("account/$index")})
                     }
-                    onLogout?.let { action -> TextButton(onClick=action){Text("Sair da conta",color=MaterialTheme.colorScheme.error)} }
+                    onLogout?.let { action -> var confirm by remember{mutableStateOf(false)}; DestructiveButton(onClick={confirm=true}){Text("Sair da conta")};if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Sair da conta?")},text={Text("Seus projetos permanecem salvos na conta.")},confirmButton={DestructiveButton(onClick={confirm=false;action()}){Text("Sair")}},dismissButton={TertiaryButton(onClick={confirm=false}){Text("Manter")}}) }
                 }
             }
             sections.forEachIndexed { index, title ->
@@ -218,7 +222,7 @@ internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=LayoutTokens.section).padding(top=4.dp,bottom=24.dp),
                 verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap), content = content)
-            footer?.let { Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(horizontal=LayoutTokens.section,vertical=12.dp)){it()} } }
+            footer?.let { it() }
         }
     }
 }
@@ -247,45 +251,60 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
-            Button(onClick={draft.submit(api)},enabled=!busy&&prompt.trim().length in 1..90&&target in targets,
-                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium) {
-                Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
+            ActionBar {
+                Text("Revise antes de produzir",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
+                    Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
+                }
             }
         }
     }
     Page("Criar vídeo",footer=footer) {
+        Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
         StudioTimeline("outline")
-        Text("Dê vida à sua ideia",style=MaterialTheme.typography.displaySmall)
-        Text("Do roteiro ao vídeo, em três etapas.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(value=prompt,onValueChange=draft::changePrompt,modifier=Modifier.fillMaxWidth(),
-            label={Text("Ideia do vídeo")},placeholder={Text("Uma estação isolada recebe um sinal misterioso…")},
-            supportingText={Text("${prompt.length}/90")},minLines=3,maxLines=5,isError=prompt.length>90,shape=MaterialTheme.shapes.medium)
-        SectionTitle("Duração")
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(30,60,90).forEach { seconds ->
-                if(duration==seconds) Button(onClick={draft.changeDuration(seconds)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.small,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){Text("$seconds s")}
-                else OutlinedButton(onClick={draft.changeDuration(seconds)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.small,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){Text("$seconds s")}
+        Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+            Column {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary))
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("Ideia do vídeo",style=MaterialTheme.typography.titleSmall)
+                    BasicTextField(value=prompt,onValueChange=draft::changePrompt,
+                        modifier=Modifier.fillMaxWidth().heightIn(min=76.dp).semantics{contentDescription="Ideia do vídeo"},
+                        textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=17.sp),
+                        cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),maxLines=5,decorationBox={inner->
+                            Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
+                        })
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text("Ideia editável",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
-        SectionTitle("Estilo")
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            SectionTitle("Duração")
+            SegmentedControl(listOf(30,60,90),duration,draft::changeDuration,{"$it s"},Modifier.weight(1f))
+        }
+        SectionTitle("Estilo da história")
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf("Documentário","Suspense","Aventura").forEach { option ->
-                FilterChip(selected=style==option,onClick={draft.changeStyle(option)},label={Text(option)},modifier=Modifier.heightIn(min=48.dp))
+                SelectionChip(selected=style==option,onClick={draft.changeStyle(option)},label={Text(option)})
             }
         }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Ocultar opções avançadas" else "Opções avançadas");Icon(if(advanced)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,null)}
+        TertiaryButton(onClick={advanced=!advanced},modifier=Modifier.fillMaxWidth()){
+            Text(if(advanced)"Ocultar opções avançadas" else "Opções avançadas",Modifier.weight(1f))
+            Icon(if(advanced)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,null)
+        }
         androidx.compose.animation.AnimatedVisibility(advanced) {
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 SectionTitle("Partes")
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    OutlinedButton(onClick={draft.changeParts(parts-1)},enabled=parts>1){Text("−")}
+                    SecondaryButton(onClick={draft.changeParts(parts-1)},enabled=parts>1){Text("−")}
                     Text(parts.toString(),style=MaterialTheme.typography.titleLarge)
-                    OutlinedButton(onClick={draft.changeParts(parts+1)},enabled=parts<8){Text("+")}
+                    SecondaryButton(onClick={draft.changeParts(parts+1)},enabled=parts<8){Text("+")}
                 }
                 SectionTitle("Provedor de roteiro")
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    targets.forEach { id -> FilterChip(selected=target==id,onClick={draft.changeTarget(id)},enabled=!busy,
+                    targets.forEach { id -> SelectionChip(selected=target==id,onClick={draft.changeTarget(id)},enabled=!busy,
                         label={Text(when(id){"auto"->"Automático";"groq"->"Groq";"openrouter"->"OpenRouter";"cerebras"->"Cerebras";else->id})}) }
                 }
                 Text("Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)

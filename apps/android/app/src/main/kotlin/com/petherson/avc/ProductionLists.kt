@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
@@ -48,10 +53,10 @@ internal fun ProjectList(api: ProductionRepository) {
     val id=selected
     if(id==null) {
         RemoteList(emptyMessage="Nenhum projeto salvo.",load=api::projects) { project,_ ->
-            StudioRow(project.title,"Storyboard salvo",onClick={selected=project.id})
+            ProjectTile(project,onOpen={selected=project.id})
         }
     } else {
-        TextButton(onClick={selected=null}) { Text("Voltar aos projetos") }
+        TertiaryButton(onClick={selected=null}) { Text("Voltar aos projetos") }
         key(id) { RemoteList(emptyMessage="Projeto indisponível.",load={listOf(api.project(id))}) { project,_ ->
             Text(project.title,style=MaterialTheme.typography.titleLarge)
             val board=project.storyboard
@@ -88,13 +93,15 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
     }
     val id=selected
     if(id==null) {
-        SectionTitle("Produções recentes")
-        RemoteList(emptyMessage="Nenhuma tarefa de produção.",load=api::jobs, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
+        SectionTitle("Continue produzindo")
+        var featured by remember{mutableStateOf<JobSnapshot?>(null)}
+        RemoteList(emptyMessage="Nenhuma tarefa de produção.",load={api.jobs().sortedWith(compareBy<JobSnapshot>{it.terminal}.thenByDescending{it.updatedAt?:it.createdAt.orEmpty()}).also{featured=it.firstOrNull()}}, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
             val name=(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
-            ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),job.stage,onClick={selected=job.id})
+            if(job==featured) ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),job.stage,onClick={selected=job.id})
+            else StudioRow(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status),onClick={selected=job.id})
         }
     } else {
-        TextButton(onClick={selected=null}) { Text("Voltar às tarefas") }
+        TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
         key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } }) { job,refresh ->
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
@@ -106,11 +113,11 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(job.errorCode!=null) Text("A etapa foi interrompida. Verifique o provedor ou retome a tarefa.",color=MaterialTheme.colorScheme.error)
             if(job.status in setOf("queued","running")) {
-                OutlinedButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancelar tarefa")}
+                SecondaryButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancelar tarefa")}
             }
             if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Cancelar produção?")},
                 text={Text("O cancelamento será solicitado ao servidor. Sair desta tela não cancela a tarefa.")},
-                confirmButton={TextButton(onClick={
+                confirmButton={TertiaryButton(onClick={
                     confirm=false;busy=true
                     scope.launch {
                         try { api.cancel(job.id);refresh() }
@@ -119,9 +126,9 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                         finally{busy=false}
                     }
                 }){Text("Cancelar tarefa")}},
-                dismissButton={TextButton(onClick={confirm=false}){Text("Manter")}})
+                dismissButton={TertiaryButton(onClick={confirm=false}){Text("Manter")}})
             if (com.petherson.avc.contracts.SubmissionKeys.canResume(job.status, job.errorCode, job.attempt)) {
-                OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                SecondaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     message = null
                     scope.launch {
@@ -171,7 +178,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                 if (requestContext != null && job.status == "succeeded" && job.stage == "outline") {
                                     val request = episodeRequest(requestContext, production, i, episodes.size)
                                     if (request != null) {
-                                        Button(enabled = !busy, onClick = {
+                                        PrimaryButton(enabled = !busy, onClick = {
                                             busy = true
                                             message = null
                                             scope.launch {
@@ -245,7 +252,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                     Box(contentAlignment=Alignment.Center){Text(name.take(1),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)}
                 }
                 Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
+                TertiaryButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
             }
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
@@ -277,7 +284,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                 }
                 if(provider.id=="cerebras")OutlinedTextField(trial,{trial=it},Modifier.fillMaxWidth(),
                     label={Text("Validade gratuita (com fuso horário)")}, supportingText={Text("Ex.: 2027-01-15T00:00:00Z")},singleLine=true)
-                Button(enabled=!busy&&(!enabled||attested&&models.isNotEmpty()&&(provider.id!="cerebras"||validTrial(trial)))&&(provider.configured||keyValue.isNotBlank()),
+                PrimaryButton(enabled=!busy&&(!enabled||attested&&models.isNotEmpty()&&(provider.id!="cerebras"||validTrial(trial)))&&(provider.configured||keyValue.isNotBlank()),
                     onClick={
                         val config=ProviderConfig(key=keyValue,models=models.toList(),enabled=enabled,free_attested=attested,
                             trial_until=trial.trim().takeIf{it.isNotBlank()},rpm=provider.rpm?:5,rpd=provider.rpd?:20)
@@ -289,11 +296,11 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                             finally{busy=false}
                         }
                     },modifier=Modifier.fillMaxWidth()){Text("Salvar configuração")}
-                if(provider.configured)OutlinedButton(onClick={remove=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Remover credencial")}
+                if(provider.configured)DestructiveButton(onClick={remove=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Remover credencial")}
             }
             var testOpen by rememberSaveable{mutableStateOf(false)}
             if (!expanded && api is ProviderTestRepository && provider.configured && provider.enabled && provider.free_attested) {
-                TextButton(onClick={testOpen=!testOpen}){Text(if(testOpen)"Fechar teste" else "Validar modelo")}
+                TertiaryButton(onClick={testOpen=!testOpen}){Text(if(testOpen)"Fechar teste" else "Validar modelo")}
                 if(testOpen)ProviderTestPanel(api,provider)
             }
             if(busy)CircularProgressIndicator()
@@ -302,7 +309,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
     if(remove)AlertDialog(onDismissRequest={remove=false},title={Text("Remover credencial?")},
         text={Text("A chave desta conta será removida do servidor.")},
-        confirmButton={TextButton(onClick={
+        confirmButton={DestructiveButton(onClick={
             remove=false;busy=true;keyValue=""
             scope.launch{
                 try{api.remove(provider.id);refresh()}
@@ -310,7 +317,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                 catch(e:Exception){message=safeError(e)}
                 finally{busy=false}
             }
-        }){Text("Remover")}},dismissButton={TextButton(onClick={remove=false}){Text("Voltar")}})
+        }){Text("Remover")}},dismissButton={TertiaryButton(onClick={remove=false}){Text("Voltar")}})
 }
 private fun episodeRequest(
     context: JsonObject, outline: JsonObject, episode: Int, parts: Int
@@ -381,8 +388,9 @@ private fun <T> RemoteList(
     }
     val current = items
     if (current != null || failed) {
-        TextButton(onClick = { attempt++ }, enabled = !loading) {
-            Text(if (failed) "Tentar novamente" else "Atualizar lista")
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+            if(failed) SecondaryButton(onClick={attempt++},enabled=!loading){Text("Tentar novamente")}
+            else IconButton(onClick={attempt++},enabled=!loading){Icon(androidx.compose.material.icons.Icons.Default.Refresh,"Atualizar lista")}
         }
     }
     if (failed) Text(
@@ -404,4 +412,15 @@ private fun <T> RemoteList(
         provider.rpd?.let{limit->if(limit>0)LinearProgressIndicator(progress={((provider.calls24h?:0).toFloat()/limit).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
         Text("Limite local: "+(provider.rpd?.toString()?:"não informado"),style=MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable private fun ProjectTile(project:ProjectSummary,onOpen:()->Unit) {
+    var menu by remember{mutableStateOf(false)}
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(74.dp).height(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){FilmMark()}
+        Column(Modifier.weight(1f)){Text(project.title,style=MaterialTheme.typography.titleMedium);Text("Storyboard salvo",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);project.createdAt?.take(10)?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+        Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Opções do projeto")}
+            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})}}
+    }
+    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
 }

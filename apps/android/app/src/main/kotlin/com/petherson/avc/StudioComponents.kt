@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -75,22 +76,52 @@ import androidx.compose.ui.tooling.preview.Preview
 @Preview(showBackground=true,uiMode=android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable private fun StudioComponentsPreview(){AtelierTheme{Surface{Column(Modifier.padding(20.dp)){StudioTimeline("episode");StudioRow("A estação na chuva","Storyboard pronto",onClick={});EmptyStudio("Nenhum vídeo","Crie um roteiro para começar.")}}}}
 
-@Composable internal fun ProductionCover(title:String,detail:String,stage:String?,onClick:()->Unit) {
+@Composable internal fun ProductionCover(title:String,detail:String,stage:String?,onClick:()->Unit,poster:androidx.compose.ui.graphics.ImageBitmap?=null) {
     val palette=MaterialTheme.colorScheme
-    Surface(color=palette.surfaceContainerHigh,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Surface(color=palette.primaryContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.width(72.dp).height(88.dp)) {
-                    Box(contentAlignment=Alignment.Center){FilmMark()}
-                }
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text("PRODUÇÃO",style=MaterialTheme.typography.labelMedium,color=palette.primary)
-                    Text(title,style=MaterialTheme.typography.titleLarge,maxLines=3,overflow=TextOverflow.Ellipsis)
-                    Text(detail,style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
+    Surface(color=palette.surfaceContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min=176.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(104.dp).height(188.dp).background(palette.surfaceContainerHigh),contentAlignment=Alignment.Center) {
+                if(poster!=null)androidx.compose.foundation.Image(poster,contentDescription="Frame do vídeo",modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+                else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("Sem vídeo",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)}
+            }
+            Column(Modifier.weight(1f).padding(end=12.dp,top=12.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Text(detail,style=MaterialTheme.typography.labelMedium,color=palette.primary)
+                Text(title,style=MaterialTheme.typography.titleLarge,maxLines=3,overflow=TextOverflow.Ellipsis)
+                StudioTimeline(stage)
+                PrimaryButton(onClick=onClick,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)){
+                    Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Abrir produção")
                 }
             }
-            StudioTimeline(stage)
-            Button(onClick=onClick,modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text("Abrir produção")}
         }
+    }
+}
+@Composable internal fun GoogleSignInButton(onClick:()->Unit,busy:Boolean) {
+    // Official multicolor mark is reused from the existing web asset only if packaged;
+    // the text and border remain legible in both themes.
+    Surface(shape=RoundedCornerShape(10.dp),color=androidx.compose.ui.graphics.Color.White,
+        border=androidx.compose.foundation.BorderStroke(1.dp,androidx.compose.ui.graphics.Color(0xFF747775)),modifier=Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(enabled=!busy,role=Role.Button,onClick=onClick).padding(horizontal=12.dp),
+            horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+            if(busy)CircularProgressIndicator(Modifier.size(18.dp),color=androidx.compose.ui.graphics.Color(0xFF1F1F1F),strokeWidth=2.dp)
+            else GoogleMark()
+            Spacer(Modifier.width(10.dp))
+            Text(if(busy)"Conectando…" else "Entrar com Google",color=androidx.compose.ui.graphics.Color(0xFF1F1F1F),style=MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+@Composable private fun GoogleMark() {
+    // Draw the official four-color mark as a vector, no font-dependent letter.
+    val blue=androidx.compose.ui.graphics.Color(0xFF4285F4)
+    val red=androidx.compose.ui.graphics.Color(0xFFEA4335)
+    val yellow=androidx.compose.ui.graphics.Color(0xFFFBBC05)
+    val green=androidx.compose.ui.graphics.Color(0xFF34A853)
+    Canvas(Modifier.size(20.dp)){
+        val sw=size.width*.19f;val rect=Size(size.width-sw,size.height-sw);val offset=Offset(sw/2,sw/2)
+        val stroke=androidx.compose.ui.graphics.drawscope.Stroke(sw)
+        drawArc(red,215f,96f,false,offset,rect,style=stroke)
+        drawArc(yellow,145f,70f,false,offset,rect,style=stroke)
+        drawArc(green,45f,100f,false,offset,rect,style=stroke)
+        drawArc(blue,0f,45f,false,offset,rect,style=stroke)
+        drawLine(blue,Offset(size.width*.49f,size.height*.5f),Offset(size.width*.95f,size.height*.5f),sw)
     }
 }

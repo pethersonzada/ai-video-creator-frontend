@@ -76,7 +76,7 @@ internal fun NotificationSettings(accountId: String, onOpenJob: (String) -> Unit
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
         Text("Histórico de avisos", style = MaterialTheme.typography.titleMedium)
-        TextButton(enabled = !busy, onClick = {
+        SecondaryButton(enabled = !busy, onClick = {
             scope.launch {
                 try { refresh() }
                 catch (e: CancellationException) { throw e }

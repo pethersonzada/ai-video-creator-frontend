@@ -41,16 +41,16 @@ internal fun ProviderTestPanel(api: ProviderTestRepository, provider: ProviderSt
     }
     Text("Validação da credencial", style = MaterialTheme.typography.titleMedium)
     provider.models.forEach { model ->
-        FilterChip(selected = selected == model, enabled = !busy && (jobId == null || task?.terminal == true),
+        SelectionChip(selected = selected == model, enabled = !busy && (jobId == null || task?.terminal == true),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), label = { Text(model) },
             onClick = { selected = model })
     }
-    OutlinedButton(enabled = !busy && selected in provider.models && (jobId == null || task?.terminal == true),
+    SecondaryButton(enabled = !busy && selected in provider.models && (jobId == null || task?.terminal == true),
         modifier = Modifier.fillMaxWidth(), onClick = { confirm = true }) { Text("Testar modelo gratuito") }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Validar modelo?") },
         text = { Text("Uma solicitação será enviada ao modelo selecionado, dentro dos limites gratuitos da sua conta.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { TertiaryButton(onClick = {
             confirm = false
             busy = true
             error = null
@@ -66,7 +66,7 @@ internal fun ProviderTestPanel(api: ProviderTestRepository, provider: ProviderSt
                 finally { busy = false }
             }
         }) { Text("Testar") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Voltar") } })
+        dismissButton = { TertiaryButton(onClick = { confirm = false }) { Text("Voltar") } })
     val current = task
     if (busy || (jobId != null && current?.terminal != true)) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (current?.terminal == true) {

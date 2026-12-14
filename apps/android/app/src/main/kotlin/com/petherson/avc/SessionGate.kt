@@ -142,7 +142,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                     }
                     SessionState.Unavailable -> Page("Reconectar") {
                         Text("A sessão salva não pôde ser verificada.")
-                        Button(onClick = { session.restore() }) { Text("Tentar novamente") }
+                        PrimaryButton(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
                     else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login, onReturn={session.googleReturn(Uri.parse(it))})
                 }
@@ -160,10 +160,10 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
     Page("Entrar") {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge)}
-        Text("Sua próxima história começa aqui.",style=MaterialTheme.typography.displaySmall)
+        Text("Seu estúdio. Suas histórias.",style=MaterialTheme.typography.displaySmall)
         Text("Acesse seu estúdio e continue de onde parou.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         onGoogle?.let { action ->
-            Button(onClick={password="";action(rememberSession)},enabled=!googleBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text(if(googleBusy)"Conectando…" else "Entrar com Google")}
+            GoogleSignInButton(onClick={password="";action(rememberSession)},busy=googleBusy)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){HorizontalDivider(Modifier.weight(1f));Text("ou use sua conta",style=MaterialTheme.typography.bodySmall);HorizontalDivider(Modifier.weight(1f))}
         }
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
@@ -183,7 +183,7 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
             Text("Manter sessão conectada")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        OutlinedButton(
+        SecondaryButton(
             onClick = { onLogin(username, password, rememberSession); password = "" },
             enabled = !googleBusy && username.isNotBlank() && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -193,7 +193,7 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
             GoogleReturnRecovery(action)
         }
         var showUpdates by remember { mutableStateOf(false) }
-        TextButton(onClick={showUpdates=!showUpdates}) {
+        TertiaryButton(onClick={showUpdates=!showUpdates}) {
             Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")
         }
         if(showUpdates)UpdateSettingsScreen()

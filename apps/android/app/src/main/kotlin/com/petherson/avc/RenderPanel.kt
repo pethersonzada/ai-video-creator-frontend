@@ -123,7 +123,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
             Text("Gere a voz e as cenas no celular. Mantenha o navegador aberto até concluir.", style = MaterialTheme.typography.bodyMedium)
-            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 message = null
                 scope.launch {
@@ -137,16 +137,16 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     finally { busy = false }
                 }
             }) { Text("Produzir vídeo no aparelho") }
-            OutlinedButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
+            SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
                 modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
             localVideo?.let { uri ->
                 Text("Arquivo local escolhido", style = MaterialTheme.typography.labelLarge)
                 key(uri) { LocalVideoPlayer(uri) { message = "Não foi possível reproduzir o arquivo." } }
-                TextButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
+                TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
             }
             Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (ready || !deviceReady) Button(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
+        if (ready || !deviceReady) PrimaryButton(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
             modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }
     } else {
         Text(when (current.state) {
@@ -165,15 +165,15 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             if (current.state != "cancel_requested")
-                OutlinedButton(enabled = !busy, onClick = { confirm = true },
+                SecondaryButton(enabled = !busy, onClick = { confirm = true },
                     modifier = Modifier.fillMaxWidth()) { Text("Cancelar produção") }
         }
         if (current.state in setOf("failed","interrupted") && current.attempts < 2) {
-            OutlinedButton(enabled = ready && !busy, onClick = { act { renderer.retryRender(current.id) } },
+            SecondaryButton(enabled = ready && !busy, onClick = { act { renderer.retryRender(current.id) } },
                 modifier = Modifier.fillMaxWidth()) { Text("Retomar produção") }
         }
         if (current.exportable && movie == null) {
-            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 message = null
                 scope.launch {
@@ -191,19 +191,19 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         }
         movie?.let { file ->
             key(file) { LocalVideoPlayer(Uri.fromFile(file)) { message = "Falha na reprodução do MP4." } }
-            Button(enabled = !busy, onClick = { export.launch("video.mp4") },
+            PrimaryButton(enabled = !busy, onClick = { export.launch("video.mp4") },
                 modifier = Modifier.fillMaxWidth()) { Text("Exportar MP4") }
         }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
             title = { Text("Cancelar produção?") },
             text = { Text("O processamento será interrompido no servidor.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TertiaryButton(onClick = {
                 confirm = false
                 act { renderer.cancelRender(current.id) }
             }) { Text("Cancelar") } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Manter") } })
+            dismissButton = { TertiaryButton(onClick = { confirm = false }) { Text("Manter") } })
     }
-    TextButton(enabled = !busy, onClick = { refresh++ }) { Text("Atualizar produção") }
+    TertiaryButton(enabled = !busy, onClick = { refresh++ }) { Text("Atualizar produção") }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

@@ -69,17 +69,17 @@ internal fun LocalVideoPanel() {
         }
     }
     SectionTitle("Vídeos no aparelho")
-    OutlinedButton(
+    SecondaryButton(
         onClick = { open.launch(arrayOf("video/mp4")) },
         enabled = !copying, modifier = Modifier.heightIn(min=48.dp)
     ) { Text("Abrir MP4") }
     source?.let { uri ->
         key(uri) { LocalVideoPlayer(uri, onError = { message = "Não foi possível reproduzir este arquivo." }) }
-        OutlinedButton(
+        SecondaryButton(
             onClick = { export.launch("video.mp4") },
             enabled = !copying, modifier = Modifier.heightIn(min=48.dp)
         ) { Text("Salvar cópia") }
-        TextButton(enabled = !copying, onClick = {
+        TertiaryButton(enabled = !copying, onClick = {
             savedSource = null
             message = null
         }) { Text("Fechar vídeo") }

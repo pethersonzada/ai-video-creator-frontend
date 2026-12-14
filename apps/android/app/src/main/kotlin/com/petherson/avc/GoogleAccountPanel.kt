@@ -16,14 +16,14 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun GoogleReturnRecovery(onReturn:(String)->Unit, modifier:Modifier=Modifier) {
     var open by remember { mutableStateOf(false) }
     var value by remember { mutableStateOf("") }
-    TextButton(onClick={open=true},modifier=modifier) { Text("O Google não voltou ao aplicativo?") }
+    TertiaryButton(onClick={open=true},modifier=modifier) { Text("O Google não voltou ao aplicativo?") }
     if(open) AlertDialog(onDismissRequest={value="";open=false},title={Text("Concluir login Google")},
         text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
             Text("Na página de retorno do Google, toque e segure o link Voltar ao aplicativo Android. Copie o endereço do link e cole aqui.")
             OutlinedTextField(value,{value=it.take(8192)},label={Text("Endereço de retorno")},singleLine=true,
                 visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-        }},confirmButton={TextButton(enabled=value.isNotBlank(),onClick={val link=value.trim();value="";open=false;onReturn(link)}){Text("Concluir")}},
-        dismissButton={TextButton(onClick={value="";open=false}){Text("Cancelar")}})
+        }},confirmButton={TertiaryButton(enabled=value.isNotBlank(),onClick={val link=value.trim();value="";open=false;onReturn(link)}){Text("Concluir")}},
+        dismissButton={TertiaryButton(onClick={value="";open=false}){Text("Cancelar")}})
 }
 
 @Composable
@@ -49,16 +49,16 @@ internal fun GoogleAccountPanel(session:SessionViewModel,error:String?,busy:Bool
         when(linked) {
             true -> Text("Vinculada"+email.takeIf{it.isNotBlank()}?.let{": "+it}.orEmpty())
             false -> {Text("Vincule seu Google à conta atual para entrar sem perder projetos ou credenciais.")
-                Button(onClick={edit=true},enabled=!busy){Text("Vincular Google")}}
+                PrimaryButton(onClick={edit=true},enabled=!busy){Text("Vincular Google")}}
             null -> if(!failed) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        if(failed) TextButton(onClick={refresh++}){Text("Tentar novamente")}
+        if(failed) TertiaryButton(onClick={refresh++}){Text("Tentar novamente")}
         GoogleReturnRecovery(onReturn={ session.googleReturn(android.net.Uri.parse(it)) })
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     }
     if(edit) AlertDialog(onDismissRequest={password="";edit=false},title={Text("Confirme sua senha")},
         text={OutlinedTextField(password,{password=it},label={Text("Senha da conta")},singleLine=true,
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))},
-        confirmButton={TextButton(enabled=password.isNotEmpty()&&!busy,onClick={val secret=password;password="";edit=false;session.googleLink(secret){context.startActivity(it)}}){Text("Continuar")}},
-        dismissButton={TextButton(onClick={password="";edit=false}){Text("Cancelar")}})
+        confirmButton={TertiaryButton(enabled=password.isNotEmpty()&&!busy,onClick={val secret=password;password="";edit=false;session.googleLink(secret){context.startActivity(it)}}){Text("Continuar")}},
+        dismissButton={TertiaryButton(onClick={password="";edit=false}){Text("Cancelar")}})
 }

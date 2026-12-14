@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
     Text("Aparência", style = MaterialTheme.typography.titleLarge)
     Text("O aplicativo acompanha o tema claro ou escuro do Android.")
     val context = LocalContext.current
-    TextButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }) {
+    TertiaryButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }) {
         Text("Abrir configurações de tela")
     }
 }
@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
         SectionTitle("Canal de atualização")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("experimental","stable").forEach { channel ->
-                FilterChip(selected = current.channel == channel, enabled = !busy,
+                SelectionChip(selected = current.channel == channel, enabled = !busy,
                     onClick = { action { client.configure(channel,current.auto,current.wifi); offer = null; ready = false } },
                     modifier = Modifier.heightIn(min = 48.dp),
                     label = { Text(if (channel == "stable") "Estável" else "Experimental") })
@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
             Text("Baixar somente por Wi-Fi",Modifier.weight(1f))
             Switch(current.wifi,onCheckedChange=null,enabled=!busy)
         }
-        Button(enabled = production && !busy,onClick={ action {
+        PrimaryButton(enabled = production && !busy,onClick={ action {
             offer = client.check(); ready=false; progress=0f
             if(offer==null) message="Nenhuma atualização disponível."
         }},modifier=Modifier.fillMaxWidth()) { Text("Verificar atualizações") }
@@ -77,13 +77,13 @@ import kotlinx.coroutines.launch
             Text(item.versionName,style=MaterialTheme.typography.titleMedium)
             Text(item.changelog)
             if (busy || ready || progress > 0f) LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
-            OutlinedButton(enabled=!busy && !ready,onClick={action {
+            SecondaryButton(enabled=!busy && !ready,onClick={action {
                 client.download { received,total ->
                     // State is updated on the Compose scope, not the IO thread.
                     scope.launch { progress = if(total>0) (received.toDouble()/total).toFloat().coerceIn(0f,1f) else 0f }
                 };ready=true;message="APK verificado."
             }},modifier=Modifier.fillMaxWidth()){Text("Baixar / retomar")}
-            if (ready) Button(enabled=production && !busy && canInstall && !current.pendingInstall,
+            if (ready) PrimaryButton(enabled=production && !busy && canInstall && !current.pendingInstall,
                 onClick={action {
                     when(client.install(idle=canInstall)) {
                         InstallSubmission.PERMISSION_REQUIRED -> {
