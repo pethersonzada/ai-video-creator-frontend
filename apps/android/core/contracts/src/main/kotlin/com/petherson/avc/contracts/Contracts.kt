@@ -82,6 +82,9 @@ interface ProductionRepository {
     suspend fun configure(provider: String, config: ProviderConfig)
     suspend fun remove(provider: String)
 }
+interface ProviderTestRepository {
+    suspend fun testProvider(provider: String, model: String, idempotencyKey: String): JobSnapshot
+}
 interface RenderRepository {
     suspend fun renderFor(jobId: String): RenderTask?
     suspend fun submitRender(jobId: String): RenderTask

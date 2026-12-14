@@ -141,6 +141,19 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                 }) { Text("Retomar tarefa") }
             }
             val result = job.result
+            if (result?.string("mode") == "test") {
+                Text("Teste de modelo", style = MaterialTheme.typography.titleMedium)
+                (result["results"] as? JsonArray)?.forEach { item ->
+                    val entry = item as? JsonObject
+                    if (entry != null) {
+                        val valid = entry.string("valid") == "true"
+                        Text(entry.string("model"))
+                        Text(if (valid) "Resposta válida recebida do provedor."
+                            else "Teste falhou: " + entry.string("error").take(80),
+                            color = if (valid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
             val production = result?.get("production") as? JsonObject
             if(production!=null) {
                 Text(production.string("title").ifBlank{"Resultado da etapa"},style=MaterialTheme.typography.titleMedium)
@@ -231,7 +244,8 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
             Text(name,style=MaterialTheme.typography.titleLarge)
             Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"})
             provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
-            provider.rpd?.let{Text("Limite diário: $it chamadas")}
+            provider.rpd?.let{Text("Limite local: $it chamadas/dia · usadas: ${provider.calls24h ?: 0}")}
+            if (provider.configured) Text("Chave salva; a validade depende do resultado do teste e da cota oficial.", style = MaterialTheme.typography.bodySmall)
             provider.models.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
             TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
             if(expanded) {
@@ -273,6 +287,9 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                         }
                     },modifier=Modifier.fillMaxWidth()){Text("Salvar configuração")}
                 if(provider.configured)OutlinedButton(onClick={remove=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Remover credencial")}
+            }
+            if (!expanded && api is ProviderTestRepository && provider.configured && provider.enabled && provider.free_attested) {
+                ProviderTestPanel(api, provider)
             }
             if(busy)CircularProgressIndicator()
             message?.let{Text(it,color=MaterialTheme.colorScheme.error)}

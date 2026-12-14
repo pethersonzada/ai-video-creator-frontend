@@ -16,6 +16,11 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
     val duration = state.getStateFlow("duration", 60)
     val parts = state.getStateFlow("parts", 1)
     val style = state.getStateFlow("style", "Documentário")
+    val target = state.getStateFlow("target", "auto")
+    private val submittedJob = MutableStateFlow<String?>(null)
+    val newJob = submittedJob.asStateFlow()
+    fun consumeJob() { submittedJob.value = null }
+    fun changeTarget(value: String) { state["target"] = value }
 
     fun changePrompt(value: String) { state["prompt"] = value }
     fun changeDuration(value: Int) { state["duration"] = value }
@@ -27,6 +32,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
     fun stopSubmission() {
         submission?.cancel()
         feedback.value = null
+        submittedJob.value = null
     }
 
     private val sending = MutableStateFlow(false)
@@ -44,7 +50,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
         }
         val request = ProductionRequest(
             operation = "outline", theme = theme, category = category, genre = genre,
-            parts = parts.value, duration = duration.value
+            parts = parts.value, duration = duration.value, target = target.value
         )
         // Match the exact outline options; retain a random key across lost responses and process recreation.
         val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
@@ -69,6 +75,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
                         val job = api.submit(request, key)
                         state.remove<String>("outlineKey")
                         state.remove<String>("outlineFingerprint")
+                        submittedJob.value = job.id
                         "Roteiro enviado. Acompanhe a tarefa ${job.id.take(8)} no Estúdio."
                     }
                 }

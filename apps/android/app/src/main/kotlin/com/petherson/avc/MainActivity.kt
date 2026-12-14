@@ -100,6 +100,10 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             launchSingleTop = true
         }
     }
+    val submittedJob by draft.newJob.collectAsStateWithLifecycle()
+    LaunchedEffect(submittedJob) {
+        submittedJob?.let { openJob(it); draft.consumeJob() }
+    }
     val notificationTarget = activity?.notificationTarget
     LaunchedEffect(notificationTarget, account?.accountId) {
         if (notificationTarget != null) {
@@ -219,6 +223,18 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val duration by draft.duration.collectAsStateWithLifecycle()
     val parts by draft.parts.collectAsStateWithLifecycle()
     val style by draft.style.collectAsStateWithLifecycle()
+    val target by draft.target.collectAsStateWithLifecycle()
+    var targets by remember(api) { mutableStateOf<List<String>>(listOf("auto")) }
+    LaunchedEffect(api) {
+        if (api != null) {
+            try {
+                val caps = api.capabilities()
+                targets = if (caps.budgetUsd == 0) caps.targets.filter { it in setOf("auto","groq","openrouter","cerebras") }
+                    else emptyList()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { targets = listOf("auto") }
+        }
+    }
     Page("Criar vídeo") {
         OutlinedTextField(
             value = prompt,
@@ -267,10 +283,27 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
         if (api != null) {
             val busy by draft.busy.collectAsStateWithLifecycle()
             val feedback by draft.message.collectAsStateWithLifecycle()
+            Text("Provedor de roteiro", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                targets.forEach { id ->
+                    FilterChip(selected = target == id, onClick = { draft.changeTarget(id) },
+                        enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                        label = { Text(when(id) {
+                            "auto" -> "Automático"
+                            "groq" -> "Groq"
+                            "openrouter" -> "OpenRouter"
+                            "cerebras" -> "Cerebras"
+                            else -> id
+                        }) })
+                }
+            }
+            Text("Automático alterna entre os modelos gratuitos habilitados na sua conta.",
+                style = MaterialTheme.typography.bodySmall)
+            if (target !in targets) Text("Selecione um provedor disponível.")
             if (prompt.trim().length > 90) Text("Resuma a ideia em até 90 caracteres.")
             Button(
                 onClick = { draft.submit(api) },
-                enabled = !busy && prompt.trim().length in 1..90,
+                enabled = !busy && prompt.trim().length in 1..90 && target in targets,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Enviando…" else "Gerar roteiro") }
             feedback?.let { Text(it) }

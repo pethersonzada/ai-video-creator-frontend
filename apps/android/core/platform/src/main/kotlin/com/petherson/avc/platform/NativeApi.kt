@@ -15,7 +15,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository {
+class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository {
     private val origin = "https://137-131-243-114.sslip.io"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
@@ -145,6 +145,13 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
         require(id > 0)
         return json.decodeFromString(request("/api/projects/" + id))
     }
+    override suspend fun testProvider(provider: String, model: String, idempotencyKey: String): JobSnapshot =
+        json.decodeFromString(request("/api/jobs", buildJsonObject {
+            put("provider", "multi")
+            put("mode", "test")
+            put("target", provider(provider))
+            put("model", model)
+        }.toString(), idempotencyKey = idempotencyKey))
     override suspend fun providers(): ProviderCatalog = json.decodeFromString(request("/api/ai/providers"))
     override suspend fun configure(provider: String, config: ProviderConfig) {
         request("/api/ai/providers/" + provider(provider), json.encodeToString(config))
