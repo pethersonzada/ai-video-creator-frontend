@@ -1,0 +1,76 @@
+name: AVC synthetic media validation replay
+on:
+  push:
+    branches: [test/avc-media-validation-replay]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: validation-replay-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49365291787
+          github-token: ${{ github.token }}
+          path: board
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: atelier-no-query-replay-evidence
+          run-id: 49378966174
+          github-token: ${{ github.token }}
+          path: media
+      - name: Verify exact sources
+        run: |
+          set -Eeuo pipefail
+          echo '49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83  board/native-evidence/render-benchmark-board.json' | sha256sum -c
+          echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  media/no-query-evidence/full-cinema/candidate.mp4' | sha256sum -c
+          mkdir -p validation-evidence
+          git rev-parse HEAD > validation-evidence/harness.txt
+          ffmpeg -version > validation-evidence/ffmpeg.txt
+      - name: Prepare pinned dependencies
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Reconstruct exact timed voice and SRT only
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          root="$GITHUB_WORKSPACE"
+          cp media/no-query-evidence/full-cinema/candidate.mp4 validation-evidence/fixture.mp4
+          cd "$AVC_TEST_RENDER_CHECKOUT/web"
+          node --input-type=module -e 'import fs from "node:fs";import {atelierFromProduction} from "./atelier/production.js";fs.writeFileSync(process.argv[2],JSON.stringify(atelierFromProduction(JSON.parse(fs.readFileSync(process.argv[1],"utf8")))))' "$root/board/native-evidence/render-benchmark-board.json" "$RUNNER_TEMP/production.json"
+          /usr/bin/time -v -o "$root/validation-evidence/voice-resources.txt" "$AVC_TEST_RENDER_PYTHON" ../atelier-tools/audio.py --assets "$AVC_TEST_RENDER_ASSETS" --out "$RUNNER_TEMP/timed" "$RUNNER_TEMP/production.json"
+          cp "$RUNNER_TEMP/timed/production.srt" "$root/validation-evidence/fixture.srt"
+          # Confirm regenerated audio matches the already validated MP4 AAC track.
+          ffmpeg -nostdin -v error -y -i "$RUNNER_TEMP/timed/production.wav" -t 34.93333333333333 -c:a aac -b:a 160k -f adts "$RUNNER_TEMP/voice.aac"
+          ffmpeg -nostdin -v error -y -i "$root/validation-evidence/fixture.mp4" -map 0:a:0 -c copy -f adts "$RUNNER_TEMP/original.aac"
+          sha256sum "$RUNNER_TEMP/voice.aac" "$RUNNER_TEMP/original.aac" > "$root/validation-evidence/aac-comparison.txt"
+          if cmp -s "$RUNNER_TEMP/voice.aac" "$RUNNER_TEMP/original.aac"; then echo 'aac_identity=PASS'; else echo 'aac_identity=DIFFERENT'; fi | tee "$root/validation-evidence/voice-identity.txt"
+      - name: Replay all three validators without rendering
+        run: |
+          set -Eeuo pipefail
+          for rev in 412831ac2dda5c0780529a3f8885fc1b1c5d1845 c9a0c905bd5cf29fe9c4a7a9080fee29b4467381 0cf75a1df372275474b3a75a5ae45f45f2f47d71; do
+            dir="$RUNNER_TEMP/replay-$rev"
+            git init -q "$dir"
+            git -C "$dir" remote add origin https://github.com/pethersonzada/ai-video-creator-backend.git
+            git -C "$dir" fetch --quiet --depth=1 origin "$rev"
+            git -C "$dir" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$dir" rev-parse HEAD)" = "$rev"
+            PYTHONPATH="$dir" "$RUNNER_TEMP/avc-api-env/bin/python" infra/ci/replay-media-validation.py board/native-evidence/render-benchmark-board.json validation-evidence/fixture.mp4 validation-evidence/fixture.srt "validation-evidence/$rev.json" "$rev"
+          done
+          sha256sum validation-evidence/fixture.{mp4,srt} > validation-evidence/fixture.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-media-validation-evidence
+          path: validation-evidence/
+          retention-days: 7
