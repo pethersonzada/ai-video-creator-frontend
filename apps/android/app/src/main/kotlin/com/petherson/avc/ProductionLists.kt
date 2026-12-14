@@ -79,8 +79,14 @@ internal fun ProjectList(api: ProductionRepository) {
 }
 
 @Composable
-internal fun JobList(api: ProductionRepository) {
+internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {}) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(requestedJob) {
+        if (requestedJob != null) {
+            selected = requestedJob
+            onRequestConsumed()
+        }
+    }
     val id=selected
     if(id==null) {
         Text("As tarefas remotas continuam no servidor quando você sai do aplicativo.",style=MaterialTheme.typography.bodyMedium)

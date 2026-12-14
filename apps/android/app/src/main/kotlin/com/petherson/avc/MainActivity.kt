@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.navigation.NavController
 import com.petherson.avc.platform.CaptureWindow
 import com.petherson.avc.platform.LocalPreferences
+import com.petherson.avc.platform.JobNotifications
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
@@ -36,9 +38,20 @@ import com.petherson.avc.contracts.ProductionRepository
 
 class MainActivity : ComponentActivity() {
     internal lateinit var capture: CaptureWindow
+    internal var notificationTarget by mutableStateOf<JobNotifications.Target?>(null)
+        private set
+    internal fun consumeNotificationTarget() { notificationTarget = null }
     private val session:SessionViewModel by viewModels()
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);handleReturn(intent)}
     private fun handleReturn(intent:Intent?){
+        if (intent?.action == JobNotifications.ACTION_OPEN_JOB) {
+            notificationTarget = JobNotifications.target(intent)
+            intent.removeExtra("account")
+            intent.removeExtra("job")
+            intent.data = null
+            intent.action = Intent.ACTION_MAIN
+            return
+        }
         if(intent?.action==Intent.ACTION_VIEW){
             val uri=intent.data
             intent.data=null // do not retain the authorization code in the activity Intent
@@ -80,6 +93,21 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
     DisposableEffect(nav, activity) {
+    var requestedJob by rememberSaveable(account?.accountId) { mutableStateOf<String?>(null) }
+    fun openJob(id: String) {
+        requestedJob = id
+        nav.navigate(Tab.Studio.route) {
+            popUpTo(nav.graph.findStartDestination().id)
+            launchSingleTop = true
+        }
+    }
+    val notificationTarget = activity?.notificationTarget
+    LaunchedEffect(notificationTarget, account?.accountId) {
+        if (notificationTarget != null) {
+            if (notificationTarget.accountId == account?.accountId) openJob(notificationTarget.jobId)
+            activity?.consumeNotificationTarget()
+        }
+    }
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
             // Only non-credential destinations permit the owner's explicit opt-in.
             activity?.capture?.setSensitive(destination.route !in setOf("create", "studio", "projects", "account/5", "account/6"))
@@ -125,7 +153,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 Page("Estúdio") {
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
                     else JobList(api)
-                    HorizontalDivider()
+                    else JobList(api, requestedJob) { requestedJob = null }
                     LocalVideoPanel()
                 }
             }
@@ -157,6 +185,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                             }
                             index == 2 && api != null -> ProviderList(api)
                             index == 5 -> PrivacySettings()
+                            index == 4 && account != null -> NotificationSettings(account.accountId, ::openJob)
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
                             index == 7 -> Text("AI Video Creator · Android nativo")
                             else -> Text("Ainda não integrado nesta versão de desenvolvimento.")

@@ -24,7 +24,10 @@ import com.petherson.avc.contracts.SessionState
 import com.petherson.avc.platform.ApiFailure
 import com.petherson.avc.platform.SessionVault
 import com.petherson.avc.platform.Sessions
+import com.petherson.avc.platform.JobNotifications
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -85,7 +88,14 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
             }catch(e:CancellationException){throw e}
             catch(_:Exception){message.value="Não foi possível concluir a autenticação Google. Inicie novamente."}
             finally{googleBusy.value=false}
-        }
+            try {
+                val account = (state.value as? SessionState.SignedIn)?.account
+                if (account != null) withContext(Dispatchers.IO) {
+                    runCatching { JobNotifications.deactivate(getApplication<Application>(), account.accountId) }
+                }
+                google.cancel()
+                sessions.logout()
+            }
     }
     fun logout() {
         viewModelScope.launch {
@@ -103,6 +113,11 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
     val googleBusy by session.googleWorking.collectAsStateWithLifecycle()
     val context=LocalContext.current
     when (val current = state) {
+            LaunchedEffect(current.account.accountId) {
+                withContext(Dispatchers.IO) {
+                    runCatching { JobNotifications.activate(context.applicationContext, current.account.accountId) }
+                }
+            }
         is SessionState.SignedIn -> key(current.account.accountId) {
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
             NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() })

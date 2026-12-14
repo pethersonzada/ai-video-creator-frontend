@@ -17,6 +17,9 @@ import kotlinx.serialization.json.JsonObject
     val terminal: Boolean get() = status in setOf("succeeded", "failed", "cancelled", "interrupted")
     override fun toString() = "JobSnapshot(status=" + status + ")"
 }
+@Serializable data class JobEvent(val id: Long, val jobId: String, val status: String,
+    val stage: String? = null, val attempt: Int, val errorCode: String? = null, val occurredAt: String)
+@Serializable data class JobEventPage(val events: List<JobEvent>, val nextCursor: Long)
 @Serializable data class ProjectSummary(val id: Long, val title: String, val createdAt: String? = null)
 @Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
 @Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,

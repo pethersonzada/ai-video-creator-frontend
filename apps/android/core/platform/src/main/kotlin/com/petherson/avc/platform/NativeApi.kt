@@ -22,11 +22,15 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
         require(id in setOf("groq", "openrouter", "cerebras"))
         return id
     }
-    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true, idempotencyKey: String? = null): String =
+    private suspend fun request(path: String, body: String? = null, authenticated: Boolean = true, idempotencyKey: String? = null, eventsAfter: Long? = null): String =
         withContext(Dispatchers.IO) {
             require(path.startsWith("/api/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
             val token = if (authenticated) requireNotNull(sessionToken()) { "Sessão necessária" } else null
-            val c = URL(origin + path).openConnection() as HttpsURLConnection
+            val query = eventsAfter?.let {
+                require(path == "/api/jobs/events" && it >= 0 && body == null && authenticated)
+                "?after=$it"
+            }.orEmpty()
+            val c = URL(origin + path + query).openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects = false
                 c.connectTimeout = 8000
@@ -48,7 +52,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
                 // Never return an in-flight response belonging to a previous account.
                 if (authenticated && token != sessionToken()) throw ApiFailure(401)
                 if (status !in 200..299) throw ApiFailure(status)
-                c.inputStream.use { input ->
+                val response = c.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     while (true) {
@@ -59,6 +63,8 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
                     }
                     out.toString("UTF-8")
                 }
+                if (authenticated && token != sessionToken()) throw ApiFailure(401)
+                response
             } finally { c.disconnect() }
         }
     suspend fun login(username: String, password: String): AuthResult =
@@ -78,6 +84,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
     override suspend fun submit(request: ProductionRequest, idempotencyKey: String): JobSnapshot =
         json.decodeFromString(this.request("/api/production/jobs", json.encodeToString(request), idempotencyKey = idempotencyKey))
     override suspend fun jobs(): List<JobSnapshot> = json.decodeFromString(request("/api/jobs"))
+    suspend fun events(after: Long): JobEventPage = json.decodeFromString(request("/api/jobs/events", eventsAfter = after))
     override suspend fun job(id: String): JobSnapshot = json.decodeFromString(request("/api/jobs/" + identifier(id)))
     override suspend fun cancel(id: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
