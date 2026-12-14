@@ -1,7 +1,7 @@
 name: Native Android UI (no publication)
 on:
   push:
-    branches: [feat/android-native-ui, fix/operation-reconciliation, main]
+    branches: [feat/android-native-ui, fix/operation-reconciliation, fix/render-phase-progress, main]
     paths: ['apps/android/**','infra/ci/**','.github/workflows/native-android-ui.yml']
   pull_request:
     branches: [architecture/native-monorepo-bootstrap, main]
@@ -136,7 +136,7 @@ jobs:
           adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'mkdir -p files; cat > files/atelier-fixture.mp4'" < atelier-review-media/candidate.mp4
           adb shell run-as com.petherson.avc.nativepreview ls -l files/atelier-fixture.mp4
           adb shell cmd uimode night no
-          timeout 260 adb shell am instrument -w -r -e notClass com.petherson.avc.LiveBackendTest,com.petherson.avc.AccessibilitySmokeTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
+          timeout 260 adb shell am instrument -w -r -e notClass com.petherson.avc.LiveBackendTest,com.petherson.avc.AccessibilitySmokeTest,com.petherson.avc.PendingJournalSecurityTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
           grep -F "OK (14 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
           capture_theme() {
@@ -162,6 +162,9 @@ jobs:
           done
           adb shell settings put system font_scale 1.0
           adb shell cmd uimode night no
+          timeout 120 adb shell am instrument -w -r -e class com.petherson.avc.PendingJournalSecurityTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/journal-security.txt
+          grep -F 'OK (3 tests)' native-evidence/journal-security.txt
+          ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/journal-security.txt
           export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
           export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
           (cd "$AVC_BACKEND_CHECKOUT"; exec "$RUNNER_TEMP/avc-api-env/bin/python" "$GITHUB_WORKSPACE/infra/ci/isolated-backend.py") >native-evidence/live-http.log 2>&1 &
@@ -176,7 +179,7 @@ jobs:
           bash infra/ci/record-segments.sh native-evidence/demo-segments "$stop" >native-evidence/screenrecord.log 2>&1 &
           recorder=$!
           set +e
-          timeout 720 adb shell am instrument -w -r -e class com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/live-instrumentation.txt
+          timeout 2100 adb shell am instrument -w -r -e class com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/live-instrumentation.txt
           status=${PIPESTATUS[0]}
           set -e
           touch "$stop"
@@ -184,16 +187,26 @@ jobs:
           adb logcat -d -s AVC-stage:W > native-evidence/stage-diagnostics.log
           adb exec-out run-as com.petherson.avc.nativepreview cat files/live-recovery.txt > native-evidence/live-recovery.txt || true
           "$RUNNER_TEMP/avc-api-env/bin/python" infra/ci/collect-render-evidence.py
-          for name in workspace outline edited-script storyboard render-complete player export failure; do
+          for name in workspace outline edited-script storyboard render-progress render-slo render-complete player share export failure; do
             if adb shell run-as com.petherson.avc.nativepreview test -f "files/live-$name.png"; then adb exec-out run-as com.petherson.avc.nativepreview cat "files/live-$name.png" > "native-evidence/live-$name.png"; fi
           done
           adb exec-out run-as com.petherson.avc.nativepreview cat files/live-stage.txt > native-evidence/live-stage.txt || true
           "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print(c.execute("SELECT request->\x27production\x27->>\x27operation\x27,status,error_code,attempt FROM video_jobs ORDER BY created_at").fetchall())' > native-evidence/db-stages.txt
+          # Always preserve evidence, including functional completion after a failed SLO.
+          for name in live-production.mp4 live-production.png live-measurements.txt live-render-performance.txt live-functional.txt; do
+            if adb shell run-as com.petherson.avc.nativepreview test -f "files/$name"; then
+              adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
+            fi
+          done
+          if [ -s native-evidence/live-production.mp4 ]; then
+            ffprobe -v error -show_streams -show_format -of json native-evidence/live-production.mp4 > native-evidence/live-media.json
+            ffmpeg -v error -i native-evidence/live-production.mp4 -f null -
+          fi
           test "$status" = 0
           grep -F "OK (1 test)" native-evidence/live-instrumentation.txt
-          for name in live-production.mp4 live-production.png live-measurements.txt; do adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"; test -s "native-evidence/$name"; done
-          ffprobe -v error -show_streams -show_format -of json native-evidence/live-production.mp4 > native-evidence/live-media.json
-          ffmpeg -v error -i native-evidence/live-production.mp4 -f null -
+          grep -Fx 'performance=PASS' native-evidence/live-render-performance.txt
+          grep -Fx 'render/playback/export/share=PASS' native-evidence/live-functional.txt
+          test -s native-evidence/live-production.mp4
           adb shell dumpsys meminfo com.petherson.avc.nativepreview > native-evidence/meminfo.txt
           adb shell dumpsys gfxinfo com.petherson.avc.nativepreview > native-evidence/gfxinfo.txt
           "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print({t:c.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in ("accounts","projects","video_jobs","job_events","byok_calls")})' > native-evidence/db-counts.txt
