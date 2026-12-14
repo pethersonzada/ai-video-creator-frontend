@@ -152,13 +152,17 @@ function align(mesh,a,b,yBias=0){
   mesh.scale.y=Math.hypot(x,y)/mesh.geometry.parameters.height+.12;
 }
 
-export function makeInkActor(p,architecture){
+export function makeInkActor(p,architecture,{singlePassCards=false}={}){
   const root=new T.Group(), torso=new T.Group(), head=new T.Group();
   const hybrid=architecture==='hybrid';
   const lit=hybrid;
   const layers=[];
   const piece=(texture,w,h,x,y,z,parent=root,litMaterial=lit)=>{
-    const mesh=card(texture,w,h,z,litMaterial);mesh.position.x=x;mesh.position.y=y;
+    const mesh=card(texture,w,h,z,litMaterial);
+    // Planar cards have one visible face per draw. Retain both-sided shading,
+    // skip the redundant transparent back/front pass only for offline capture.
+    if(singlePassCards)mesh.material.forceSinglePass=true;
+    mesh.position.x=x;mesh.position.y=y;
     parent.add(mesh);layers.push(mesh);return mesh;
   };
   root.add(torso);torso.add(head);
