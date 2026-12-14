@@ -13,7 +13,7 @@ const lighting={
 };
 
 export async function createAtelier(plan=sample,options={}){
-  const {architecture='hybrid',width=432,height=768,economy=false,backend='webgl'}=options;
+  const {architecture='hybrid',width=432,height=768,economy=false,backend='webgl',singlePassCards=false}=options;
   if(!['cutout','volume','hybrid'].includes(architecture))throw Error('Arquitetura inválida');
   const author=compilePlan(plan);
   let renderer;
@@ -46,7 +46,7 @@ export async function createAtelier(plan=sample,options={}){
   }
   const cast=new Map();
   for(const identity of new Set(author.shots.flatMap(s=>s.cast.map(a=>a.id)))){
-    const actor=architecture==='volume'?await loadVolume():makeInkActor(author.profiles[identity],architecture);
+    const actor=architecture==='volume'?await loadVolume():makeInkActor(author.profiles[identity],architecture,{singlePassCards});
     actor.shadow=groundShadow();
     scene.add(actor.root,actor.shadow);
     cast.set(identity,actor);
