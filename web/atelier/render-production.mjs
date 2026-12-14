@@ -64,7 +64,7 @@ try{
   run(process.execPath,[path.join(web,'atelier/render.mjs'),path.join(timed,'production.json')],{
     stdio:['ignore','inherit','ignore'],
     env:{...process.env,ATELIER_OUTPUT:target,ATELIER_MODE:'hybrid',ATELIER_WIDTH:String(width),
-      ATELIER_ECONOMY:profile==='economy-720'?'1':'0',ATELIER_BACKEND:'webgl',ATELIER_GPU:'0',ATELIER_MEASURE_GPU:'0'}
+      ATELIER_ECONOMY:profile==='economy-720'?'1':'0',ATELIER_BACKEND:'webgl',ATELIER_GPU:'0',ATELIER_MEASURE_GPU:'0',ATELIER_SINGLE_PASS_CARDS:'1'}
   });
   mark('render_done',renderStart);
   const verifyStart=performance.now();
