@@ -53,7 +53,7 @@ internal fun GoogleAccountPanel(session:SessionViewModel,error:String?,busy:Bool
             null -> if(!failed) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if(failed) TextButton(onClick={refresh++}){Text("Tentar novamente")}
-        GoogleReturnRecovery { session.googleReturn(android.net.Uri.parse(it)) }
+        GoogleReturnRecovery(onReturn={ session.googleReturn(android.net.Uri.parse(it)) })
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     }
     if(edit) AlertDialog(onDismissRequest={password="";edit=false},title={Text("Confirme sua senha")},

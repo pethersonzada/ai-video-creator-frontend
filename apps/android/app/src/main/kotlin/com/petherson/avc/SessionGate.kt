@@ -157,8 +157,13 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }
     Page("Entrar") {
-        Text("AI Video Creator", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Seu estúdio audiovisual. Entre para recuperar seus projetos e integrações.", style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge)}
+        Text("Sua próxima história começa aqui.",style=MaterialTheme.typography.displayMedium)
+        Text("Acesse seu estúdio e continue de onde parou.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        onGoogle?.let { action ->
+            Button(onClick={password="";action(rememberSession)},enabled=!googleBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text(if(googleBusy)"Conectando…" else "Entrar com Google")}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){HorizontalDivider(Modifier.weight(1f));Text("ou use sua conta",style=MaterialTheme.typography.bodySmall);HorizontalDivider(Modifier.weight(1f))}
+        }
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
             label = { Text("Usuário") }, singleLine = true)
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
@@ -176,21 +181,17 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
             Text("Manter sessão conectada")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(
+        OutlinedButton(
             onClick = { onLogin(username, password, rememberSession); password = "" },
             enabled = !googleBusy && username.isNotBlank() && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text("Entrar") }
-        onGoogle?.let { action ->
-            OutlinedButton(onClick={password="";action(rememberSession)},enabled=!googleBusy,
-                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(googleBusy)"Conectando…" else "Entrar com Google")}
-        }
         HorizontalDivider()
         onReturn?.let { action ->
             GoogleReturnRecovery(action)
         }
         var showUpdates by remember { mutableStateOf(false) }
-        OutlinedButton(onClick={showUpdates=!showUpdates},modifier=Modifier.fillMaxWidth()) {
+        TextButton(onClick={showUpdates=!showUpdates}) {
             Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")
         }
         if(showUpdates)UpdateSettingsScreen()

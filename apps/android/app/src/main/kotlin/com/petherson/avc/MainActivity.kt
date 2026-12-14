@@ -10,6 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -102,10 +105,15 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val expanded=maxWidth>=840.dp
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            NavigationBar(
+            if(!expanded) NavigationBar(
+                containerColor=MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation=0.dp,
                 windowInsets = WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                 )
@@ -120,16 +128,21 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                             }
                         },
                         icon = { Icon(tab.icon, contentDescription = null) },
+                        colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedTextColor=MaterialTheme.colorScheme.primary),
                         label = { Text(tab.label) }
                     )
                 }
             }
         }
     ) { padding ->
+        Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+        if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,windowInsets=WindowInsets(0,0,0,0)) {
+            Tab.entries.forEach { tab -> NavigationRailItem(selected=selected==tab,onClick={nav.navigate(tab.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}},icon={Icon(tab.icon,null)},label={Text(tab.label)}) }
+        }
         NavHost(
             navController = nav,
             startDestination = Tab.Create.route,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             enterTransition = { fadeIn(tween(LayoutTokens.routeTransitionMillis)) },
             exitTransition = { fadeOut(tween(LayoutTokens.routeTransitionMillis)) }
         ) {
@@ -147,19 +160,26 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             }
             composable(Tab.Account.route) {
                 Page("Minha conta") {
-                    Text("Gerencie sua sessão, integrações e privacidade.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    onLogout?.let { action -> OutlinedButton(onClick = { action() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") } }
-                    sections.forEachIndexed { index, title ->
-                        OutlinedCard(onClick = { nav.navigate("account/$index") }, modifier = Modifier.fillMaxWidth()) {
-                            ListItem(headlineContent = { Text(title) }, trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) })
+                    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),contentAlignment=Alignment.Center) {
+                            Text((account?.displayName?:account?.username?:"A").take(1).uppercase(),style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
                         }
+                        Column(Modifier.weight(1f)){Text(account?.displayName?:account?.username?:"Sua conta",style=MaterialTheme.typography.titleLarge);account?.email?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}
                     }
+                    val icons=listOf(Icons.Default.Person,Icons.Default.Lock,Icons.Default.Settings,Icons.Default.Info,Icons.Default.Notifications,Icons.Default.Settings,Icons.Default.Refresh,Icons.Default.Info)
+                    val detail=listOf("Seus dados","Senha e Google","Chaves e modelos","Limites gratuitos","Avisos de produção","Tema e tela","Versão e canal","Informações")
+                    sections.forEachIndexed { index, title ->
+                        if(index==0)SectionTitle("Conta e acesso")
+                        if(index==2)SectionTitle("Produção")
+                        if(index==4)SectionTitle("Aplicativo")
+                        StudioRow(title,detail[index],icons[index],onClick={nav.navigate("account/$index")})
+                    }
+                    onLogout?.let { action -> TextButton(onClick=action){Text("Sair da conta",color=MaterialTheme.colorScheme.error)} }
                 }
             }
             sections.forEachIndexed { index, title ->
                 composable("account/$index") {
-                    Page(title) {
-                        TextButton(onClick = { nav.popBackStack() }) { Text("Voltar para Minha conta") }
+                    Page(title, onBack={nav.popBackStack()}) {
                         when {
                             index == 0 && account != null -> {
                                 ListItem(headlineContent = { Text(account.displayName ?: account.username) },
@@ -173,27 +193,30 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                             index == 5 -> AppearanceSettings()
                             index == 4 && account != null -> NotificationSettings(account.accountId, ::openJob)
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
-                            index == 7 -> Text("AI Video Creator · Android nativo")
-                            else -> Text("Ainda não integrado nesta versão de desenvolvimento.")
+                            index == 3 && api != null -> UsagePanel(api)
+                            index == 7 -> { FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge);Text("Estúdio audiovisual para Android");Text("Versão 33",style=MaterialTheme.typography.bodySmall) }
+                            else -> EmptyStudio("Nenhum dado disponível","Entre na sua conta para ver esta seção.")
                         }
                     }
                 }
             }
         }
+        }
+    }
     }
 }
 
 @Composable
-internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()->Unit)?=null, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = LayoutTokens.maxWidth).fillMaxSize()) {
-            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Text(title, Modifier.padding(horizontal = LayoutTokens.section, vertical = 16.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge)
+            Row(Modifier.fillMaxWidth().padding(horizontal=LayoutTokens.section,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                onBack?.let{IconButton(onClick=it){Icon(Icons.Default.ArrowBack,"Voltar para Minha conta")}}
+                Text(title,Modifier.weight(1f).semantics{heading()},style=MaterialTheme.typography.headlineLarge)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(LayoutTokens.section),
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=LayoutTokens.section).padding(top=4.dp,bottom=24.dp),
                 verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap), content = content)
+            footer?.let { Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(horizontal=LayoutTokens.section,vertical=12.dp)){it()} } }
         }
     }
 }
@@ -217,78 +240,57 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
             catch (_: Exception) { targets = listOf("auto") }
         }
     }
-    Page("Criar vídeo") {
-        OutlinedTextField(
-            value = prompt,
-            onValueChange = draft::changePrompt,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Ideia do vídeo") },
-            supportingText = { Text("${prompt.length}/90") },
-            minLines = 3
-        )
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = LayoutTokens.panelElevation
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Duração", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 60, 90).forEach { option ->
-                        FilterChip(
-                            selected = duration == option,
-                            onClick = { draft.changeDuration(option) },
-                            label = { Text("$option segundos") },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                    }
-                }
-                Text("Partes", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { draft.changeParts(parts - 1) }, enabled = parts > 1) { Text("Reduzir") }
-                    Text(parts.toString())
-                    TextButton(onClick = { draft.changeParts(parts + 1) }, enabled = parts < 8) { Text("Aumentar") }
-                }
-                Text("Estilo", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Documentário", "Suspense", "Aventura").forEach { option ->
-                        FilterChip(
-                            selected = style == option,
-                            onClick = { draft.changeStyle(option) },
-                            label = { Text(option) },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                    }
-                }
+    val busy by draft.busy.collectAsStateWithLifecycle()
+    val feedback by draft.message.collectAsStateWithLifecycle()
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    val footer: (@Composable ()->Unit)? = if(api==null)null else {
+        {
+            Button(onClick={draft.submit(api)},enabled=!busy&&prompt.trim().length in 1..90&&target in targets,
+                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium) {
+                Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
             }
         }
-        if (api != null) {
-            val busy by draft.busy.collectAsStateWithLifecycle()
-            val feedback by draft.message.collectAsStateWithLifecycle()
-            Text("Provedor de roteiro", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                targets.forEach { id ->
-                    FilterChip(selected = target == id, onClick = { draft.changeTarget(id) },
-                        enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
-                        label = { Text(when(id) {
-                            "auto" -> "Automático"
-                            "groq" -> "Groq"
-                            "openrouter" -> "OpenRouter"
-                            "cerebras" -> "Cerebras"
-                            else -> id
-                        }) })
-                }
+    }
+    Page("Criar vídeo",footer=footer) {
+        StudioTimeline("outline")
+        Text("Qual história você quer contar?",style=MaterialTheme.typography.displaySmall)
+        Text("Descreva a ideia. Revise o roteiro antes de produzir.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value=prompt,onValueChange=draft::changePrompt,modifier=Modifier.fillMaxWidth(),
+            label={Text("Ideia do vídeo")},placeholder={Text("Uma estação isolada recebe um sinal misterioso…")},
+            supportingText={Text("${prompt.length}/90")},minLines=3,maxLines=5,isError=prompt.length>90,shape=MaterialTheme.shapes.medium)
+        SectionTitle("Duração")
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf(30,60,90).forEach { seconds ->
+                if(duration==seconds) Button(onClick={draft.changeDuration(seconds)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.small,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){Text("$seconds s")}
+                else OutlinedButton(onClick={draft.changeDuration(seconds)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.small,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){Text("$seconds s")}
             }
-            Text("Automático alterna entre os modelos gratuitos habilitados na sua conta.",
-                style = MaterialTheme.typography.bodySmall)
-            if (target !in targets) Text("Selecione um provedor disponível.")
-            if (prompt.trim().length > 90) Text("Resuma a ideia em até 90 caracteres.")
-            Button(
-                onClick = { draft.submit(api) },
-                enabled = !busy && prompt.trim().length in 1..90 && target in targets,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Enviando…" else "Gerar roteiro") }
-            feedback?.let { Text(it) }
         }
+        SectionTitle("Estilo")
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf("Documentário","Suspense","Aventura").forEach { option ->
+                FilterChip(selected=style==option,onClick={draft.changeStyle(option)},label={Text(option)},modifier=Modifier.heightIn(min=48.dp))
+            }
+        }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Ocultar opções avançadas" else "Opções avançadas");Icon(if(advanced)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,null)}
+        androidx.compose.animation.AnimatedVisibility(advanced) {
+            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                SectionTitle("Partes")
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    OutlinedButton(onClick={draft.changeParts(parts-1)},enabled=parts>1){Text("−")}
+                    Text(parts.toString(),style=MaterialTheme.typography.titleLarge)
+                    OutlinedButton(onClick={draft.changeParts(parts+1)},enabled=parts<8){Text("+")}
+                }
+                SectionTitle("Provedor de roteiro")
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    targets.forEach { id -> FilterChip(selected=target==id,onClick={draft.changeTarget(id)},enabled=!busy,
+                        label={Text(when(id){"auto"->"Automático";"groq"->"Groq";"openrouter"->"OpenRouter";"cerebras"->"Cerebras";else->id})}) }
+                }
+                Text("Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        feedback?.let{Text(it,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }
 }
