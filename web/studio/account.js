@@ -21,7 +21,9 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
       let detail;
       try{detail=(await r.json()).detail}catch{}
       if(authenticated&&r.status===401){session=null;revision++;await (vault?.clearStoredSession?vault.clearStoredSession():vault?.clearSession())?.catch(()=>{});}
-      throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
+      const error=new Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
+      error.status=r.status;
+      throw error;
     }
     const data=await r.json();
     ensureCurrent();
