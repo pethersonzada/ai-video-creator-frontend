@@ -1,5 +1,6 @@
 """Voice and scene audio for any validated Atelier JSON project."""
 import argparse
+import gc
 import importlib.util
 import json
 import math
@@ -25,9 +26,9 @@ TESTS={
     "dialogo":("Nico, você ainda está com a chave? Então, por que eu encontrei outra igual aqui?",.99),
 }
 
-def session(file,*_args,**_kwargs):
+def session(file,*_args,intra_threads=2,**_kwargs):
     options=ort.SessionOptions()
-    options.intra_op_num_threads=2
+    options.intra_op_num_threads=intra_threads
     options.inter_op_num_threads=1
     return ort.InferenceSession(file if isinstance(file,bytes) else str(file),sess_options=options,providers=["CPUExecutionProvider"])
 
@@ -41,6 +42,12 @@ class Voices:
         self.kokoro=None
         self.piper=None
         self.supertonic=None
+        self.intra_threads=2
+
+    def reset_after_invalid_audio(self):
+        self.kokoro=None;self.piper=None;self.supertonic=None
+        self.intra_threads=1
+        gc.collect()
 
     def infer(self,text,pace,voice):
         if voice=="Faber 2026":
@@ -69,7 +76,7 @@ class Voices:
             graph=onnx.load(root/"onnx/model_quantized.onnx")
             name="/encoder/Gather_output_0"
             graph.graph.output.append(onnx.helper.make_tensor_value_info(name,onnx.TensorProto.INT64,["tokens"]))
-            self.kokoro=session(graph.SerializeToString())
+            self.kokoro=session(graph.SerializeToString(),intra_threads=self.intra_threads)
             self.vocab=json.loads((root/"tokenizer.json").read_text())["model"]["vocab"]
         phones=phonemes(text)["phonemes"]
         tokens=["$",*(unit for unit in phones if unit in self.vocab and unit!="$"),"$"]
@@ -85,22 +92,55 @@ class Voices:
             mouth.extend([openness]*steps)
         return wav.flatten(),24000,mouth
 
+class InvalidAudio(ValueError):
+    """Internal fixed stage; never substitute silence for bad speech."""
+    def __init__(self,stage):
+        self.stage=stage
+        super().__init__(stage)
+
+def finite_pcm(data,stage):
+    array=np.asarray(data)
+    if not array.size or not np.isfinite(array).all():
+        raise InvalidAudio(stage)
+    return array
+
+def speech_clip(voices,text,pace,voice,shot_index):
+    for attempt in (1,2,3):
+        try:
+            wav,hz,visemes=voices.infer(text,pace,voice)
+            finite_pcm(wav,"voice_infer")
+            pcm=resample(wav,hz)
+            finite_pcm(pcm,"voice_resample")
+            shaped,level=loudnorm(pcm,lufs=-19,peak=.64)
+            if level is None or np.max(np.abs(shaped))>.64001:
+                raise InvalidAudio("voice_normalize")
+            finite_pcm(shaped,"voice_normalize")
+            return shaped,visemes
+        except InvalidAudio as exc:
+            print(f"AVC_AUDIO invalid_pcm stage={exc.stage} shot={shot_index} attempt={attempt}",flush=True)
+            if attempt==3:raise
+            voices.reset_after_invalid_audio()
+
 def resample(data,rate):
     scale=math.gcd(rate,RATE)
     return signal.resample_poly(data,RATE//scale,rate//scale).astype(np.float32)
 
 def write_wave(file,samples):
-    samples=np.asarray(samples)
+    samples=finite_pcm(samples,"wave_write")
+    if np.max(np.abs(samples))>1:raise InvalidAudio("wave_peak")
     channels=1 if samples.ndim==1 else samples.shape[1]
     with wave.open(str(file),"wb") as out:
         out.setparams((channels,2,RATE,len(samples),"NONE","not compressed"))
         out.writeframes((samples.clip(-1,1)*32767).astype("<i2").tobytes())
 
 def loudnorm(pcm,lufs=-19,peak=.79):
+    pcm=finite_pcm(pcm,"normalize_input")
     shelf=[1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585]
     high=[1,-2,1,-1.99004745483398,.99007225036621]
     weighted=signal.sosfilt([shelf[:3]+[1]+shelf[3:],high[:3]+[1]+high[3:]],pcm,axis=0)
+    finite_pcm(weighted,"normalize_filter")
     energy=weighted**2
+    finite_pcm(energy,"normalize_energy")
     if energy.ndim==2:energy=energy.sum(axis=1)
     blocks=np.array([energy[i:i+19200].mean() for i in range(0,len(energy)-19200,4800)])
     valid=blocks[blocks>10**((-70+.691)/10)]
@@ -108,7 +148,10 @@ def loudnorm(pcm,lufs=-19,peak=.79):
     valid=valid[valid>valid.mean()*.10]
     now=-.691+10*np.log10(valid.mean())
     gain=min(10**((lufs-now)/20),peak/max(.0001,np.abs(pcm).max()))
-    return pcm*gain,float(now+20*np.log10(gain))
+    if not math.isfinite(gain) or gain<=0:raise InvalidAudio("normalize_gain")
+    shaped=finite_pcm(pcm*gain,"normalize_output")
+    if np.max(np.abs(shaped))>peak+1e-5:raise InvalidAudio("normalize_peak")
+    return shaped,float(now+20*np.log10(gain))
 
 def foley(pcm,at,kind,pan,rng):
     duration={"step":.15,"click":.24,"gust":.81}[kind]
@@ -154,7 +197,7 @@ def clock(seconds):
 def film(voices,source,out):
     data=json.loads(source.read_text())
     audio=[]
-    for shot in data["shots"]:
+    for shot_index,shot in enumerate(data["shots"]):
         caption=shot.get("caption","")
         k=shot.get("speaker","narrator")
         pace=.98 if k=="narrator" else .96
@@ -162,9 +205,7 @@ def film(voices,source,out):
         clips=[]
         phones=[]
         for sentence in [caption] if caption else []:
-            wav,hz,visemes=voices.infer(shot.get("spoken") or sentence,shot.get("pace") or pace,shot.get("voiceId") or SPEAKERS.get(k,"pm_santa"))
-            pcm=resample(wav,hz)
-            shaped,level=loudnorm(pcm,lufs=-19,peak=.64)
+            shaped,visemes=speech_clip(voices,shot.get("spoken") or sentence,shot.get("pace") or pace,shot.get("voiceId") or SPEAKERS.get(k,"pm_santa"),shot_index)
             clips.append(shaped)
             phones.extend(visemes)
         if not clips:
@@ -196,7 +237,9 @@ def film(voices,source,out):
             title="" if speaker=="narrator" else speaker.capitalize()+" — "
             subtitles.append(f"{len(subtitles)+1}\n{clock(first/RATE)} --> {clock(last/RATE)}\n{title}{shot['caption']}\n")
         pos+=(frames*RATE)//FPS
+    finite_pcm(master,"master_mix")
     pcm,lufs=loudnorm(master,lufs=-16,peak=.76)
+    if lufs is None or np.max(np.abs(pcm))>.76001:raise InvalidAudio("master_normalize")
     out.mkdir(parents=True,exist_ok=True)
     name=out/source.stem
     name.with_suffix(".json").write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n")

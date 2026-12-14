@@ -23,6 +23,7 @@ const dir=await fs.mkdtemp(path.join(path.dirname(output),'.atelier-'));
 const mark=(phase,started)=>console.log(`AVC_RENDER ${phase} elapsed_ms=${Math.round(performance.now()-started)}`);
 const run=(exe,args,options={})=>{
   const r=spawnSync(exe,args,{cwd:web,stdio:['ignore','pipe','pipe'],timeout:1_600_000,maxBuffer:8*1024*1024,...options});
+  for(const line of String(r.stdout??'').split(/\r?\n/))if(/^AVC_AUDIO invalid_pcm stage=[a-z_]+ shot=\d+ attempt=[123]$/.test(line))console.log(line);
   if(r.error||r.status!==0)throw Error('Local voice/render stage failed');
   return r.stdout;
 };
@@ -61,7 +62,8 @@ try{
   const audioStart=performance.now();
   const checkedAudio=path.join(timed,'production.m4a');
   const audioReport=JSON.parse(run(process.env.AVC_ATELIER_PYTHON||'python3',[path.join(web,'../atelier-tools/audio_preflight.py'),path.join(timed,'production.wav'),checkedAudio,String(compiled.frames)]).toString().trim().split('\n').at(-1));
-  console.log('AVC_AUDIO '+JSON.stringify(audioReport));
+  const {source_sha256,encoded_sha256,...safeAudioMetrics}=audioReport;
+  console.log('AVC_AUDIO '+JSON.stringify(safeAudioMetrics));
   mark('audio_preflight_done',audioStart);
   const target=path.join(dir,'movie');
   const width=profile==='cinema-1080'?1080:720;
