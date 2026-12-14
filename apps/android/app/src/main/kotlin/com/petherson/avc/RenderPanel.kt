@@ -137,6 +137,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         onReview?.let{reviewAction->SecondaryButton(onClick=reviewAction,enabled=!busy){Text("Revisar cenas")}}
         PrimaryButton(onClick={export.launch("video.mp4")},enabled=!busy,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
     }
+    if(hasVideo)SecondaryButton(enabled=!busy,onClick={try{shareMp4(context,checkNotNull(visibleUri))}catch(_:Exception){messageIsError=true;message="Não foi possível compartilhar o vídeo."}}){Text("Compartilhar MP4")}
     val current = task
     if(queryError)Text("Não foi possível consultar o servidor. Atualize a produção; os dados exibidos podem estar desatualizados.",color=MaterialTheme.colorScheme.error)
     if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -201,7 +202,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     var temporary:File?=null
                     var accepted = false
                     try {
-                        val file=withContext(Dispatchers.IO){File.createTempFile("avc-preview-", ".mp4", context.cacheDir)}
+                        val file=withContext(Dispatchers.IO){File.createTempFile("avc-preview-", ".mp4", File(context.cacheDir,"avc-preview").apply{mkdirs()})}
                         temporary=file
                         renderer.downloadRender(current, file)
                         media?.retain(jobId,file)

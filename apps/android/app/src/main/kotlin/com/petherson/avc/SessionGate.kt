@@ -64,6 +64,17 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    fun register(email:String,name:String,password:String,invite:String,remember:Boolean) {
+        if(state.value!=SessionState.SignedOut)return
+        viewModelScope.launch {
+            message.value=null
+            try{sessions.register(email.trim(),name.trim(),password,invite.trim(),remember)}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){message.value=when((e as? ApiFailure)?.status){
+                403->"Convite inválido ou expirado.";409->"E-mail já cadastrado.";422->"Confira nome, e-mail e senha.";429->"Muitas tentativas. Tente mais tarde.";else->"Não foi possível confirmar o cadastro. Confira a conexão e tente entrar antes de repetir."
+            }}
+        }
+    }
     fun googleStart(remember:Boolean,open:(Intent)->Unit) {
         if(state.value!=SessionState.SignedOut||!googleBusy.compareAndSet(false,true))return
         viewModelScope.launch {
@@ -146,7 +157,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                         Text("A sessão salva não pôde ser verificada.")
                         PrimaryButton(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
-                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login, onReturn={session.googleReturn(Uri.parse(it))})
+                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn={session.googleReturn(Uri.parse(it))})
                 }
             }
         }
@@ -154,10 +165,12 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
 }
 
 @Composable
-internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onReturn: ((String)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit) {
+internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onReturn: ((String)->Unit)?=null,onRegister:((String,String,String,String,Boolean)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }
+    var registering by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
+    if(registering&&onRegister!=null){RegistrationScreen(error,onBack={registering=false},onRegister=onRegister);return}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
     Page("Entrar") {
@@ -190,6 +203,7 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
             enabled = !googleBusy && username.isNotBlank() && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text("Entrar") }
+        if(onRegister!=null)TertiaryButton(onClick={password="";registering=true},enabled=!googleBusy,modifier=Modifier.fillMaxWidth()){Text("Criar conta com convite")}
         HorizontalDivider()
         onReturn?.let { action ->
             GoogleReturnRecovery(action)

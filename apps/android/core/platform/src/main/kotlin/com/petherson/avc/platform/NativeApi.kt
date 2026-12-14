@@ -15,8 +15,9 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository, ProjectLibraryRepository {
-    private val origin = "https://137-131-243-114.sslip.io"
+class NativeApi internal constructor(private val origin:String,private val tls:javax.net.ssl.SSLSocketFactory?,private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository, ProjectLibraryRepository {
+    constructor(sessionToken:()->String?):this("https://137-131-243-114.sslip.io",null,sessionToken)
+    private fun connection(path:String):HttpsURLConnection=(URL(origin+path).openConnection() as HttpsURLConnection).apply{tls?.let{sslSocketFactory=it}}
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
     private fun provider(id: String): String {
@@ -31,7 +32,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
                 require(path == "/api/jobs/events" && it >= 0 && body == null && authenticated)
                 "?after=$it"
             }.orEmpty()
-            val c = URL(origin + path + query).openConnection() as HttpsURLConnection
+            val c = connection(path+query)
             try {
                 c.instanceFollowRedirects = false
                 c.connectTimeout = 8000
@@ -70,6 +71,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
         }
     suspend fun login(username: String, password: String): AuthResult =
         json.decodeFromString(request("/api/auth/login", json.encodeToString(LoginRequest(username, password)), false))
+    suspend fun register(email:String,name:String,password:String,invite:String):AuthResult=json.decodeFromString(request("/api/auth/register",buildJsonObject{put("username",email);put("display_name",name);put("password",password);put("invite",invite)}.toString(),false))
     suspend fun googleEnabled(): Boolean {
         val result=json.decodeFromString<JsonObject>(request("/api/auth/google/status",authenticated=false))
         return (result["enabled"] as? JsonPrimitive)?.content=="true"
@@ -110,7 +112,7 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
             val token = requireNotNull(sessionToken())
             val expected = requireNotNull(task.bytes)
             val hash = java.security.MessageDigest.getInstance("SHA-256")
-            val c = URL(origin + "/api/renders/" + identifier(task.id) + "/media").openConnection() as HttpsURLConnection
+            val c = connection("/api/renders/" + identifier(task.id) + "/media")
             try {
                 c.instanceFollowRedirects = false
                 c.connectTimeout = 8000

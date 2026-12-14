@@ -9,6 +9,11 @@ object SubmissionKeys {
         return stable("episode", jobId, index.toString())
     }
 
+    fun editedEpisode(jobId:String,index:Int,script:String):String {
+        require(index in 0..7&&script.length in 3..3500)
+        val digest=java.security.MessageDigest.getInstance("SHA-256").digest(script.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
+        return stable("edited-episode",jobId,"$index:$digest")
+    }
     fun scene(jobId:String,index:Int,brief:String):String {
         require(index in 0..31 && brief.length<=500)
         val digest=java.security.MessageDigest.getInstance("SHA-256").digest(brief.trim().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}

@@ -218,19 +218,35 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                         Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text("Episódio "+(i+1)+" · "+ep.string("title"),style=MaterialTheme.typography.titleMedium)
-                                Text(ep.string("script"))
+                                val original=ep.string("script")
+                                var edited by rememberSaveable(job.id,i){mutableStateOf(original)}
+                                var editing by rememberSaveable(job.id,i){mutableStateOf(false)}
+                                if(editing){
+                                    OutlinedTextField(edited,{edited=it.take(3500)},Modifier.fillMaxWidth(),label={Text("Roteiro do episódio")},minLines=4)
+                                    ActionBar{
+                                        TertiaryButton(onClick={edited=original;editing=false},enabled=!busy){Text("Restaurar original")}
+                                        SecondaryButton(onClick={editing=false},enabled=edited.trim().length>=3){Text("Revisar")}
+                                    }
+                                }else{
+                                    Text(edited)
+                                    if(job.stage=="outline"&&job.status=="succeeded")TertiaryButton(onClick={editing=true},enabled=!busy){Text("Editar roteiro")}
+                                }
                                 val requestContext = result?.get("request_context") as? JsonObject
                                 if (requestContext != null && job.status == "succeeded" && job.stage == "outline") {
-                                    val request = episodeRequest(requestContext, production, i, episodes.size)
+                                    val changed=edited!=original
+                                    val editedOutline=if(changed)JsonObject(production+("episodes" to JsonArray(episodes.mapIndexed{j,v->if(j==i)JsonObject(ep+("script" to JsonPrimitive(edited.trim())))else v})))else production
+                                    val request = episodeRequest(requestContext, editedOutline, i, episodes.size)
                                     if (request != null) {
-                                        PrimaryButton(enabled = !busy, onClick = {
+                                        Text("Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
                                             busy = true
                                             message = null
                                             scope.launch {
                                                 try {
                                                     val capability = api.capabilities()
                                                     check(capability.budgetUsd == 0 && request.target in capability.targets)
-                                                    val next = api.submit(request, com.petherson.avc.contracts.SubmissionKeys.episode(job.id, i))
+                                                    val key=if(changed)SubmissionKeys.editedEpisode(job.id,i,edited.trim())else SubmissionKeys.episode(job.id,i)
+                                                    val next = api.submit(request,key)
                                                     open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e

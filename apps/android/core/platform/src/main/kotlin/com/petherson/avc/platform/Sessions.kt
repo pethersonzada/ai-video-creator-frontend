@@ -8,18 +8,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-class Sessions(private val vault: SessionVault) : SessionRepository {
+class Sessions(private val vault: SessionVault,private val apiFactory:((()->String?)->NativeApi)={NativeApi(it)}) : SessionRepository {
     private val lock = Mutex()
     @Volatile private var token: String? = null
-    val api = NativeApi { token }
+    val api = apiFactory { token }
     private val mutable = MutableStateFlow<SessionState>(SessionState.SignedOut)
     override val state = mutable.asStateFlow()
-    override suspend fun login(username: String, password: String, remember: Boolean) = lock.withLock {
+    override suspend fun login(username:String,password:String,remember:Boolean)=authenticate(remember){api.login(username,password)}
+    suspend fun register(email:String,name:String,password:String,invite:String,remember:Boolean)=authenticate(remember){api.register(email,name,password,invite)}
+    private suspend fun authenticate(remember:Boolean,credentials:suspend ()->AuthResult)=lock.withLock {
         check(token == null)
         mutable.value = SessionState.Checking
         try {
             withContext(Dispatchers.IO) { vault.clear() }
-            token = api.login(username, password).token
+            token = credentials().token
             val account = api.account()
             if (remember) withContext(Dispatchers.IO) { vault.save(requireNotNull(token)) }
             mutable.value = SessionState.SignedIn(account)
@@ -38,7 +40,7 @@ class Sessions(private val vault: SessionVault) : SessionRepository {
         mutable.value=SessionState.Checking
         try {
             // Validate the replacement before touching the existing encrypted session.
-            val account=NativeApi { value }.account()
+            val account=apiFactory { value }.account()
             check(expectedAccountId==null || account.accountId==expectedAccountId)
             withContext(NonCancellable + Dispatchers.IO) {
                 if(keep) vault.save(value) else vault.clear()

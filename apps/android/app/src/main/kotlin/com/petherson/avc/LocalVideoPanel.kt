@@ -97,6 +97,7 @@ internal fun LocalVideoPanel() {
             onClick = { export.launch("video.mp4") },
             enabled = !copying, modifier = Modifier.heightIn(min=48.dp)
         ) { Text("Salvar cópia") }
+        SecondaryButton(enabled=!copying,onClick={try{shareMp4(context,uri)}catch(_:Exception){message="Não foi possível compartilhar o vídeo."}}){Text("Compartilhar MP4")}
         TertiaryButton(enabled = !copying, onClick = {
             savedSource = null
             message = null
