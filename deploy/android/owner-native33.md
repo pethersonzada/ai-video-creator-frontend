@@ -16,3 +16,4 @@ The versionCode 33 is still unpublished and can be rebuilt before approval. A re
 Consolidation pin: frontend a4e57463d9e80b236be918036fbb1ccf08a16f56 / run 49339219519; backend unchanged 20e5d9c. Artifact pin and apply remain blocked pending actual integration test. The prior 52dbbb3 build remains a historical preview, not an authorized deployment.
 
 Candidate navigation fix 68511c497d08e1070e8986ebfb889712088f22f8 / run 49344484373. First integrated attempt reached episode POST 202 but timed out waiting for storyboard; no release. HOLD remains until exact integrated evidence and artifact review.\n
+Second integrated result: both outline and episode persisted succeeded; UI handoff failed. Candidate 6d94a7c / 49347672883 replaces stage route transition with local workspace state. HOLD remains; no promotion of earlier APKs or unverified artifact.

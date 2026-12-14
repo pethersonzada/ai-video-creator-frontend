@@ -8,12 +8,12 @@ B="pethersonzada/ai-video-creator-backend"
 HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
-NATIVE="68511c497d08e1070e8986ebfb889712088f22f8"
+NATIVE="6d94a7cf5cdba75bf7cc7672561c4ed25a46fa87"
 # The consolidated candidate is not yet homologated. Refuse activation of the superseded APK33.
 CONSOLIDATION_HOLD=True
 BACKEND="20e5d9c1969bca3dc364d7f52b236c9af1194624"
 RUNS=[
-    (F,49344484373,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
+    (F,49347672883,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
     (B,49329020947,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
 ]
 PINNED_ARTIFACTS={
