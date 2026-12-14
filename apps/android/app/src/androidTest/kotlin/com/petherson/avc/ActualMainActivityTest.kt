@@ -8,6 +8,7 @@ import com.petherson.avc.contracts.*
 import com.petherson.avc.platform.*
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import kotlinx.serialization.json.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -72,8 +73,32 @@ class ActualMainActivityTest {
             scenario.recreate()
             waitText("Roteiro pronto para revisão",60000)
             capture("outline-recreated")
-            compose.onNodeWithText("Gerar storyboard").performScrollTo().performClick()
-            waitText("Storyboard pronto",60000)
+            val original=runBlocking{verification.api.job(outline.id)}.result!!.getValue("production").jsonObject.getValue("episodes").jsonArray[0].jsonObject.getValue("script").jsonPrimitive.content
+            val edited=original.trim()+" A luz voltou."
+            val checks=EditorAssertions(compose,scenario)
+            checks.editAndReview(edited)
+            checks.checked("review_after_recreation"){
+                scenario.recreate()
+                waitText("Roteiro pronto para revisão",60000)
+                checks.assertReviewed(edited)
+            }
+            checks.checked("generate_enabled_click"){
+                compose.onNodeWithText("Gerar storyboard").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+            }
+            var accepted:JobSnapshot?=null
+            checks.checked("episode_http_acceptance"){
+                compose.waitUntil(timeoutMillis=15000){
+                    accepted=runBlocking{verification.api.jobs().firstOrNull{it.stage=="episode"}}
+                    accepted!=null
+                }
+                assertNotNull("No episode accepted after generation click",accepted)
+            }
+            checks.checked("storyboard_transition"){waitText("Storyboard pronto",60000)}
+            checks.checked("submitted_edited_script"){
+                val job=runBlocking{verification.api.job(checkNotNull(accepted).id)}
+                assertEquals("succeeded",job.status)
+                assertEquals(edited,job.directionContext!!.getValue("outline").jsonObject.getValue("episodes").jsonArray[0].jsonObject.getValue("script").jsonPrimitive.content)
+            }
             val board=runBlocking{verification.api.jobs().single{it.stage=="episode"}}
             scenario.recreate()
             waitText("Storyboard pronto",60000)
