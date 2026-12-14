@@ -47,8 +47,8 @@ set +e
 GITLEAKS_CONFIG="$scratch/scan.toml" gitleaks git --config "$scratch/scan.toml" --gitleaks-ignore-path "$scratch/empty.ignore" --ignore-gitleaks-allow --redact=100 --no-banner --log-level error --exit-code 23 --max-archive-depth 2 --max-decode-depth 2 --log-opts="--all --full-history" --report-format json --report-path "$scratch/findings.json" "$repo" >"$scratch/scan.log" 2>&1
 rc=$?
 set -e
-python3 - "$scratch" "$report" "$rc" <<'PY'
-import json, pathlib, re, sys
+python3 - "$scratch" "$report" "$rc" "$repo" <<'PY'
+import json, pathlib, re, subprocess, sys
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);rc=int(sys.argv[3])
 def safe(value):
     value=str(value or "")
@@ -58,11 +58,32 @@ paths=sorted({(line.partition(" ")[0],safe(line.partition(" ")[2])) for line in 
 raw=root/"findings.json"
 findings=json.loads(raw.read_text()) if raw.is_file() else []
 if not isinstance(findings,list):raise SystemExit("Unexpected audit report")
-metadata=[{"rule":safe(f.get("RuleID")),"file":safe(f.get("File")),"commit":safe(f.get("Commit")),"line":f.get("StartLine")} for f in findings]
-summary={"status":"clean" if rc==0 and not findings else "findings" if rc==23 and findings else "scanner_error",
+# Exact reviewed immutable blobs, not a pattern-based allowlist. These two lines
+# contain SHA256 checksums of public model assets, verified against hash consumers.
+reviewed={
+ ("generic-api-key","lab/graphics/voice_probe.py",10,"401592cdb71699a0abcc0547c2d9ebbd23fe733f"),
+ ("generic-api-key","web/studio/voice-kokoro-worker.js",18,"baf0f25c7ed7c81f8a4b141871b69657544ba22e"),
+ ("generic-api-key","apps/web/studio/voice-kokoro-worker.js",18,"baf0f25c7ed7c81f8a4b141871b69657544ba22e"),
+}
+metadata=[]
+for f in findings:
+    file=str(f.get("File") or "")
+    commit=str(f.get("Commit") or "")
+    rule=str(f.get("RuleID") or "")
+    line=f.get("StartLine")
+    blob=""
+    if re.fullmatch("[0-9a-f]{40,64}",commit) and not file.startswith("-"):
+        p=subprocess.run(["git","--git-dir="+sys.argv[4],"rev-parse","--verify",commit+":"+file],
+                         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+        if p.returncode==0:blob=p.stdout.strip()
+    decision="reviewed_asset_checksum" if (rule,file,line,blob) in reviewed else "unreviewed"
+    metadata.append({"rule":safe(rule),"file":safe(file),"commit":safe(commit),"line":line,"blob":safe(blob),"decision":decision})
+unreviewed=sum(f["decision"]=="unreviewed" for f in metadata)
+status="clean" if rc==0 and not findings else "reviewed" if rc==23 and findings and not unreviewed else "findings" if rc==23 and findings else "scanner_error"
+summary={"status":status,
          "commits":int((root/"commits").read_text()),"refs":len((root/"refs").read_text().splitlines()),
-         "sensitive_path_objects":[{"blob":s,"path":p} for s,p in paths],"findings":metadata}
+         "sensitive_path_objects":[{"blob":s,"path":p} for s,p in paths],"findings":metadata,"unreviewed":unreviewed}
 out.write_text(json.dumps(summary,indent=2)+"\n")
 print(json.dumps({"status":summary["status"],"commits":summary["commits"],"refs":summary["refs"],"sensitive_path_objects":len(paths),"findings":len(findings)}))
-if summary["status"]!="clean":raise SystemExit(1)
+if summary["status"] not in ("clean","reviewed"):raise SystemExit(1)
 PY

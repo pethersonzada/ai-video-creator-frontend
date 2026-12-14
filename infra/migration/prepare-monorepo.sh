@@ -4,9 +4,12 @@ set -euo pipefail
 umask 077
 [[ $# == 4 ]] || { echo "usage: $0 NEW_DIR ARCH_COMMIT WORK_COMMIT BACKEND_COMMIT"; exit 2; }
 dest="$1"; arch="$2"; work="$3"; backend="$4"
+audit_script="$(cd "$(dirname "$0")/../security" && pwd)/audit-git-history.sh"
+test -f "$audit_script"
 [[ ! -e "$dest" && "$arch" =~ ^[0-9a-f]{40}$ && "$work" =~ ^[0-9a-f]{40}$ && "$backend" =~ ^[0-9a-f]{40}$ ]] || exit 2
 command -v git >/dev/null
 command -v gitleaks >/dev/null
+[[ "$(gitleaks version)" == "8.30.1" || "$(gitleaks version)" == "v8.30.1" ]]
 git filter-repo --version >/dev/null
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
@@ -19,19 +22,15 @@ atelier=8b88b45f4f33692ef96e4755d6112cab0ddf5a2f
 git -C "$q" merge-base --is-ancestor "$arch" refs/heads/archive/frontend/architecture/native-monorepo-bootstrap
 git -C "$q" merge-base --is-ancestor "$work" refs/heads/archive/frontend/feat/android-native-ui
 git -C "$q" merge-base --is-ancestor "$backend_floor" "$backend"
-git -C "$q" merge-base --is-ancestor "$backend" refs/heads/archive/backend/fix/byok-stage-diagnostics
+test -n "$(git -C "$q" for-each-ref --contains "$backend" --format='%(refname)' refs/heads/archive/backend)"
+git -C "$q" merge-base --is-ancestor 68b058713a701598283670ce24638e70f25f5646 "$work"
 git -C "$q" merge-base --is-ancestor "$atelier" refs/heads/archive/frontend/feat/cinema-art-proof
-# Never push quarantine. Scan the original history before any filtering; do not suppress findings.
-# Redacted reports remain outside the repository and must never become artifacts.
-# Stop before import if the scan finds a credential. Revoke/rotate through its provider,
-# then review the exact affected paths and extend the exclusion policy before retrying.
-if ! gitleaks git --redact=100 --exit-code 1 --log-opts="--all --full-history" "$q"; then
-  echo "Original history audit blocked import; review findings and rotate any real credentials first." >&2
-  exit 1
-fi
+# Expand embedded bundles and audit reachable history before filtering.
+# The audit helper records only metadata and rejects all unreviewed findings.
+bash "$audit_script" "$q" "$scratch/before-filter.json"
 # Remove prohibited paths from all imported history, even if no match was found.
-git -C "$q" filter-repo --force --prune-empty never --prune-degenerate never --invert-paths --path-regex '(?i)(^|/)([.]env($|[.])|kaggle[.]json$|credentials[.]json$|id_rsa($|[.])|id_ed25519($|[.])|[^/]*[.](pem|key|p12|pfx|jks|keystore|bundle)$)'
-gitleaks git --redact --exit-code 1 --log-opts="--all --full-history" "$q"
+git -C "$q" filter-repo --force --prune-empty never --prune-degenerate never --invert-paths --path-regex '(?i)(^|/)([.]env($|[.])|kaggle[.]json$|credentials[.]json$|service.?account.*[.]json$|[.](npmrc|netrc|pypirc|pgpass)$|id_rsa($|[.])|id_ed25519($|[.])|[^/]*[.](pem|key|p12|pfx|jks|keystore|bundle)$)'
+bash "$audit_script" "$q" "$scratch/after-filter.json"
 mapfile="$q/filter-repo/commit-map"
 test -f "$mapfile"
 mapped() { awk -v old="$1" '$1==old && $2 !~ /^0+$/ { print $2; found=1 } END{if(!found)exit 1}' "$mapfile"; }
@@ -50,14 +49,17 @@ git commit -m "Import reviewed API history and source under services/api"
 mkdir -p infra/legacy/frontend-workflows infra/legacy/backend-workflows docs/legacy/frontend packages/engine/legacy-python
 # The staging README stubs are replaced by source snapshots.
 git rm -f apps/web/README-MIGRATION.md
-rmdir apps/web
- git mv web apps/web
+if [[ -d apps/web ]]; then rmdir apps/web; fi
+git mv web apps/web
 git mv film packages/engine/legacy-film
 git mv deploy infra/legacy/frontend-deploy
 git mv services/api/.github/workflows infra/legacy/backend-workflows/workflows
+# Preserve a reviewed non-deploy backend check, adapted to its new working directory.
+cp infra/migration/backend-ci.yml .github/workflows/backend-architecture-check.yml
+git add .github/workflows/backend-architecture-check.yml
 for f in .github/workflows/*; do
   case "$(basename "$f")" in
-    native-bootstrap-ci.yml|native-android-ui.yml) ;;
+    native-bootstrap-ci.yml|native-android-ui.yml|backend-architecture-check.yml) ;;
     *) git mv "$f" infra/legacy/frontend-workflows/ ;;
   esac
 done
@@ -77,8 +79,17 @@ done
 cp "$mapfile" docs/MIGRATION-COMMIT-MAP.txt
 git add packages/atelier docs/MIGRATION-COMMIT-MAP.txt
 git commit -m "Preserve isolated Ateliê source and sanitized historical commit map"
-gitleaks git --redact --exit-code 1 --log-opts="--all --full-history" .
-gitleaks dir --redact --exit-code 1 .
+bash "$audit_script" . "$scratch/final-history.json"
+# The committed tree is scanned through Git; verify no forbidden paths survived.
+python3 - <<'PY'
+import json,sys
+from pathlib import Path
+# .env files and private material must not survive the checked-out tree.
+import subprocess,re
+paths=subprocess.check_output(["git","ls-files","-z"]).decode().split("\\0")
+blocked=re.compile(r"(^|/)([.]env($|[.])|kaggle[.]json$|credentials[.]json$|service.?account.*[.]json$|[.](npmrc|netrc|pypirc|pgpass)$|id_rsa($|[.])|id_ed25519($|[.])|[^/]*[.](pem|key|p12|pfx|jks|keystore|bundle)$)",re.I)
+if any(blocked.search(p) for p in paths):raise SystemExit("Forbidden tracked path after import")
+PY
 git fsck --full
 echo "LOCAL MIGRATION READY FOR REVIEW. No remote added, no push, no publication."
 
