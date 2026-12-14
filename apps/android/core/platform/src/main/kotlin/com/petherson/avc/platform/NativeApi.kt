@@ -15,7 +15,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository {
+class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository {
     private val origin = "https://137-131-243-114.sslip.io"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
@@ -91,6 +91,8 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
     override suspend fun resume(id: String, idempotencyKey: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/resume", "{}", idempotencyKey = idempotencyKey))
+    override suspend fun deviceRenderGrant(jobId: String): DeviceRenderGrant =
+        json.decodeFromString(request("/api/jobs/" + identifier(jobId) + "/device-render", "{}"))
     override suspend fun renderFor(jobId: String): RenderTask? =
         json.decodeFromString<RenderLookup>(request("/api/jobs/" + identifier(jobId) + "/render")).task
     override suspend fun submitRender(jobId: String): RenderTask =

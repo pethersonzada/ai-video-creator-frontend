@@ -30,6 +30,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     var task by remember(jobId) { mutableStateOf<RenderTask?>(null) }
     var ready by remember(jobId) { mutableStateOf(false) }
     var loaded by remember(jobId) { mutableStateOf(false) }
+    var deviceReady by remember(jobId) { mutableStateOf(false) }
     var busy by remember(jobId) { mutableStateOf(false) }
     var refresh by remember(jobId) { mutableIntStateOf(0) }
     var confirm by remember(jobId) { mutableStateOf(false) }
@@ -46,7 +47,9 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 try {
                     val capabilities = production.capabilities()
                     ready = capabilities.budgetUsd == 0 && capabilities.taskRecovery?.let { it.render && it.voice } == true
-                    task = renderer.renderFor(jobId)
+                    deviceReady = capabilities.budgetUsd == 0 && capabilities.taskRecovery?.deviceRender == true
+                    task = if (ready) renderer.renderFor(jobId) else try { renderer.renderFor(jobId) }
+                        catch (e: ApiFailure) { if (e.status in setOf(404,503)) null else throw e }
                     loaded = true
                 } catch (e: CancellationException) {
                     throw e
@@ -106,9 +109,28 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     val current = task
     if (!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
     else if (current == null) {
-        if (!ready) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
-        Button(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
-            modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo") }
+        if (!ready && !deviceReady) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
+        if (deviceReady && renderer is DeviceRenderRepository) {
+            Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
+            Text("A voz original e a animação são processadas no navegador do celular. Mantenha a página aberta. O roteiro permanece salvo no AVC.", style = MaterialTheme.typography.bodyMedium)
+            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                busy = true
+                message = null
+                scope.launch {
+                    try {
+                        val grant = renderer.deviceRenderGrant(jobId)
+                        require(grant.ticket.matches(Regex("[A-Za-z0-9_-]{43}")))
+                        val link = Uri.parse("https://137-131-243-114.sslip.io/avc-render/atelier/device.html#ticket=" + grant.ticket)
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { message = "Não foi possível abrir a produção. Tente novamente." }
+                    finally { busy = false }
+                }
+            }) { Text("Produzir vídeo no aparelho") }
+            Text("Após salvar o MP4, volte ao AVC para abri-lo na seção Vídeo local.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (ready || !deviceReady) Button(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
+            modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }
     } else {
         Text(when (current.state) {
             "queued" -> "Na fila de produção"
