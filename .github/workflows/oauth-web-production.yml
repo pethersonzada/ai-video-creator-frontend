@@ -41,3 +41,57 @@ jobs:
                   if attempt==11: raise
                   time.sleep(10)
           PY
+  signed-android:
+    runs-on: ubuntu-24.04
+    needs: verify
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 03ef14e8f04093008c6dffa29025e7ec94bb1ed3
+          persist-credentials: false
+      - run: bash infra/ci/emulator-preflight.sh
+      - run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+      - run: bash infra/ci/check-sdk.sh
+      - run: python3 infra/ci/google-production-check.py "$ANDROID_HOME/build-tools/35.0.0"
+      - name: Verify signed APK32 and Android App Links resolution
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          result=json.load(open('google-production-evidence/diagnostic.json'))
+          assert all(item.get('ok') is True for item in result.values()), result
+          PY
+          echo no | avdmanager create avd -n google-check -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          emulator -avd google-check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >google-production-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true; rm -f google-production-evidence/apk32.apk' EXIT
+          timeout 180 adb wait-for-device
+          boot=false
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then boot=true; break; fi
+            sleep 1
+          done
+          test "$boot" = true
+          adb install google-production-evidence/apk32.apk
+          adb shell pm verify-app-links --re-verify com.petherson.avc
+          for i in $(seq 1 18); do
+            adb shell pm get-app-links com.petherson.avc >google-production-evidence/app-links.txt
+            grep -q 'ai-video-creator-pearl.vercel.app: verified' google-production-evidence/app-links.txt && break
+            sleep 5
+          done
+          cat google-production-evidence/app-links.txt
+          adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://ai-video-creator-pearl.vercel.app/android-oauth-return.html | tee google-production-evidence/return-resolution.txt
+          grep -q 'ai-video-creator-pearl.vercel.app: verified' google-production-evidence/app-links.txt
+          grep -q 'com.petherson.avc/' google-production-evidence/return-resolution.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: signed-production-app-links
+          path: |
+            google-production-evidence/diagnostic.json
+            google-production-evidence/app-links.txt
+            google-production-evidence/return-resolution.txt
+            google-production-evidence/emulator.log
+          retention-days: 7
