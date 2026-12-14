@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -39,21 +41,27 @@ class NativeScreenshotsTest {
         }
         capture("01-entrar", "Entrar")
         compose.runOnIdle { login.value = false }
-        compose.onNodeWithText("Ideia do vídeo").performTextInput("Uma estação isolada recebe um sinal misterioso")
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent 4").close()
+        compose.onNodeWithContentDescription("Ideia do vídeo").performTextInput("Uma estação isolada recebe um sinal misterioso")
+        compose.onNodeWithContentDescription("Ideia do vídeo").performImeAction()
         compose.waitForIdle()
         capture("02-criar", "Criar vídeo")
         compose.onNodeWithText("Estúdio").performClick()
-        compose.onNodeWithText("Abrir produção").assertIsDisplayed()
-        capture("03-estudio", "Estúdio")
-        compose.onNodeWithText("Abrir produção").performClick()
-        compose.waitUntil(timeoutMillis = 5000) {
-            compose.onAllNodes(hasText("MP4 finalizado")).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().assertIsDisplayed()
-        capture("07-producao", "Estúdio")
+        compose.onNodeWithText("Continuar produção").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("MP4 finalizado")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis=20000){compose.onAllNodes(hasText("Sequência")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithContentDescription("Reproduzir").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Reproduzir").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasContentDescription("Pausar")).fetchSemanticsNodes().isNotEmpty()}
+        SystemClock.sleep(800)
+        compose.onNodeWithContentDescription("Pausar").performClick()
+        capture("07-producao", "Produção")
         compose.onNodeWithText("Cena 1").performScrollTo().assertIsDisplayed()
-        capture("08-storyboard", "Estúdio")
+        capture("08-storyboard", "Produção")
+        compose.onNodeWithText("Exportar MP4").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voltar ao Estúdio").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Reproduzir vídeo")).fetchSemanticsNodes().isNotEmpty()}
+        capture("03-estudio", "Estúdio")
         for ((label, file) in listOf("Projetos" to "04-projetos", "Conta" to "05-conta")) {
             compose.onNodeWithText(label).performClick()
             capture(file, if (label == "Conta") "Minha conta" else label)
@@ -76,7 +84,7 @@ class NativeScreenshotsTest {
             }
         }
         compose.onNodeWithText("Estúdio").performClick()
-        compose.onNodeWithText("Etapa concluída").performClick()
+        compose.onNodeWithText("Continuar produção").performClick()
         compose.waitUntil(timeoutMillis = 5000) {
             compose.onAllNodes(hasText("Produzir vídeo no aparelho")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -115,9 +123,11 @@ class NativeScreenshotsTest {
     }
 }
 
-/** Deterministic UI-only fixture. No production credentials or media are used. */
+/** Deterministic UI-only account fixture; the video is actual synthetic Atelier/Kokoro output, never private production media. */
 private class ScreenshotRepository(private val device: Boolean = false) : ProductionRepository, RenderRepository, DeviceRenderRepository {
     private val ident = "550e8400-e29b-41d4-a716-446655440000"
+    private val clip=File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,"atelier-fixture.mp4")
+    private val clipDigest="86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf"
     private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode",
         result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"A estação na chuva","scenes":[{"label":"Estação","shots":[{"line":"Uma luz apareceu na estação."},{"line":"Joana seguiu o sinal do rádio."}]},{"label":"Painel de energia","shots":[{"line":"Ela encontrou o interruptor."}]}]}}"""))
     override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device))
@@ -131,10 +141,15 @@ private class ScreenshotRepository(private val device: Boolean = false) : Produc
     override suspend fun providers() = ProviderCatalog(0,listOf(ProviderState("groq",listOf("llama-3.3-70b-versatile"),true,true,listOf("llama-3.3-70b-versatile"),true,rpd=20,calls24h=5),ProviderState("openrouter",listOf("openrouter/free"),false,false,rpd=20),ProviderState("cerebras",listOf("gpt-oss-120b"),false,false,rpd=20)))
     override suspend fun configure(provider: String, config: ProviderConfig) = Unit
     override suspend fun remove(provider: String) = Unit
-    override suspend fun renderFor(jobId: String): RenderTask? = if (device) null else RenderTask(ident,"cinema-720","completed",175,175,1,bytes=1000L,digest="a".repeat(64))
+    override suspend fun renderFor(jobId: String): RenderTask? = if (device) null else RenderTask(ident,"cinema-720","completed",175,175,1,bytes=clip.length(),digest=clipDigest)
     override suspend fun submitRender(jobId: String) = checkNotNull(renderFor(jobId))
     override suspend fun cancelRender(id: String) = checkNotNull(renderFor(id))
     override suspend fun retryRender(id: String) = checkNotNull(renderFor(id))
     override suspend fun deviceRenderGrant(jobId: String) = DeviceRenderGrant("a".repeat(43),180)
-    override suspend fun downloadRender(task: RenderTask, target: File) { error("Screenshot fixture must not download media") }
+    override suspend fun downloadRender(task: RenderTask, target: File) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(clip.isFile && clip.length()==task.bytes)
+        val digest=java.security.MessageDigest.getInstance("SHA-256").digest(clip.readBytes()).joinToString(""){"%02x".format(it)}
+        check(digest==task.digest)
+        clip.copyTo(target,overwrite=true);Unit
+    }
 }

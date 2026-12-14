@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import org.junit.Rule
 import org.junit.Test
 
@@ -28,7 +29,8 @@ class NativeNavigationTest {
 
     @Test
     fun draftSurvivesTabSwitch() {
-        compose.onNodeWithText("Ideia do vídeo").performTextInput("O eclipse")
+        compose.onNodeWithContentDescription("Ideia do vídeo").performTextInput("O eclipse")
+        compose.onNodeWithContentDescription("Ideia do vídeo").performImeAction()
         compose.onNodeWithText("Conta").performClick()
         compose.onNodeWithText("Criar").performClick()
         compose.onNodeWithText("O eclipse").assertIsDisplayed()

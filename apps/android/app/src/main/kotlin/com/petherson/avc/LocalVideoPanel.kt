@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -111,16 +112,17 @@ internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
     var frames by remember(uri){mutableStateOf<List<VideoFrame>>(emptyList())}
     var position by rememberSaveable(uri.toString()){mutableIntStateOf(0)}
     var fullscreen by rememberSaveable(uri.toString()){mutableStateOf(false)}
+    var seekRequest by remember(uri){mutableIntStateOf(0)}
     LaunchedEffect(uri){frames=videoFrames(context,uri)}
     if(fullscreen)Dialog(onDismissRequest={fullscreen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(color=Color(0xFF10131A),modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.Center){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){IconButton(onClick={fullscreen=false}){Icon(Icons.Default.Close,"Fechar tela cheia",tint=Color.White)}}
-                PlayerMonitor(uri,position,{position=it},true,{},onError)
+                PlayerMonitor(uri,position,seekRequest,{position=it},true,{},onError)
             }
         }
     }else{
-        PlayerMonitor(uri,position,{position=it},false,{fullscreen=true},onError)
+        PlayerMonitor(uri,position,seekRequest,{position=it},false,{fullscreen=true},onError)
         if(frames.isNotEmpty()){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 SectionTitle("Sequência")
@@ -131,7 +133,7 @@ internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
                     val selected=position>=frame.timeMs&&(index==frames.lastIndex||position<frames[index+1].timeMs)
                     Box(Modifier.weight(1f).height(64.dp).clip(MaterialTheme.shapes.small)
                         .border(if(selected)2.dp else 0.dp,if(selected)MaterialTheme.colorScheme.primary else Color.Transparent,MaterialTheme.shapes.small)
-                        .clickable(role=Role.Button,onClick={position=frame.timeMs})
+                        .clickable(role=Role.Button,onClick={position=frame.timeMs;seekRequest++})
                         .semantics{contentDescription="Ir para "+formatVideoTime(frame.timeMs)},contentAlignment=Alignment.BottomStart){
                         Image(frame.bitmap,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                         Text(formatVideoTime(frame.timeMs),Modifier.padding(4.dp).background(Color(0xDD10131A)).padding(horizontal=4.dp,vertical=2.dp),
@@ -146,7 +148,7 @@ private fun formatVideoTime(ms:Int):String {
     val seconds=ms.coerceAtLeast(0)/1000
     return "${seconds/60}".padStart(2,'0')+":"+"${seconds%60}".padStart(2,'0')
 }
-@Composable private fun PlayerMonitor(uri:Uri,position:Int,onPosition:(Int)->Unit,fullscreen:Boolean,onFullscreen:()->Unit,onError:()->Unit){
+@Composable private fun PlayerMonitor(uri:Uri,position:Int,seekRequest:Int,onPosition:(Int)->Unit,fullscreen:Boolean,onFullscreen:()->Unit,onError:()->Unit){
     val owner=LocalLifecycleOwner.current
     val latestError by rememberUpdatedState(onError)
     val latestPosition by rememberUpdatedState(onPosition)
@@ -167,11 +169,10 @@ private fun formatVideoTime(ms:Int):String {
             delay(100)
         }
     }
-    LaunchedEffect(position,prepared,playing){
-        val view=player
-        if(prepared&&view!=null&&!scrubbing&&kotlin.math.abs(view.currentPosition-position)>350)view.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
+    LaunchedEffect(seekRequest,prepared){
+        if(prepared&&seekRequest>0)player?.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
     }
-    Box(Modifier.fillMaxWidth().height(if(fullscreen)430.dp else 238.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF10131A)),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 238.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF10131A)),contentAlignment=Alignment.Center){
         AndroidView(factory={context->VideoView(context).apply{
             setOnPreparedListener{mp->
                 duration=mp.duration.coerceAtLeast(1);prepared=true
@@ -190,7 +191,7 @@ private fun formatVideoTime(ms:Int):String {
             val view=player?:return@SecondaryButton
             if(playing){view.pause();playing=false}else{if(position>=duration)view.seekTo(0);view.start();playing=true}
         },enabled=prepared,modifier=Modifier.width(48.dp),contentPadding=PaddingValues(0.dp)){
-            if(playing)Text("Ⅱ",style=MaterialTheme.typography.titleLarge) else Icon(Icons.Default.PlayArrow,"Reproduzir")
+            if(playing)Text("Ⅱ",Modifier.semantics{contentDescription="Pausar"},style=MaterialTheme.typography.titleLarge) else Icon(Icons.Default.PlayArrow,"Reproduzir")
         }
         Text(formatVideoTime(shown),style=MaterialTheme.typography.labelSmall,color=textColor)
         Slider(value=shown.toFloat().coerceIn(0f,duration.coerceAtLeast(1).toFloat()),onValueChange={scrubbing=true;seekPosition=it.toInt()},
