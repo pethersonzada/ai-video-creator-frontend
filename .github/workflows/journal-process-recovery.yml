@@ -33,11 +33,20 @@ jobs:
           set -euo pipefail
           mkdir -p journal-evidence
           git rev-parse HEAD > journal-evidence/revision.txt
-          echo no | avdmanager create avd -n journal-test -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
-          emulator -avd journal-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 >journal-evidence/emulator.log 2>&1 &
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/journal-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/native-preview.avd" --force
+          avdmanager list avd | tee journal-evidence/avds.txt
+          emulator -list-avds | tee -a journal-evidence/avds.txt | grep -Fx native-preview
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 >journal-evidence/emulator.log 2>&1 &
           pid=$!
           trap 'timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device
+          for i in $(seq 1 180); do
+            kill -0 "$pid" || { cat journal-evidence/emulator.log; exit 1; }
+            if timeout 3 adb get-state 2>/dev/null | grep -Fx device; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb get-state)" = device
           for i in $(seq 1 120); do
             kill -0 "$pid"
             if [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
