@@ -87,7 +87,10 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         ) {
             composable(Tab.Create.route) { CreateScreen(draft) }
             composable(Tab.Studio.route) {
-                Page("Estúdio") { Text("Abra um projeto existente para revisar cenas e produções.") }
+                Page("Estúdio") {
+                    if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
+                    else JobList(api)
+                }
             }
             composable(Tab.Projects.route) {
                 Page("Projetos") { if (api == null) Text("Nenhum projeto carregado.") else ProjectList(api) }

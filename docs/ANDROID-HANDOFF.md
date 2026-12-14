@@ -11,7 +11,7 @@ existente não foram alterados. A migração de dados da WebView não está
 implementada e deve ser validada antes de uma versão assinada.
 
 O login por senha, restauração opcional via Android Keystore, logout e consultas
-de projetos e provedores usam os contratos da base de arquitetura. As telas
+de projetos, tarefas e provedores usam os contratos da base de arquitetura. As telas
 de geração, notificações, edição de provedores e atualizador aguardam ligação
 aos contratos correspondentes. Nenhuma produção ou publicação é iniciada pelo CI.
 
