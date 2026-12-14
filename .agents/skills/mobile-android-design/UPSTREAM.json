@@ -1,0 +1,31 @@
+{
+  "repository": "https://github.com/wshobson/agents",
+  "commit": "36715e2bc3094d584612ec4cf91d290bfb526ac8",
+  "license": "MIT",
+  "files": [
+    {
+      "source": "plugins/ui-design/skills/mobile-android-design/SKILL.md",
+      "blob": "daf78dddb4716cecfd80b1046fe8c279c74aa298"
+    },
+    {
+      "source": "LICENSE",
+      "blob": "326f0a55c96e672fedf9d807ca043c00df05ba0e"
+    },
+    {
+      "source": "plugins/ui-design/skills/mobile-android-design/references/android-navigation.md",
+      "blob": "2d77dec09c2969a9c7965c9d13cdd6b19bec48b6"
+    },
+    {
+      "source": "plugins/ui-design/skills/mobile-android-design/references/compose-components.md",
+      "blob": "3d6ace0636b83a158ef224b2fe0eabfe2e866455"
+    },
+    {
+      "source": "plugins/ui-design/skills/mobile-android-design/references/details.md",
+      "blob": "75b178d2ebd6b15d0f82fe6e4b37fe4f84a96e0c"
+    },
+    {
+      "source": "plugins/ui-design/skills/mobile-android-design/references/material3-theming.md",
+      "blob": "bc8b130f3549b535ff5f910675ca4a319da558d4"
+    }
+  ]
+}
