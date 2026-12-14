@@ -176,7 +176,15 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     } else {
         Text(when (current.state) {
             "queued" -> "Na fila de produção"
-            "running" -> "Sintetizando e renderizando"
+            "running" -> when(current.phase) {
+                "preparing" -> "Preparando a produção"
+                "voice" -> "Sintetizando voz"
+                "render_preparation" -> "Preparando cenas"
+                "rendering" -> "Renderizando frames"
+                "encoding" -> "Finalizando codificação"
+                "validation" -> "Validando MP4 e áudio"
+                else -> "Processando produção"
+            }
             "cancel_requested" -> "Cancelamento solicitado"
             "completed" -> "MP4 finalizado"
             "failed" -> "Produção falhou"
@@ -185,11 +193,20 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             else -> "Estado desconhecido"
         })
         if (current.active) {
-            if (current.total > 0) {
-                Text("${((current.frames.toFloat()/current.total).coerceIn(0f,1f)*100).toInt()}% concluído",style=MaterialTheme.typography.labelLarge)
-                LinearProgressIndicator(progress = { (current.frames.toFloat()/current.total).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+            val fraction=current.frameFraction
+            if(fraction!=null){
+                Text("${current.processedFrames} de ${current.plannedFrames} frames processados",style=MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
+            }else{
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(current.plannedFrames>0 && current.processedFrames==current.plannedFrames)
+                    Text("Frames processados; arquivo ainda não validado.",style=MaterialTheme.typography.bodySmall)
             }
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(current.frames>0)Text("${current.frames} frames codificados e contados",style=MaterialTheme.typography.bodySmall)
+            current.elapsedSeconds?.takeIf{it>=0}?.let{elapsed->
+                Text("Tempo de processamento: ${elapsed/60} min ${elapsed%60} s"+if(queryError)" (última consulta)" else "",style=MaterialTheme.typography.bodySmall)
+            }
+            Text("Você pode voltar ao Estúdio e abrir esta produção depois. O processamento continua no servidor.",style=MaterialTheme.typography.bodySmall)
             if (current.state != "cancel_requested")
                 DestructiveButton(enabled = !busy, onClick = { confirm = true },
                     modifier = Modifier.fillMaxWidth()) { Text("Cancelar produção") }
