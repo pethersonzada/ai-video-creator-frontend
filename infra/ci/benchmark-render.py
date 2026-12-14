@@ -32,6 +32,8 @@ summary={"board_sha256":hashlib.sha256(raw).hexdigest(),"profile":profile,"elaps
 if state=="completed":
     with ledger.open_result("synthetic-benchmark",task["id"]) as source, (out/"candidate.mp4").open("wb") as target:
         shutil.copyfileobj(source,target)
+    with ledger.open_result("synthetic-benchmark",task["id"],"srt") as source, (out/"candidate.srt").open("wb") as target:
+        shutil.copyfileobj(source,target)
     summary["wall_ms_per_frame"]=elapsed*1000/status["total"]
 (out/"summary.json").write_text(json.dumps(summary,indent=2))
 print(json.dumps(summary),flush=True)
