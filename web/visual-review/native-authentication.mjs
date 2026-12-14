@@ -3,14 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:390,height:844}});
-let saved=null,oauth=null,finishes=0,logins=0,engineRequests=0,captureAllowed=false,captureProtected=true;
+let saved=null,oauth=null,finishes=0,logins=0,engineRequests=0,captureAllowed=false,captureProtected=true,rejectCapture=false,releaseCaptureAck=null;
 // Intentionally make WebGL unavailable. Authentication must not initialize or fetch the engine.
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 await page.exposeFunction('fixtureSave',v=>{saved=v;});
 await page.exposeFunction('fixtureRead',()=>saved);
 await page.exposeFunction('fixtureClear',()=>{saved=null;});
-await page.exposeFunction('fixtureCapture',v=>{if(typeof v.allowed==='boolean')captureAllowed=v.allowed;if(typeof v.sensitive==='boolean')captureProtected=!captureAllowed||v.sensitive;return {allowed:captureAllowed,protected:captureProtected};});
+await page.exposeFunction('fixtureCapture',async v=>{
+  if(typeof v.allowed==='boolean'){
+    await new Promise(r=>setTimeout(r,120));
+    if(releaseCaptureAck)await releaseCaptureAck;
+    if(rejectCapture){rejectCapture=false;throw Error('simulated native preference rejection');}
+    captureAllowed=v.allowed;
+  }
+  if(typeof v.sensitive==='boolean')captureProtected=!captureAllowed||v.sensitive;
+  return {allowed:captureAllowed,protected:captureProtected};
+});
 await page.exposeFunction('fixtureOpen',v=>{oauth=v;});
 await page.exposeFunction('fixtureTake',state=>{if(oauth?.state!==state)return null;const out={browser:oauth.browser};oauth=null;return out;});
 await page.route('**/assets/composite-*.js',route=>{engineRequests++;return route.abort();});
@@ -62,15 +71,36 @@ try{
  report.tests.push('private startup despite optional native bridge failures and unavailable WebGL; no canvas or engine request');
  const login=page.locator('[data-login]');
  const loginCapture=page.locator('[data-auth-capture] [data-screen-capture]');
- await loginCapture.waitFor();await loginCapture.check();
+ const setCapture=async(control,desired)=>{
+  if(desired)await control.check();else await control.uncheck();
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-screen-capture]')].every(c=>!c.disabled));
+  assert.equal(await control.isChecked(),desired);
+  assert.deepEqual(await page.locator('[data-screen-capture]').evaluateAll(cs=>cs.map(c=>c.checked)),[desired,desired]);
+  assert.equal(captureAllowed,desired);
+ };
+ await loginCapture.waitFor();
+ let release;releaseCaptureAck=new Promise(r=>{release=r;});
+ try{
+  await loginCapture.check();
+  assert.equal(await loginCapture.isChecked(),true,'Requested state must survive an asynchronous bridge ACK');
+  assert.equal(await loginCapture.isDisabled(),true);
+  assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
+  assert.deepEqual(await page.locator('[data-screen-capture]').evaluateAll(cs=>cs.map(c=>c.checked)),[true,true]);
+ }finally{release();releaseCaptureAck=null;}
  await page.waitForFunction(()=>document.querySelector('[data-login] input[name=password]').readOnly && !document.querySelector('[data-auth-capture] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,true);assert.equal(captureProtected,false);
  await login.locator('[name=password]').click();
  await page.waitForFunction(()=>!document.querySelector('[data-login] input[name=password]').readOnly);
  assert.equal(captureProtected,true);
- await loginCapture.uncheck();
+ await setCapture(loginCapture,false);
  await page.waitForFunction(()=>!document.querySelector('[data-auth-capture] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
+ rejectCapture=true;
+ await loginCapture.check();
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-screen-capture]')].every(c=>!c.disabled&&!c.checked));
+ assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
+ assert.equal(await login.locator('[name=password]').getAttribute('readonly'),null);
+ report.tests.push('delayed native capture ACK preserves requested state, rejected change rolls back safely; updater unavailable');
 
  await login.locator('[name=username]').fill('pessoa@example.test');
  await login.locator('[name=password]').fill('invalid-password-123');
@@ -86,7 +116,7 @@ try{
  await page.locator('[data-route-link=conta]').click();
  await page.locator('.avc-settings-nav').getByRole('button',{name:/Preferências/}).click();
  const privateCapture=page.locator('[data-avc-settings=preferences] [data-screen-capture]');
- await privateCapture.check();
+ await setCapture(privateCapture,true);
  await page.waitForFunction(()=>!document.querySelector('[data-avc-settings=preferences] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,true);assert.equal(captureProtected,false);
  await page.getByRole('button',{name:'Todas as configurações'}).click();
@@ -101,7 +131,7 @@ try{
  assert.equal(captureProtected,true);
  await page.getByRole('button',{name:'Todas as configurações'}).click();
  await page.locator('.avc-settings-nav').getByRole('button',{name:/Preferências/}).click();
- await privateCapture.uncheck();
+ await setCapture(privateCapture,false);
  await page.waitForFunction(()=>!document.querySelector('[data-avc-settings=preferences] [data-screen-capture]').disabled);
  assert.equal(captureAllowed,false);assert.equal(captureProtected,true);
  report.tests.push('capture controls on login and account, credential and BYOK editing protected before input');
