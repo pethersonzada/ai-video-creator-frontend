@@ -88,6 +88,10 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
             }catch(e:CancellationException){throw e}
             catch(_:Exception){message.value="Não foi possível concluir a autenticação Google. Inicie novamente."}
             finally{googleBusy.value=false}
+        }
+    }
+    fun logout() {
+        viewModelScope.launch {
             try {
                 val account = (state.value as? SessionState.SignedIn)?.account
                 if (account != null) withContext(Dispatchers.IO) {
@@ -96,10 +100,6 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
                 google.cancel()
                 sessions.logout()
             }
-    }
-    fun logout() {
-        viewModelScope.launch {
-            try { google.cancel(); sessions.logout() }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { message.value = "A conexão falhou ao encerrar a sessão remota." }
         }
@@ -113,12 +113,12 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
     val googleBusy by session.googleWorking.collectAsStateWithLifecycle()
     val context=LocalContext.current
     when (val current = state) {
+        is SessionState.SignedIn -> key(current.account.accountId) {
             LaunchedEffect(current.account.accountId) {
                 withContext(Dispatchers.IO) {
                     runCatching { JobNotifications.activate(context.applicationContext, current.account.accountId) }
                 }
             }
-        is SessionState.SignedIn -> key(current.account.accountId) {
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
             NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() })
         }

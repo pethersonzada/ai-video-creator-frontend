@@ -92,7 +92,6 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
-    DisposableEffect(nav, activity) {
     var requestedJob by rememberSaveable(account?.accountId) { mutableStateOf<String?>(null) }
     fun openJob(id: String) {
         requestedJob = id
@@ -108,6 +107,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             activity?.consumeNotificationTarget()
         }
     }
+    DisposableEffect(nav, activity) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
             // Only non-credential destinations permit the owner's explicit opt-in.
             activity?.capture?.setSensitive(destination.route !in setOf("create", "studio", "projects", "account/5", "account/6"))
@@ -152,8 +152,8 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
-                    else JobList(api)
                     else JobList(api, requestedJob) { requestedJob = null }
+                    HorizontalDivider()
                     LocalVideoPanel()
                 }
             }
