@@ -70,7 +70,18 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
             message.value=null
             try { open(google.start(remember)) }
             catch(e:CancellationException){throw e}
-            catch(_:Exception){google.cancel();message.value="Google indisponível ou vínculo Android não verificado. Use sua senha."}
+            catch(e:Exception){google.cancel();message.value=when((e as? ApiFailure)?.status){429->"Muitas tentativas. Tente novamente mais tarde.";503->"Google não configurado no servidor.";else->"Não foi possível abrir o Google. Confira a conexão ou entre com senha."}}
+            finally{googleBusy.value=false}
+        }
+    }
+    fun googleLink(password:String,open:(Intent)->Unit) {
+        val account=(state.value as? SessionState.SignedIn)?.account ?: return
+        if(!googleBusy.compareAndSet(false,true))return
+        viewModelScope.launch {
+            message.value=null
+            try { open(google.start(false,password,account.accountId)) }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){google.cancel();message.value=if((e as? ApiFailure)?.status==401)"Senha incorreta." else "Não foi possível vincular o Google."}
             finally{googleBusy.value=false}
         }
     }
@@ -78,11 +89,12 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch {
             // Restore the vault first after a cold-start callback. Never replace an active account.
             sessions.restore()
-            if(state.value!=SessionState.SignedOut||!googleBusy.compareAndSet(false,true))return@launch
+            if(state.value !is SessionState.SignedIn && state.value!=SessionState.SignedOut)return@launch
+            if(!googleBusy.compareAndSet(false,true))return@launch
             try {
                 when(val outcome=google.finish(uri)){
-                    is GoogleAuth.Outcome.Authenticated->sessions.acceptGoogle(outcome.token,outcome.remember)
-                    GoogleAuth.Outcome.InviteRequired->message.value="Conta Google ainda não cadastrada. Entre com sua conta existente."
+                    is GoogleAuth.Outcome.Authenticated->sessions.acceptGoogle(outcome.token,outcome.remember,outcome.accountId)
+                    GoogleAuth.Outcome.InviteRequired->message.value="Este Google ainda não está vinculado. Entre com sua senha e vincule em Conta > Segurança."
                     GoogleAuth.Outcome.Ignored->message.value="Retorno Google expirado ou inválido. Inicie novamente."
                 }
             }catch(e:CancellationException){throw e}
@@ -120,7 +132,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                 }
             }
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
-            NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() })
+            NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = { GoogleAccountPanel(session, error, googleBusy) })
         }
         else -> Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -132,7 +144,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                         Text("A sessão salva não pôde ser verificada.")
                         Button(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
-                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login)
+                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login, onReturn={session.googleReturn(Uri.parse(it))})
                 }
             }
         }
@@ -140,7 +152,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
 }
 
 @Composable
-internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit) {
+internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Boolean)->Unit)?=null, onLogin: (String, String, Boolean) -> Unit, onReturn: ((String)->Unit)?=null) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }
@@ -174,7 +186,9 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(googleBusy)"Conectando…" else "Entrar com Google")}
         }
         HorizontalDivider()
-        PrivacySettings()
+        onReturn?.let { action ->
+            GoogleReturnRecovery(action)
+        }
         var showUpdates by remember { mutableStateOf(false) }
         OutlinedButton(onClick={showUpdates=!showUpdates},modifier=Modifier.fillMaxWidth()) {
             Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")

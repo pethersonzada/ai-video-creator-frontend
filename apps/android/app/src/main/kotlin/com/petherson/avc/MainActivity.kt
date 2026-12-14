@@ -3,7 +3,6 @@ package com.petherson.avc
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.viewModels
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,9 +24,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
-import androidx.navigation.NavController
-import com.petherson.avc.platform.CaptureWindow
-import com.petherson.avc.platform.LocalPreferences
 import com.petherson.avc.platform.JobNotifications
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,7 +33,6 @@ import com.petherson.avc.contracts.Account
 import com.petherson.avc.contracts.ProductionRepository
 
 class MainActivity : ComponentActivity() {
-    internal lateinit var capture: CaptureWindow
     internal var notificationTarget by mutableStateOf<JobNotifications.Target?>(null)
         private set
     internal fun consumeNotificationTarget() { notificationTarget = null }
@@ -58,17 +53,11 @@ class MainActivity : ComponentActivity() {
             if(uri!=null)session.googleReturn(uri)
         }
     }
-    override fun onResume() { super.onResume(); capture.setForeground(true) }
-    override fun onPause() { capture.setForeground(false); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        capture = CaptureWindow(window)
         enableEdgeToEdge()
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         setContent { AtelierTheme {
-            val preferences = remember { LocalPreferences(applicationContext) }
-            val allowed by preferences.allowCapture.collectAsStateWithLifecycle(initialValue = false)
-            SideEffect { capture.setPreference(allowed) }
             SessionGate(session)
         } }
         handleReturn(intent)
@@ -88,7 +77,7 @@ private val sections = listOf(
 )
 
 @Composable
-internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null) {
+internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null, googleAccount: (@Composable () -> Unit)? = null) {
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
@@ -110,14 +99,6 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             if (notificationTarget.accountId == account?.accountId) openJob(notificationTarget.jobId)
             activity?.consumeNotificationTarget()
         }
-    }
-    DisposableEffect(nav, activity) {
-        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            // Only non-credential destinations permit the owner's explicit opt-in.
-            activity?.capture?.setSensitive(destination.route !in setOf("create", "studio", "projects", "account/5", "account/6"))
-        }
-        nav.addOnDestinationChangedListener(listener)
-        onDispose { activity?.capture?.setSensitive(true); nav.removeOnDestinationChangedListener(listener) }
     }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
@@ -167,9 +148,9 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             composable(Tab.Account.route) {
                 Page("Minha conta") {
                     Text("Gerencie sua sessão, integrações e privacidade.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    onLogout?.let { action -> OutlinedButton(onClick = { activity?.capture?.setSensitive(true); action() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") } }
+                    onLogout?.let { action -> OutlinedButton(onClick = { action() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") } }
                     sections.forEachIndexed { index, title ->
-                        OutlinedCard(onClick = { activity?.capture?.setSensitive(true); nav.navigate("account/$index") }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedCard(onClick = { nav.navigate("account/$index") }, modifier = Modifier.fillMaxWidth()) {
                             ListItem(headlineContent = { Text(title) }, trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) })
                         }
                     }
@@ -187,8 +168,9 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                                     ListItem(headlineContent = { Text("E-mail") }, supportingContent = { Text(email) })
                                 }
                             }
+                            index == 1 -> googleAccount?.invoke()
                             index == 2 && api != null -> ProviderList(api)
-                            index == 5 -> PrivacySettings()
+                            index == 5 -> AppearanceSettings()
                             index == 4 && account != null -> NotificationSettings(account.accountId, ::openJob)
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
                             index == 7 -> Text("AI Video Creator · Android nativo")

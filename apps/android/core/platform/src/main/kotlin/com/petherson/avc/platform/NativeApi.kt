@@ -76,6 +76,9 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
     }
     suspend fun googleStart(browser: String): JsonObject = json.decodeFromString(
         request("/api/auth/google/start",buildJsonObject { put("browser",browser) }.toString(),false))
+    suspend fun googleLink(browser:String,password:String): JsonObject = json.decodeFromString(
+        request("/api/auth/google/link",buildJsonObject { put("browser",browser);put("password",password) }.toString()))
+    suspend fun googleProfile(): JsonObject = json.decodeFromString(request("/api/auth/google/profile"))
     suspend fun googleFinish(browser:String,state:String,code:String): JsonObject = json.decodeFromString(
         request("/api/auth/google/finish",buildJsonObject { put("browser",browser);put("state",state);put("code",code) }.toString(),false))
     suspend fun account(): Account = json.decodeFromString(request("/api/auth/status"))

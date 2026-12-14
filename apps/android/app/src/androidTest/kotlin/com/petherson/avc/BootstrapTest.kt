@@ -6,34 +6,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.petherson.avc.platform.SessionVault
 import org.junit.Assert.*
-import kotlinx.coroutines.flow.first
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BootstrapTest {
     @get:Rule val activity = ActivityScenarioRule(MainActivity::class.java)
-    @Test fun defaultProtectionAndIsolatedPreview() {
+    @Test fun capturesEnabledAndIsolatedPreview() {
         activity.scenario.onActivity {
-            assertTrue((it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+            assertEquals(0, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
             assertEquals("com.petherson.avc.nativepreview", it.packageName)
-        }
-    }
-    @Test fun capturePolicyFailsClosed() {
-        activity.scenario.onActivity {
-            val policy = com.petherson.avc.platform.CaptureWindow(it.window)
-            fun secure() = (it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
-            policy.setForeground(true)
-            policy.setSensitive(false)
-            assertTrue(secure())
-            policy.setPreference(true)
-            assertFalse(secure())
-            policy.setSensitive(true)
-            assertTrue(secure())
-            policy.setSensitive(false)
-            assertFalse(secure())
-            policy.setForeground(false)
-            assertTrue(secure())
         }
     }
     @Test fun actualAndroidKeystoreRoundTrip() {
@@ -85,17 +67,5 @@ class BootstrapTest {
             legacy.edit().clear().commit()
             ks.deleteEntry(alias)
         }
-    }
-    @Test fun legacyCapturePreferenceAndNativeOverride() = kotlinx.coroutines.runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val legacy = context.getSharedPreferences("avc_screen_privacy", Context.MODE_PRIVATE)
-        legacy.edit().putBoolean("allow_screen_capture", true).commit()
-        val preferences = com.petherson.avc.platform.LocalPreferences(context)
-        try {
-            assertTrue(preferences.allowCapture.first())
-            preferences.setAllowCapture(false)
-            assertFalse(preferences.allowCapture.first())
-            assertTrue(legacy.getBoolean("allow_screen_capture", false))
-        } finally { legacy.edit().remove("allow_screen_capture").commit() }
     }
 }

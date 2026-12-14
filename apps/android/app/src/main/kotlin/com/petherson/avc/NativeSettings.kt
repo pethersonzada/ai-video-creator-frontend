@@ -15,30 +15,13 @@ import com.petherson.avc.platform.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@Composable internal fun PrivacySettings() {
-    val ctx = LocalContext.current
-    val prefs = remember(ctx) { LocalPreferences(ctx.applicationContext) }
-    val allowed by prefs.allowCapture.collectAsStateWithLifecycle(initialValue = false)
-    val scope = rememberCoroutineScope()
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allowed, enabled = !saving, role = Role.Switch,
-        onValueChange = { value ->
-            saving = true; error = false
-            scope.launch {
-                try { prefs.setAllowCapture(value) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { error = true }
-                finally { saving = false }
-            }
-        }), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Permitir capturas de tela")
-            Text("Senhas e credenciais continuam protegidas.", style = MaterialTheme.typography.bodySmall)
-        }
-        Switch(checked = allowed, onCheckedChange = null, enabled = !saving)
+@Composable internal fun AppearanceSettings() {
+    Text("Aparência", style = MaterialTheme.typography.titleLarge)
+    Text("O aplicativo acompanha o tema claro ou escuro do Android.")
+    val context = LocalContext.current
+    TextButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }) {
+        Text("Abrir configurações de tela")
     }
-    if (error) Text("Não foi possível salvar a preferência.", color = MaterialTheme.colorScheme.error)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

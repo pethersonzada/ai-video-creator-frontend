@@ -24,13 +24,17 @@ import javax.crypto.spec.GCMParameterSpec
 object GoogleReturn {
     const val HOST="ai-video-creator-pearl.vercel.app"
     const val PATH="/android-oauth-return.html"
+    const val FALLBACK_SCHEME="avc-google"
+    const val FALLBACK_HOST="oauth"
     const val REDIRECT="https://ai-video-creator-pearl.vercel.app/oauth-google.html"
     data class Result(val state:String,val code:String) {
         override fun toString()="GoogleReturn.Result(redacted)"
     }
     fun parse(uri:Uri):Result? {
-        if(uri.scheme!="https"||uri.host!=HOST||uri.port!=-1||uri.userInfo!=null||
-            uri.encodedPath!=PATH||uri.fragment!=null||uri.queryParameterNames!=setOf("state","code"))return null
+        val https=uri.scheme=="https"&&uri.host==HOST&&uri.encodedPath==PATH
+        val fallback=uri.scheme==FALLBACK_SCHEME&&uri.host==FALLBACK_HOST&&uri.encodedPath=="/return"
+        if((!https&&!fallback)||uri.port!=-1||uri.userInfo!=null||
+            uri.fragment!=null||uri.queryParameterNames!=setOf("state","code"))return null
         val state=uri.getQueryParameters("state").singleOrNull()?:return null
         val code=uri.getQueryParameters("code").singleOrNull()?:return null
         if(!state.matches(Regex("[A-Za-z0-9_-]{43,128}"))||code.isBlank()||code.length>4096||code.any{it.isISOControl()})return null
@@ -51,7 +55,7 @@ class GoogleProofStore(context:Context) {
     private val prefs=context.getSharedPreferences("avc_native_google_proof_v1",Context.MODE_PRIVATE)
     private val alias="avc.native.google.proof.v1"
     private val aad="avc-native-google-proof-v1".toByteArray(Charsets.UTF_8)
-    data class Proof(val state:String,val browser:String,val remember:Boolean,val expires:Long) {
+    data class Proof(val state:String,val browser:String,val remember:Boolean,val expires:Long,val accountId:String?=null) {
         override fun toString()="GoogleProofStore.Proof(redacted)"
     }
     private fun key(create:Boolean):SecretKey {
@@ -66,7 +70,7 @@ class GoogleProofStore(context:Context) {
     }
     @Synchronized fun save(p:Proof) {
         require(p.state.matches(Regex("[A-Za-z0-9_-]{43,128}"))&&p.browser.matches(Regex("[a-f0-9]{64}")))
-        val plain=JSONObject().put("state",p.state).put("browser",p.browser).put("remember",p.remember).put("expires",p.expires)
+        val plain=JSONObject().put("state",p.state).put("browser",p.browser).put("remember",p.remember).put("expires",p.expires).put("accountId",p.accountId)
             .toString().toByteArray(Charsets.UTF_8)
         val c=Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE,key(true));c.updateAAD(aad)
@@ -80,7 +84,7 @@ class GoogleProofStore(context:Context) {
         val c=Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,bytes.copyOfRange(0,12)));c.updateAAD(aad)
         val data=JSONObject(String(c.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
-        val p=Proof(data.getString("state"),data.getString("browser"),data.getBoolean("remember"),data.getLong("expires"))
+        val p=Proof(data.getString("state"),data.getString("browser"),data.getBoolean("remember"),data.getLong("expires"),data.optString("accountId").takeIf { it.isNotBlank()&&it!="null" })
         if(now>p.expires){clear();return null}
         if(p.state!=state)return null
         clear()
@@ -105,31 +109,31 @@ class GoogleAuth(context:Context,private val api:NativeApi) {
             }
         }.getOrDefault(false)
     }
-    suspend fun start(remember:Boolean):Intent {
-        check(linksVerified()){ "Vínculo Android/Google indisponível" }
+    suspend fun start(remember:Boolean,password:String?=null,accountId:String?=null):Intent {
+        require((password==null)==(accountId==null))
+        check(ctx.packageName=="com.petherson.avc"){ "Use a versão instalada do AVC" }
         check(api.googleEnabled()){ "Google indisponível" }
         val browser=ByteArray(32).also{SecureRandom().nextBytes(it)}.joinToString(""){ "%02x".format(it.toInt() and 255) }
-        val result=api.googleStart(browser)
+        val result=if(password==null)api.googleStart(browser) else api.googleLink(browser,password)
         val state=(result["state"] as? JsonPrimitive)?.content?:error("Estado inválido")
         val uri=Uri.parse((result["url"] as? JsonPrimitive)?.content?:error("URL inválida"))
         require(state.matches(Regex("[A-Za-z0-9_-]{43,128}"))&&GoogleReturn.authorization(uri,state))
-        withContext(Dispatchers.IO){store.save(GoogleProofStore.Proof(state,browser,remember,System.currentTimeMillis()+300000))}
+        withContext(Dispatchers.IO){store.save(GoogleProofStore.Proof(state,browser,remember,System.currentTimeMillis()+300000,accountId))}
         return Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)
     }
     sealed interface Outcome {
-        data class Authenticated(val token:String,val remember:Boolean):Outcome {
+        data class Authenticated(val token:String,val remember:Boolean,val accountId:String?=null):Outcome {
             override fun toString()="GoogleAuth.Authenticated(redacted)"
         }
         data object InviteRequired:Outcome
         data object Ignored:Outcome
     }
     suspend fun finish(uri:Uri):Outcome {
-        if(!linksVerified())return Outcome.Ignored
         val result=GoogleReturn.parse(uri)?:return Outcome.Ignored
         val proof=withContext(Dispatchers.IO){store.take(result.state)}?:return Outcome.Ignored
         val response=api.googleFinish(proof.browser,result.state,result.code)
         return when((response["status"] as? JsonPrimitive)?.content) {
-            "authenticated"->Outcome.Authenticated((response["token"] as? JsonPrimitive)?.content?:error("Sessão inválida"),proof.remember)
+            "authenticated"->Outcome.Authenticated((response["token"] as? JsonPrimitive)?.content?:error("Sessão inválida"),proof.remember,proof.accountId)
             "invite_required"->Outcome.InviteRequired
             else->error("Resposta OAuth inválida")
         }

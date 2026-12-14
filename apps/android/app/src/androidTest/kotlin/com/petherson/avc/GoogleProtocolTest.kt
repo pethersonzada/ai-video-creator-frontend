@@ -13,6 +13,8 @@ class GoogleProtocolTest {
         val state="a".repeat(43)
         val url="https://"+GoogleReturn.HOST+GoogleReturn.PATH+"?state="+state+"&code=fixture"
         assertNotNull(GoogleReturn.parse(Uri.parse(url)))
+        assertNotNull(GoogleReturn.parse(Uri.parse("avc-google://oauth/return?state="+state+"&code=fixture")))
+        assertNull(GoogleReturn.parse(Uri.parse("avc-google://other/return?state="+state+"&code=fixture")))
         for(bad in listOf(url.replace("https:","http:"),url.replace(GoogleReturn.HOST,"example.invalid"),url+"&state="+state,url+"#fragment",url+"&extra=1",url.replace("/android-oauth-return.html","/other"))){
             assertNull(GoogleReturn.parse(Uri.parse(bad)))
         }
