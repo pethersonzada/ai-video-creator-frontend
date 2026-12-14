@@ -1,0 +1,36 @@
+name: Kokoro nonfinite inference isolation (no raster)
+on:
+  push:
+    branches: [test/kokoro-nonfinite-diagnostic]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inference-diagnostic:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49415410206
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Same pinned production environment
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Isolate third shot and compare execution configurations
+        run: |
+          mkdir -p diagnostic
+          lscpu > diagnostic/cpu.txt
+          "$AVC_TEST_RENDER_PYTHON" infra/ci/kokoro-nonfinite-diagnostic.py prior/native-evidence/render-benchmark-board.json diagnostic
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kokoro-third-shot-diagnostic
+          path: diagnostic/
+          retention-days: 7
