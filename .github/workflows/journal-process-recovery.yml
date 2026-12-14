@@ -1,0 +1,60 @@
+name: Android encrypted journal process recovery
+on:
+  push:
+    branches: [test/android-process-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: journal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  process-recovery:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Android SDK
+        run: |
+          bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          bash infra/ci/check-sdk.sh
+      - name: Build debug instrumentation only
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash apps/android/gradle/gradle-build.sh :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Seed journal, kill process, recover in new instrumentation
+        run: |
+          set -euo pipefail
+          mkdir -p journal-evidence
+          git rev-parse HEAD > journal-evidence/revision.txt
+          echo no | avdmanager create avd -n journal-test -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          emulator -avd journal-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 >journal-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb install apps/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          for phase in seed recover; do
+            timeout 120 adb shell am instrument -w -r -e class "com.petherson.avc.PendingJournalProcessTest#$phase" com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee "journal-evidence/$phase.txt"
+            grep -F 'OK (1 test)' "journal-evidence/$phase.txt"
+            ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' "journal-evidence/$phase.txt"
+            adb shell am force-stop com.petherson.avc.nativepreview
+            if adb shell pidof com.petherson.avc.nativepreview; then exit 1; fi
+            printf '%s process stopped\n' "$phase" >> journal-evidence/process-boundaries.txt
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-journal-process-evidence
+          path: journal-evidence/
+          retention-days: 7
