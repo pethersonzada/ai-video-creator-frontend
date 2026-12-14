@@ -8,10 +8,10 @@ B="pethersonzada/ai-video-creator-backend"
 HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
-NATIVE="c3aca340e6eabbd2bc2f8985c6ca960399d259f1"
+NATIVE="3d6b9373cadba05c9b533c9e949fde9b70a4efd2"
 BACKEND="3f1dd51c4733dbe1c3a0b41439e8214adb6436b6"
 RUNS=[
-    (F,49321207891,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
+    (F,49323840246,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
     (B,49317030493,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
 ]
 SCRIPTS={
