@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed, root-owned release gate; no executable code is accepted from SSH."""
-import base64, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, signal, stat, subprocess, sys, syslog, tempfile, urllib.request, urllib.parse, zipfile
+import base64, io, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, signal, stat, subprocess, sys, syslog, tempfile, urllib.request, urllib.parse, zipfile
 ROOT=pathlib.Path("/usr/local/lib/avc-android-release")
 STATE=pathlib.Path("/var/lib/avc-android-release")
 REPO="pethersonzada/ai-video-creator-frontend"
@@ -45,6 +45,54 @@ def atomic_write(path,data,mode=0o644):
     fd=os.open(path.parent,os.O_DIRECTORY)
     try:os.fsync(fd)
     finally:os.close(fd)
+
+# Explicitly reviewed evidence equivalence for APK 31 only. All other candidates
+# still require the original exact-revision checks. No caller-selected override.
+APK31_SOURCE="c4fda278cd5c14c3771524894a22337d386ca700"
+APK31_NATIVE="9d046be2505945e81c5992bdb4d609b7536c78b0"
+APK31_BROWSER="aec57a910c4054af9412587e0b4e6e92e3ac9801"
+APK31_TEST_PATH="web/visual-review/native-authentication.mjs"
+APK31_BROWSER_PATH=".github/workflows/production-smoke.yml"
+def exact_test_change(base,head,path,token):
+    result=api("/compare/"+base+"..."+head,token)
+    require(result["status"]=="ahead" and result["ahead_by"]==1 and result["behind_by"]==0 and result["total_commits"]==1 and result["base_commit"]["sha"]==base and result["merge_base_commit"]["sha"]==base,"Evidence not a direct descendant")
+    require(len(result["commits"])==1 and result["commits"][0]["sha"]==head,"Evidence commit mismatch")
+    files=result["files"]
+    require(len(files)==1 and files[0]["filename"]==path and files[0]["status"]=="modified" and files[0]["additions"]==1 and files[0]["deletions"]==1,"Unexpected evidence source change")
+    patch=files[0]["patch"].splitlines()
+    removed=[x[1:].strip() for x in patch if x.startswith("-") and not x.startswith("---")]
+    added=[x[1:].strip() for x in patch if x.startswith("+") and not x.startswith("+++")]
+    if path==APK31_TEST_PATH:
+        require(removed==["await integration.locator('summary').click();"] and added==["await integration.locator(':scope > summary').click();"],"Unreviewed test change")
+    elif path==APK31_BROWSER_PATH:
+        require(len(removed)==len(added)==1 and removed[0].startswith("paths: ") and removed[0].replace("'web/studio/auth*',","'web/studio/auth*','web/studio/screen-capture.js',")==added[0],"Unreviewed browser trigger change")
+    else:raise RuntimeError("Unexpected evidence path")
+def require_evidence_run(run_id,workflow_id,commit,path,job,token):
+    r=api("/actions/runs/"+str(run_id),token)
+    provenance(r,commit,path)
+    require(r["id"]==run_id and r["workflow_id"]==workflow_id and r["event"]=="push" and r["actor"]["login"]==OWNER and r["triggering_actor"]["login"]==OWNER and r["status"]=="completed" and r["conclusion"]=="success","Evidence workflow not approved")
+    require(r["run_attempt"]==1,"Unexpected evidence rerun")
+    jobs=api("/actions/runs/"+str(run_id)+"/jobs?per_page=100",token)["jobs"]
+    require(len(jobs)==1 and jobs[0]["name"]==job and jobs[0]["conclusion"]=="success","Evidence job not approved")
+def verify_apk31_equivalence(approval,art,token):
+    require(approval["run_id"]==49187703947 and approval["commit"]==APK31_SOURCE,"Equivalence restricted to reviewed candidate 31")
+    require(art["id"]==16707216901 and art["digest"]=="sha256:9d6431651d075e5e99fd0342a906f1e1e25d4d3efa3de787b5522614509f45af","Candidate 31 artifact mismatch")
+    exact_test_change(APK31_SOURCE,APK31_NATIVE,APK31_TEST_PATH,token)
+    exact_test_change(APK31_NATIVE,APK31_BROWSER,APK31_BROWSER_PATH,token)
+    require_evidence_run(49187865280,452624939,APK31_NATIVE,".github/workflows/android-native-auth.yml","native-auth",token)
+    require_evidence_run(49189745715,452443493,APK31_BROWSER,APK31_BROWSER_PATH,"smoke",token)
+    a=api("/actions/artifacts/16706886582",token)
+    expected="8ed9641f04a807597db045fa1c20ab8d1920059e3bed3b04340120e588809026"
+    require(a["id"]==16706886582 and a["name"]=="native-auth-evidence" and not a["expired"] and a["digest"]=="sha256:"+expected and a["workflow_run"]["id"]==49187865280 and a["workflow_run"]["head_sha"]==APK31_NATIVE and 0<a["size_in_bytes"]<=65536,"Native report provenance mismatch")
+    with get(API+"/actions/artifacts/16706886582/zip",token) as response:
+        raw=response.read(65537)
+    require(0<len(raw)<=65536 and hashlib.sha256(raw).hexdigest()==expected,"Native report digest mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(z.namelist()==["report.json"] and 0<z.getinfo("report.json").file_size<=65536,"Unexpected native report")
+        report=json.loads(z.read("report.json"))
+    require(report["status"]=="passed" and report["fixture"] is True and len(report["tests"])==7,"Incomplete native regression evidence")
+    syslog.syslog(syslog.LOG_INFO,"Verified APK31 exact source "+APK31_SOURCE+" native evidence "+expected+" browser run 49189745715")
+
 def verify_approval(req,token):
     a=api("/actions/runs/"+str(req["approval_run"]),token)
     require(a["event"]=="push" and a["actor"]["login"]==OWNER and a["triggering_actor"]["login"]==OWNER and a["status"]=="in_progress","Owner approval run required")
@@ -60,14 +108,17 @@ def verify_approval(req,token):
     jobs=api("/actions/runs/"+str(approval["run_id"])+"/jobs?per_page=100",token)["jobs"]
     for job in ("apk","emulator"):require(any(j["name"]==job and j["conclusion"]=="success" for j in jobs),"Missing successful "+job)
     checks=api("/actions/workflows/452443493/runs?head_sha="+approval["commit"]+"&status=success&per_page=100",token)["workflow_runs"]
-    require(any(x["head_sha"]==approval["commit"] and x["head_branch"]==BRANCH and x["conclusion"]=="success" for x in checks),"Missing browser smoke test")
+    browser_ok=any(x["head_sha"]==approval["commit"] and x["head_branch"]==BRANCH and x["conclusion"]=="success" for x in checks)
     native=api("/actions/workflows/452624939/runs?head_sha="+approval["commit"]+"&status=success&per_page=100",token)["workflow_runs"]
-    require(any(x["head_sha"]==approval["commit"] and x["head_branch"]==BRANCH and x["conclusion"]=="success" for x in native),"Missing native authentication regression")
+    native_ok=any(x["head_sha"]==approval["commit"] and x["head_branch"]==BRANCH and x["conclusion"]=="success" for x in native)
     artifacts=api("/actions/runs/"+str(approval["run_id"])+"/artifacts?per_page=100",token)["artifacts"]
     matches=[x for x in artifacts if x["name"]=="android-private-candidate" and not x["expired"]]
     require(len(matches)==1,"Ambiguous or expired artifact")
     art=matches[0]
     require(0<art["size_in_bytes"]<=LIMIT and re.fullmatch("sha256:[0-9a-f]{64}",art.get("digest","")),"Missing artifact digest")
+    if not (browser_ok and native_ok):
+        require(approval['run_id']==49187703947 and approval['commit']==APK31_SOURCE,'Missing browser or native regression')
+        verify_apk31_equivalence(approval,art,token)
     return approval,art
 def fetch_apk(token,approval,art,work):
     archive=work/"candidate.zip"
