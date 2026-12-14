@@ -36,6 +36,9 @@ import com.petherson.avc.contracts.*
 import com.petherson.avc.platform.ApiFailure
 import com.petherson.avc.platform.NativeApi
 import com.petherson.avc.platform.PendingConfirmation
+import com.petherson.avc.platform.PendingJournalFull
+import com.petherson.avc.platform.PendingJournalUnreadable
+import com.petherson.avc.platform.RecoveryUnavailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -53,12 +56,18 @@ private fun statusLabel(status: String) = when(status) {
     "interrupted" -> "Interrompida"
     else -> "Estado ainda não reconhecido"
 }
-private fun safeError(e: Exception) = if(e is PendingConfirmation) "Envio sem confirmação. Consulte a operação salva antes de reenviar." else when((e as? ApiFailure)?.status) {
+private fun safeError(e: Exception) = when(e) {
+    is PendingConfirmation -> "Envio sem confirmação. Consulte a operação salva antes de reenviar."
+    is PendingJournalFull -> "Limite de operações pendentes. Consulte ou arquive uma operação."
+    is PendingJournalUnreadable -> "Registro local ilegível. Reconcilie as operações antes de gerar novamente."
+    is RecoveryUnavailable -> "Consulta segura indisponível neste servidor. Nenhum reenvio realizado."
+    else -> when((e as? ApiFailure)?.status) {
     401,403 -> "Sessão expirada ou acesso recusado. Entre novamente."
     409 -> "O estado mudou no servidor. Atualize a lista."
     422 -> "Configuração recusada pelo servidor. Confira os dados selecionados."
     429 -> "Limite de uso atingido. Confira a política gratuita do provedor."
     else -> "Não foi possível confirmar a operação. Verifique a conexão antes de tentar novamente."
+    }
 }
 @Composable private fun libraryApi(api:ProductionRepository):ProjectLibraryRepository? {
     val library=api as? ProjectLibraryRepository ?: return null
