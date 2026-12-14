@@ -35,7 +35,7 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:'+port+'/atelier/index.html');
     await page.waitForFunction(()=>Boolean(window.Atelier));
-    const options={architecture,width,height,economy:process.env.ATELIER_ECONOMY==='1',backend:process.env.ATELIER_BACKEND??'webgl'};
+    const options={architecture,width,height,economy:process.env.ATELIER_ECONOMY==='1',backend:process.env.ATELIER_BACKEND??'webgl',singlePassCards:process.env.ATELIER_SINGLE_PASS_CARDS==='1'};
     const launch=await page.evaluate(([project,options])=>window.Atelier.create(project,options),[source,options]);
     assert.equal(launch.length,plan.frames);
     if(process.env.ATELIER_GPU==='1'){
