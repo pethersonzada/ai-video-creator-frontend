@@ -147,7 +147,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
             }
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
             val productionApi=remember(session,current.account.accountId){session.productionApi(current.account.accountId)}
-            NativeUi(draft = draft, api = productionApi, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = { GoogleAccountPanel(session, error, googleBusy) })
+            NativeUi(draft = draft, api = productionApi, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = if(session.isolatedFixture)null else { { GoogleAccountPanel(session, error, googleBusy) } })
         }
         else -> Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -161,7 +161,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                         Text("A sessão salva não pôde ser verificada.")
                         PrimaryButton(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
-                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn={session.googleReturn(Uri.parse(it))})
+                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle=if(session.isolatedFixture)null else {remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn=if(session.isolatedFixture)null else {session.googleReturn(Uri.parse(it))})
                 }
             }
         }

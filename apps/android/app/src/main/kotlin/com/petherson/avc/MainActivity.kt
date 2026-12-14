@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         private set
     internal fun consumeNotificationTarget() { notificationTarget = null }
     private val session:SessionViewModel by viewModels()
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);handleReturn(intent)}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);if(AppSessionFactory.previewReady(application)&&!AppSessionFactory.isolated(application))handleReturn(intent)}
     private fun handleReturn(intent:Intent?){
         if (intent?.action == JobNotifications.ACTION_OPEN_JOB) {
             notificationTarget = JobNotifications.target(intent)
@@ -75,10 +75,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        if(!AppSessionFactory.previewReady(application)){
+            setContent{AtelierTheme{
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)){
+                    Page("Prévia isolada"){
+                        Text("Ambiente local necessário",style=MaterialTheme.typography.titleLarge)
+                        Text("Esta prévia usa somente o servidor de teste local. Configure o ambiente isolado e reabra o aplicativo.")
+                        Text("A versão instalada e o serviço de produção não serão acessados.")
+                    }
+                }
+            }}
+            return
+        }
         setContent { AtelierTheme {
             SessionGate(session)
         } }
-        handleReturn(intent)
+        if(!AppSessionFactory.isolated(application))handleReturn(intent)
     }
 }
 
