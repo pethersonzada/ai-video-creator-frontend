@@ -1,0 +1,43 @@
+name: Verify production OAuth web routes
+on:
+  push:
+    branches: [main]
+    paths: ['web/oauth-google.html','web/android-oauth-return.html','web/studio/google*','web/studio/oauth-return.js','web/public/.well-known/assetlinks.json','.github/workflows/oauth-web-production.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test web/studio/google.test.js
+      - name: Confirm deployed HTTPS association and return pages
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, time, urllib.request
+          host='https://ai-video-creator-pearl.vercel.app'
+          expected=json.load(open('web/public/.well-known/assetlinks.json'))
+          for attempt in range(12):
+              try:
+                  def fetch(path):
+                      with urllib.request.urlopen(host+path,timeout=10) as r:
+                          assert r.status==200 and r.url==host+path
+                          return r.headers,r.read()
+                  h,body=fetch('/.well-known/assetlinks.json')
+                  assert 'application/json' in h.get('Content-Type','')
+                  assert json.loads(body)==expected
+                  _,body=fetch('/oauth-google.html')
+                  assert b'id="return"' in body and b'Validando retorno' in body
+                  _,body=fetch('/android-oauth-return.html')
+                  assert b'Retorno ao aplicativo' in body
+                  print('Production assetlinks, permanent package/certificate, OAuth callback and Android return: confirmed')
+                  break
+              except Exception:
+                  if attempt==11: raise
+                  time.sleep(10)
+          PY
