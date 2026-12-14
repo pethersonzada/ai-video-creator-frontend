@@ -1,0 +1,4 @@
+Public CI homologation
+Candidate: 8f873c9d7b07db29b4715ec7caa653579479418b
+Workflow: native-android-ui.yml
+No production deployment.
