@@ -3,7 +3,7 @@ import './auth.css';
 import {authMarkup,mountAuthScreens} from './auth-screens.js';
 import './refinement.js';
 import { mountWorkspace } from './workspace.js';
-import {compileAI,waitJob,mountProviderPanel} from './multi.js';
+import {compileAI,waitJob,cancelJob,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
@@ -335,7 +335,7 @@ async function run(exportMovie) {
     status('MP4 pronto para baixar.');
     try{await productionPanel?.recordMovie({board,movie,srt,voices});}catch(error){console.warn('Coleção de episódios:',error.message);}
   } catch (error) {
-    status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
+    status(error?.message||'Geração interrompida.');
   } finally {
     active = undefined;
     setBusy(false);
@@ -436,7 +436,7 @@ get('phase').addEventListener('input',drawScene);
 get('cover').onclick=()=>{if(!signedIn()||!board||!composite)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':get('voice').value==='piper-faber-2026'?'Piper Faber · Hi-Fi TTS, Cori Samuel, reader 92 · CC BY 4.0 · https://www.openslr.org/109/':get('voice').value==='pt_BR-faber-medium'?'Piper Faber histórico · gravações CC0, base Lessac':'Kokoro-82M · Apache-2.0 · https://huggingface.co/hexgrad/Kokoro-82M (Studio V2; contingência Piper Faber 2026, Hi-Fi TTS reader 92, CC BY 4.0)'},null,2)],{type:'application/json'}),'publicacao.json');
-cancel.addEventListener('click', () => active?.abort());
+cancel.addEventListener('click', () => cancelJob(active));
 // Cold start: no storyboard, canvas context, thumbnails, renderer or voice initialization.
 document.body.dataset.previewState='idle';
 
