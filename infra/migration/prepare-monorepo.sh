@@ -55,7 +55,18 @@ git mv film packages/engine/legacy-film
 git mv deploy infra/legacy/frontend-deploy
 git mv services/api/.github/workflows infra/legacy/backend-workflows/workflows
 # Preserve a reviewed non-deploy backend check, adapted to its new working directory.
-cp infra/migration/backend-ci.yml .github/workflows/backend-architecture-check.yml
+python3 - <<'PY'
+from pathlib import Path
+import re
+source=Path("infra/legacy/backend-workflows/workflows/backend-architecture-check.yml").read_text()
+# Adapt the actual selected backend workflow, preserving every test and restore check.
+source,n=re.subn(r"(?m)^    branches: \[[^\n]+\]$", "    branches: [main]\n    paths: ['services/api/**','packages/contracts/**','.github/workflows/backend-architecture-check.yml']\n  pull_request:\n    branches: [main]\n    paths: ['services/api/**','packages/contracts/**','.github/workflows/backend-architecture-check.yml']", source,count=1)
+if n!=1 or "    timeout-minutes: 12\n    services:" not in source or "path: candidate-artifacts/" not in source:
+    raise SystemExit("Backend workflow changed: review migration adapter")
+source=source.replace("    timeout-minutes: 12\n    services:","    timeout-minutes: 12\n    defaults:\n      run:\n        working-directory: services/api\n    services:",1)
+source=source.replace("path: candidate-artifacts/","path: services/api/candidate-artifacts/",1)
+Path(".github/workflows/backend-architecture-check.yml").write_text(source)
+PY
 git add .github/workflows/backend-architecture-check.yml
 for f in .github/workflows/*; do
   case "$(basename "$f")" in
@@ -86,7 +97,7 @@ import json,sys
 from pathlib import Path
 # .env files and private material must not survive the checked-out tree.
 import subprocess,re
-paths=subprocess.check_output(["git","ls-files","-z"]).decode().split("\\0")
+paths=subprocess.check_output(["git","ls-files","-z"]).decode().split(chr(0))
 blocked=re.compile(r"(^|/)([.]env($|[.])|kaggle[.]json$|credentials[.]json$|service.?account.*[.]json$|[.](npmrc|netrc|pypirc|pgpass)$|id_rsa($|[.])|id_ed25519($|[.])|[^/]*[.](pem|key|p12|pfx|jks|keystore|bundle)$)",re.I)
 if any(blocked.search(p) for p in paths):raise SystemExit("Forbidden tracked path after import")
 PY
