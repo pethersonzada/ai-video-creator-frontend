@@ -15,7 +15,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
 class ApiFailure(val status: Int) : Exception("HTTP " + status)
-class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository {
+class NativeApi(private val sessionToken: () -> String?) : ProductionRepository, RenderRepository, ProviderTestRepository, DeviceRenderRepository, ProjectLibraryRepository {
     private val origin = "https://137-131-243-114.sslip.io"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
@@ -149,6 +149,15 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository,
     override suspend fun project(id: Long): ProjectDetail {
         require(id > 0)
         return json.decodeFromString(request("/api/projects/" + id))
+    }
+    override suspend fun saveProject(jobId:String):SavedProject = json.decodeFromString(request("/api/jobs/"+identifier(jobId)+"/project","{}"))
+    override suspend fun renameProject(id:Long,expectedTitle:String,title:String):SavedProject {
+        require(id>0&&title.trim().length in 1..160&&expectedTitle.length in 1..160)
+        return json.decodeFromString(request("/api/projects/$id/rename",buildJsonObject{put("expectedTitle",expectedTitle);put("title",title.trim())}.toString()))
+    }
+    override suspend fun removeProject(id:Long,expectedTitle:String) {
+        require(id>0&&expectedTitle.length in 1..160)
+        request("/api/projects/$id/remove",buildJsonObject{put("expectedTitle",expectedTitle)}.toString())
     }
     override suspend fun testProvider(provider: String, model: String, idempotencyKey: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs", buildJsonObject {

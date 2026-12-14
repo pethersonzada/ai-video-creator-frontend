@@ -27,6 +27,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -56,16 +58,28 @@ private fun safeError(e: Exception) = when((e as? ApiFailure)?.status) {
     429 -> "Limite de uso atingido. Confira a política gratuita do provedor."
     else -> "Não foi possível confirmar a operação. Verifique a conexão antes de tentar novamente."
 }
+@Composable private fun libraryApi(api:ProductionRepository):ProjectLibraryRepository? {
+    val library=api as? ProjectLibraryRepository ?: return null
+    var available by remember(api){mutableStateOf(false)}
+    LaunchedEffect(api){
+        try{available=api.capabilities().projectLibrary}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){available=false}
+    }
+    return library.takeIf{available}
+}
 @Composable
 internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=null) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedJob by rememberSaveable{mutableStateOf<String?>(null)}
+    val library=libraryApi(api)
     val id=selected
     if(id==null) {
-        RemoteList(emptyMessage="Nenhum projeto salvo.",title="Biblioteca",load=api::projects) { project,_ ->
-            ProjectTile(project,onOpen={selected=project.id},onOpenJob=onOpenJob)
+        RemoteList(emptyMessage="Nenhum projeto salvo.",title="Biblioteca",load=api::projects) { project,refresh ->
+            key(project.id){ProjectTile(project,onOpen={selected=project.id;selectedJob=project.jobId},onOpenJob=onOpenJob,library=library,refresh=refresh)}
         }
     } else {
-        TertiaryButton(onClick={selected=null}) { Text("Voltar aos projetos") }
+        TertiaryButton(onClick={selected=null;selectedJob=null}) { Text("Voltar aos projetos") }
         key(id) { RemoteList(emptyMessage="Projeto indisponível.",load={listOf(api.project(id))}) { project,_ ->
             Text(project.title,style=MaterialTheme.typography.titleLarge)
             val board=project.storyboard
@@ -79,14 +93,21 @@ internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=n
                         Text("Cena "+(i+1),style=MaterialTheme.typography.titleMedium)
                         value?.let { v ->
                             val title=v.string("title").ifBlank{v.string("description")}
-                            if(title.isNotBlank())Text(title.take(500))
+                            val label=v.string("label").ifBlank{title}
+                            if(label.isNotBlank())Text(label.take(500))
                             val shots=v["shots"] as? JsonArray
                             shots?.forEach { shot -> (shot as? JsonObject)?.string("line")?.takeIf{it.isNotBlank()}?.let{Text(it)} }
+                            if(shots.isNullOrEmpty()){
+                                (v["lines"] as? JsonArray)?.forEach{line->(line as? JsonPrimitive)?.content?.let{Text(it)}}
+                                if(v["lines"]==null)v.string("narration").takeIf{it.isNotBlank()}?.let{Text(it)}
+                            }
                         }
                     }
                 }
             }
-            Text("Abra uma produção no Estúdio para renderizar e exportar.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            val matching=selectedJob
+            if(matching!=null&&onOpenJob!=null)SecondaryButton(onClick={onOpenJob(matching)},modifier=Modifier.fillMaxWidth()){Text("Abrir produção")}
+            else Text("Este storyboard não tem uma produção correspondente no Estúdio.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         } }
     }
 }
@@ -114,6 +135,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             } else StudioRow(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status),onClick={open(job.id)})
         }
     } else {
+        val library=libraryApi(api)
         if(onBack==null)TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
         key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
             val scope=rememberCoroutineScope()
@@ -226,7 +248,22 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }
                 val scenes = production["scenes"] as? JsonArray
-                if(!scenes.isNullOrEmpty()) SectionTitle("Storyboard · "+scenes.size+" cenas",Modifier.bringIntoViewRequester(reviewRequester))
+                if(!scenes.isNullOrEmpty()) {
+                    Row(Modifier.fillMaxWidth().bringIntoViewRequester(reviewRequester),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        SectionTitle("Storyboard · "+scenes.size+" cenas",Modifier.weight(1f))
+                    }
+                    if(library!=null&&job.status=="succeeded"&&job.stage in setOf("episode","scene")){
+                        TertiaryButton(onClick={
+                            busy=true;message=null
+                            scope.launch{
+                                try{library.saveProject(job.id);message="Projeto salvo na biblioteca."}
+                                catch(e:CancellationException){throw e}
+                                catch(e:Exception){message=safeError(e)}
+                                finally{busy=false}
+                            }
+                        },enabled=!busy){Text("Salvar na biblioteca")}
+                    }
+                }
                 scenes?.forEachIndexed { index, scene ->
                     val obj=scene as? JsonObject
                     val shots=obj?.get("shots") as? JsonArray
@@ -461,20 +498,45 @@ private fun <T> RemoteList(
     }
 }
 
-@Composable private fun ProjectTile(project:ProjectSummary,onOpen:()->Unit,onOpenJob:((String)->Unit)?=null) {
+@Composable private fun ProjectTile(project:ProjectSummary,onOpen:()->Unit,onOpenJob:((String)->Unit)?=null,library:ProjectLibraryRepository?=null,refresh:()->Unit={}) {
     var menu by remember{mutableStateOf(false)}
+    var rename by remember{mutableStateOf(false)}
+    var remove by remember{mutableStateOf(false)}
+    var name by remember(project.title){mutableStateOf(project.title)}
+    var busy by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf<String?>(null)}
+    val scope=rememberCoroutineScope()
+    fun act(block:suspend ()->Unit){
+        if(busy)return;busy=true;message=null
+        scope.launch{
+            try{block();refresh()}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){message=safeError(e)}
+            finally{busy=false}
+        }
+    }
     val media=LocalStudioMedia.current
     val preview=project.jobId?.let{media?.get(it)}
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(74.dp).height(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){if(preview?.frame!=null)Image(preview.frame,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) else FilmMark()}
         Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=onOpen),verticalArrangement=Arrangement.Center){Text(project.title,style=MaterialTheme.typography.titleMedium);Text("Storyboard salvo",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);project.createdAt?.take(10)?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-        Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Opções do projeto")}
+        Box{IconButton(onClick={menu=true},enabled=!busy){Icon(Icons.Default.MoreVert,"Opções do projeto")}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                 DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})
                 val jobId=project.jobId
                 if(jobId!=null&&onOpenJob!=null)DropdownMenuItem(text={Text("Abrir produção")},onClick={menu=false;onOpenJob(jobId)})
+                if(library!=null){
+                    DropdownMenuItem(text={Text("Renomear")},onClick={menu=false;name=project.title;rename=true})
+                    DropdownMenuItem(text={Text(if(jobId!=null)"Remover da biblioteca" else "Sem produção recuperável")},enabled=jobId!=null,onClick={menu=false;remove=true})
+                }
             }}
     }
+    if(busy){Text("Atualizando projeto…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth())}
+    message?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+    if(rename&&library!=null)AlertDialog(onDismissRequest={rename=false},title={Text("Renomear projeto")},text={
+        OutlinedTextField(name,{name=it.take(160)},label={Text("Nome do projeto")},singleLine=true,modifier=Modifier.fillMaxWidth().semantics{contentDescription="Nome do projeto"})
+    },confirmButton={PrimaryButton(enabled=name.trim().isNotEmpty()&&name.trim()!=project.title,onClick={rename=false;act{library.renameProject(project.id,project.title,name.trim())}}){Text("Salvar nome")}},dismissButton={TertiaryButton(onClick={rename=false}){Text("Cancelar")}})
+    if(remove&&library!=null)AlertDialog(onDismissRequest={remove=false},title={Text("Remover projeto da biblioteca?")},text={Text("A produção e o storyboard continuam no Estúdio. Você poderá salvar uma nova cópia na biblioteca; o nome personalizado será perdido.")},confirmButton={DestructiveButton(onClick={remove=false;act{library.removeProject(project.id,project.title)}}){Text("Remover")}},dismissButton={TertiaryButton(onClick={remove=false}){Text("Manter")}})
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
 }
 

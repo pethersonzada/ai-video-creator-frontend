@@ -24,7 +24,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProjectSummary(val id: Long, val title: String, val createdAt: String? = null,val jobId:String?=null)
 @Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
 @Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,
-    val targets: List<String>, val budgetUsd: Int, val taskRecovery: RenderCapabilities? = null)
+    val targets: List<String>, val budgetUsd: Int, val taskRecovery: RenderCapabilities? = null,val projectLibrary:Boolean=false)
 @Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false, val deviceRender: Boolean = false)
 @Serializable data class RenderTask(val id: String, val profile: String, val state: String,
     val frames: Int = 0, val total: Int = 0, val attempts: Int = 0, val error: String? = null,
@@ -82,6 +82,12 @@ interface ProductionRepository {
     suspend fun providers(): ProviderCatalog
     suspend fun configure(provider: String, config: ProviderConfig)
     suspend fun remove(provider: String)
+}
+@Serializable data class SavedProject(val id:Long,val title:String)
+interface ProjectLibraryRepository {
+    suspend fun saveProject(jobId:String):SavedProject
+    suspend fun renameProject(id:Long,expectedTitle:String,title:String):SavedProject
+    suspend fun removeProject(id:Long,expectedTitle:String)
 }
 interface ProviderTestRepository {
     suspend fun testProvider(provider: String, model: String, idempotencyKey: String): JobSnapshot

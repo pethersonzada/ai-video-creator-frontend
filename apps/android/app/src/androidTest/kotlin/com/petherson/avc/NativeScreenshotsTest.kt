@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performClick
@@ -94,6 +95,34 @@ class NativeScreenshotsTest {
         compose.onNodeWithText("Abrir MP4 salvo no aparelho").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun libraryRenameRemoveAndSaveAgain(){
+        val api=ScreenshotRepository()
+        compose.setContent{AtelierTheme{NativeUi(api=api,account=Account("fixture","demo"))}}
+        compose.onNodeWithText("Projetos").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("A estação na chuva")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onAllNodes(hasContentDescription("Opções do projeto"))[0].performClick()
+        compose.onNodeWithText("Renomear").performClick()
+        compose.onNodeWithContentDescription("Nome do projeto").performTextReplacement("Estação revisada")
+        compose.onNodeWithText("Salvar nome").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Estação revisada")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onAllNodes(hasContentDescription("Opções do projeto"))[0].performClick()
+        compose.onNodeWithText("Remover da biblioteca").performClick()
+        compose.onNodeWithText("Manter").performClick()
+        compose.onNodeWithText("Estação revisada").assertIsDisplayed()
+        compose.onAllNodes(hasContentDescription("Opções do projeto"))[0].performClick()
+        compose.onNodeWithText("Remover da biblioteca").performClick()
+        compose.onNodeWithText("Remover").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Estação revisada")).fetchSemanticsNodes().isEmpty()}
+        compose.onNodeWithText("Estúdio").performClick()
+        compose.onNodeWithText("Continuar produção").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Salvar na biblioteca")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Salvar na biblioteca").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Voltar ao Estúdio").performClick()
+        compose.onNodeWithText("Projetos").performClick()
+        compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("A estação na chuva")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("A estação na chuva").assertIsDisplayed()
+    }
+
     private fun contentSignature(bitmap: Bitmap): Long {
         // Ignore the clock and navigation bar; compare only the rendered app.
         var hash = 1125899906842597L
@@ -126,21 +155,34 @@ class NativeScreenshotsTest {
 }
 
 /** Deterministic UI-only account fixture; the video is actual synthetic Atelier/Kokoro output, never private production media. */
-private class ScreenshotRepository(private val device: Boolean = false) : ProductionRepository, RenderRepository, DeviceRenderRepository {
+private class ScreenshotRepository(private val device: Boolean = false) : ProductionRepository, RenderRepository, DeviceRenderRepository, ProjectLibraryRepository {
     private val ident = "550e8400-e29b-41d4-a716-446655440000"
     private val clip=File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,"atelier-fixture.mp4")
     private val clipDigest="86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf"
     private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode", title="A estação na chuva",
         directionContext=Json.decodeFromString<JsonObject>("""{"category":"suspense","theme":"A estação na chuva","duration":45,"parts":1,"target":"auto","episode":0,"outline":{"narratorVoice":"pm_santa","world":"city","genre":"suspense","episodes":[{"title":"Parte 1","script":"A luz apareceu na estação."}]}}"""),
         result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"A estação na chuva","scenes":[{"label":"Estação","shots":[{"line":"Uma luz apareceu na estação."},{"line":"Joana seguiu o sinal do rádio."}]},{"label":"Painel de energia","shots":[{"line":"Ela encontrou o interruptor."}]}]}}"""))
-    override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device))
+    override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device),projectLibrary=true)
     override suspend fun jobs() = listOf(direction)
     override suspend fun job(id: String) = direction
     override suspend fun submit(request: ProductionRequest, idempotencyKey: String) = direction
     override suspend fun cancel(id: String) = direction
     override suspend fun resume(id: String, idempotencyKey: String) = direction
-    override suspend fun projects() = listOf(ProjectSummary(1,"A estação na chuva",jobId=ident),ProjectSummary(2,"Além do horizonte"),ProjectSummary(3,"O último sinal"))
-    override suspend fun project(id: Long) = ProjectDetail(id,"Projeto de demonstração",JsonObject(emptyMap()))
+    private var library=listOf(ProjectSummary(1,"A estação na chuva",jobId=ident),ProjectSummary(2,"Além do horizonte"),ProjectSummary(3,"O último sinal"))
+    override suspend fun projects()=library
+    override suspend fun project(id: Long) = ProjectDetail(id,library.first{it.id==id}.title,direction.result!!.get("production") as JsonObject)
+    override suspend fun saveProject(jobId:String):SavedProject {
+        require(jobId==ident)
+        val current=library.firstOrNull{it.jobId==jobId}?:ProjectSummary(4,"A estação na chuva",jobId=jobId).also{library=listOf(it)+library}
+        return SavedProject(current.id,current.title)
+    }
+    override suspend fun renameProject(id:Long,expectedTitle:String,title:String):SavedProject {
+        require(library.first{it.id==id}.title==expectedTitle)
+        library=library.map{if(it.id==id)it.copy(title=title) else it};return SavedProject(id,title)
+    }
+    override suspend fun removeProject(id:Long,expectedTitle:String){
+        require(library.first{it.id==id}.let{it.title==expectedTitle&&it.jobId!=null});library=library.filterNot{it.id==id}
+    }
     override suspend fun providers() = ProviderCatalog(0,listOf(ProviderState("groq",listOf("llama-3.3-70b-versatile"),true,true,listOf("llama-3.3-70b-versatile"),true,rpd=20,calls24h=5),ProviderState("openrouter",listOf("openrouter/free"),false,false,rpd=20),ProviderState("cerebras",listOf("gpt-oss-120b"),false,false,rpd=20)))
     override suspend fun configure(provider: String, config: ProviderConfig) = Unit
     override suspend fun remove(provider: String) = Unit
