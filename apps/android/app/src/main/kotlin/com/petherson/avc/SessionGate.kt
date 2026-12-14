@@ -34,7 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal class SessionViewModel(application: Application) : AndroidViewModel(application) {
-    private val sessions = Sessions(SessionVault(application)) { token -> NativeApi(token,application) }
+    val isolatedFixture=AppSessionFactory.isolated(application)
+    private val sessions = AppSessionFactory.create(application)
     val state = sessions.state
     val api = sessions.api
     fun productionApi(accountId:String)=sessions.scopedApi(accountId)
@@ -119,7 +120,7 @@ internal class SessionViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch {
             try {
                 val account = (state.value as? SessionState.SignedIn)?.account
-                if (account != null) withContext(Dispatchers.IO) {
+                if (account != null && !isolatedFixture) withContext(Dispatchers.IO) {
                     runCatching { JobNotifications.deactivate(getApplication<Application>(), account.accountId) }
                 }
                 google.cancel()
@@ -141,7 +142,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
         is SessionState.SignedIn -> key(current.account.accountId) {
             LaunchedEffect(current.account.accountId) {
                 withContext(Dispatchers.IO) {
-                    runCatching { JobNotifications.activate(context.applicationContext, current.account.accountId) }
+                    if(!session.isolatedFixture)runCatching { JobNotifications.activate(context.applicationContext, current.account.accountId) }
                 }
             }
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
