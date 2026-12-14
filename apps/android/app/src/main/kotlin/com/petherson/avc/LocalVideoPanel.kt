@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ internal fun LocalVideoPanel() {
     var copying by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri?.scheme == "content") {
+            // Retain only the temporary grant in the activity; if revoked, player shows retry.
             savedSource = uri.toString()
             message = null
         }
@@ -135,7 +137,7 @@ internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit = {}) {
                     Box(Modifier.weight(1f).height(64.dp).clip(MaterialTheme.shapes.small)
                         .border(if(selected)2.dp else 0.dp,if(selected)MaterialTheme.colorScheme.primary else Color.Transparent,MaterialTheme.shapes.small)
                         .clickable(role=Role.Button,onClick={position=frame.timeMs;seekRequest++})
-                        .semantics{contentDescription="Ir para "+formatVideoTime(frame.timeMs)},contentAlignment=Alignment.BottomStart){
+                        .semantics{contentDescription="Ir para "+formatVideoTime(frame.timeMs);this.selected=selected},contentAlignment=Alignment.BottomStart){
                         Image(frame.bitmap,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                         Text(formatVideoTime(frame.timeMs),Modifier.padding(4.dp).background(StudioMediaTokens.timeScrim).padding(horizontal=4.dp,vertical=2.dp),
                             style=MaterialTheme.typography.labelSmall,color=Color.White)

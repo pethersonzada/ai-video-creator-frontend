@@ -53,6 +53,7 @@ class LiveBackendTest {
         fill("Senha (12 caracteres ou mais)",password)
         fill("Confirmar senha",password)
         fill("Convite",invite)
+        compose.onNodeWithText("Manter sessão conectada").performScrollTo().performClick()
         compose.onNodeWithText("Cadastrar").performScrollTo()
         val t=SystemClock.elapsedRealtime()
         compose.onNodeWithText("Cadastrar").performClick()
@@ -77,7 +78,7 @@ class LiveBackendTest {
         val script=runBlocking{sessions.api.jobs().first{it.stage=="outline"}.let{sessions.api.job(it.id)}}.result!!.get("production") as kotlinx.serialization.json.JsonObject
         val episode=(script["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject
         val original=(episode["script"] as kotlinx.serialization.json.JsonPrimitive).content
-        val edited=original.replace("Joana", "Joana",ignoreCase=false).trim()+" A luz voltou."
+        val edited=original.trim()+" A luz voltou."
         compose.onNodeWithText("Roteiro do episódio").performScrollTo().performTextReplacement(edited)
         compose.onNodeWithText("Revisar").performScrollTo().performClick()
         compose.onNodeWithText("Gerar storyboard").performScrollTo().performClick()
@@ -90,6 +91,7 @@ class LiveBackendTest {
         val saved=runBlocking{sessions.api.saveProject(job.id)}
         assertEquals(saved,runBlocking{sessions.api.saveProject(job.id)})
         compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
+        compose.onNodeWithText("Confirmar produção").performClick()
         waitText("MP4 finalizado",360000)
         compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().performClick()
         waitText("Sequência",60000)
@@ -109,6 +111,20 @@ class LiveBackendTest {
         assertTrue(share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
         assertEquals("content",share.clipData!!.getItemAt(0).uri.scheme)
         file.delete()
+        val exported=File(context.cacheDir,"avc-preview/export-test.mp4").apply{writeBytes(byteArrayOf())}
+        val target=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".media",exported)
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val monitor=object:android.app.Instrumentation.ActivityMonitor(){
+            override fun onStartActivity(intent:Intent):android.app.Instrumentation.ActivityResult?=if(intent.action==Intent.ACTION_CREATE_DOCUMENT)android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,Intent().setData(target))else null
+        }
+        instrumentation.addMonitor(monitor)
+        try{
+            compose.onNodeWithText("Exportar MP4").performClick()
+            waitText("MP4 exportado.",60000)
+            assertEquals(verified.length(),exported.length())
+            fun hash(f:File)=java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).toList()
+            assertEquals(hash(verified),hash(exported))
+        }finally{instrumentation.removeMonitor(monitor);exported.delete()}
         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let{bmp->
             File(files,"live-production.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
             bmp.recycle()

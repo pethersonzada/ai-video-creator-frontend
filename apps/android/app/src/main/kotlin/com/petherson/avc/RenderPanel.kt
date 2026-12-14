@@ -37,6 +37,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     var busy by remember(jobId) { mutableStateOf(false) }
     var refresh by remember(jobId) { mutableIntStateOf(0) }
     var confirm by remember(jobId) { mutableStateOf(false) }
+    var startMode by remember(jobId){mutableStateOf<String?>(null)}
     var message by remember(jobId) { mutableStateOf<String?>(null) }
     var messageIsError by remember(jobId){mutableStateOf(false)}
     var queryError by remember(jobId){mutableStateOf(false)}
@@ -146,7 +147,18 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
             Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
-            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {startMode="device"}) { Text("Produzir vídeo no aparelho") }
+            SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
+                modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
+            if(localVideo!=null)TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
+            Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (ready&&!deviceReady) PrimaryButton(enabled = !busy,onClick={startMode="server"},modifier=Modifier.fillMaxWidth()){Text("Produzir vídeo no servidor")}
+        if (ready&&deviceReady) SecondaryButton(enabled = !busy,onClick={startMode="server"},modifier=Modifier.fillMaxWidth()){Text("Produzir vídeo no servidor")}
+        val mode=startMode
+        if(mode!=null)AlertDialog(onDismissRequest={startMode=null},title={Text("Produzir storyboard revisado?")},text={Text(if(mode=="device")"A voz e as cenas serão processadas no aparelho, sem nova chamada ao provedor de IA. A estimativa de tempo e bateria está indisponível. Mantenha a tela ligada; se interromper, o storyboard será preservado, mas o vídeo precisará recomeçar." else "O servidor produzirá o MP4 a partir das cenas salvas. Não há nova chamada ao provedor de IA. A estimativa de tempo está indisponível; o roteiro e as cenas permanecem salvos.")},confirmButton={PrimaryButton(onClick={
+            startMode=null
+            if(mode=="server"){if(ready)act{renderer.submitRender(jobId)}}else if(deviceReady&&renderer is DeviceRenderRepository){
                 busy = true
                 message = null
                 scope.launch {
@@ -159,16 +171,8 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     catch (_: Exception) { messageIsError=true;message = "Não foi possível abrir a produção. Tente novamente." }
                     finally { busy = false }
                 }
-            }) { Text("Produzir vídeo no aparelho") }
-            SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
-                modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
-            localVideo?.let { uri ->
-                TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
             }
-            Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (ready) PrimaryButton(enabled = !busy, onClick = { act { renderer.submitRender(jobId) } },
-            modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }
+        }){Text("Confirmar produção")}},dismissButton={TertiaryButton(onClick={startMode=null;onReview?.invoke()}){Text("Revisar cenas")}})
     } else {
         Text(when (current.state) {
             "queued" -> "Na fila de produção"

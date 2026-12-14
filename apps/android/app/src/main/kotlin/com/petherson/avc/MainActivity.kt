@@ -277,7 +277,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text("Usa a cota de IA",Modifier.width(86.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
                 }

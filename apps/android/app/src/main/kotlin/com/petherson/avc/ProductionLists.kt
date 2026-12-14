@@ -350,7 +350,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
             }
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
-                provider.rpd?.let{Text("Uso: ${provider.calls24h?:0} de $it chamadas locais/dia")}
+                provider.rpd?.let{limit->Text(provider.calls24h?.let{"Uso: $it de $limit chamadas locais/dia"}?:"Uso não informado · limite local $limit/dia")}
             }
             if(expanded) {
                 OutlinedTextField(keyValue,{keyValue=it},Modifier.fillMaxWidth(),
