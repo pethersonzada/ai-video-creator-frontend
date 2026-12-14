@@ -34,7 +34,7 @@ jobs:
           tasks=(:core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:assembleRelease)
           if bash apps/android/gradle/gradle-build.sh "${tasks[@]}" 2>&1 | tee /tmp/avc-build.log; then
             echo "Native build completed"
-          elif grep -Eq "could not resolve plugin artifact|was not found in any of the following sources" /tmp/avc-build.log; then
+          elif grep -Eq "could not resolve plugin artifact|was not found in any of the following sources|Received status code 429 from server" /tmp/avc-build.log; then
             echo "Retrying one dependency resolution failure with unchanged versions"
             bash apps/android/gradle/gradle-build.sh --refresh-dependencies "${tasks[@]}"
           else

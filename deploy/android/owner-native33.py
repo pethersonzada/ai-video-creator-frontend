@@ -9,6 +9,8 @@ HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
 NATIVE="52dbbb396623043cd83e44aa02ea78dfb4f1a57b"
+# The consolidated candidate is not yet homologated. Refuse activation of the superseded APK33.
+CONSOLIDATION_HOLD=True
 BACKEND="20e5d9c1969bca3dc364d7f52b236c9af1194624"
 RUNS=[
     (F,49329430251,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
@@ -507,6 +509,7 @@ def main():
     self_test();artifacts=approved_artifacts()
     if sys.argv[1:]==["--check"] or not sys.argv[1:]:
         print("Somente verificação; nenhum serviço ou arquivo de produção alterado.");return
+    require(not CONSOLIDATION_HOLD,"Nova revisão em homologação; publicação bloqueada")
     require(len(sys.argv) in (2,3) and sys.argv[1]=="--apply" and sys.stdin.isatty(),"Uso após aprovação: --apply [CAMINHO_ARQUIVO_PRIVADO_SENHA]")
     require(api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
     path=pathlib.Path(sys.argv[2] if len(sys.argv)==3 else "/var/lib/avc-android-release/passphrase").expanduser().absolute()
