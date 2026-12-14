@@ -3,7 +3,7 @@
 ## Referências verificadas
 - Repositório de staging (privado): https://github.com/pethersonzada/ai-video-creator-frontend/tree/architecture/native-monorepo-bootstrap
 - Base Kotlin imutável: 4dc0683569d529631080908fe9ee0992330f63cf.
-- Base com política de captura e CI: cb42a556cf2db9b294d0a74a6a19a092e266a67d. CI: https://github.com/pethersonzada/ai-video-creator-frontend/actions/runs/49193493549. Consulte a conclusão real antes de declarar compilável/homologado.
+- Base com política de captura e CI: cb42a556cf2db9b294d0a74a6a19a092e266a67d. CI: https://github.com/pethersonzada/ai-video-creator-frontend/actions/runs/49193493549. Compilação, lint, testes unitários e instrumentação obrigatória em emulador API 35 aprovados nos jobs compile e emulator. Isso valida o scaffold, não a UI integrada nem um release de produção.
 - Branch Work: feat/android-native-ui, observada em 1593288fbff85050e7690b858adc7f68886a638e; já tem docs/ANDROID-HANDOFF.md próprio. Não sobrescrevê-lo. Integrar skills, docs e core por merge revisado, sem descartar UI.
 - APK 31 fonte c4fda278cd5c14c3771524894a22337d386ca700; distribuição 49190241134. Fonte frontend de produção 9ff46094c6d707110503d76ef4f3af5d43693405. Backend fonte 35da7a5ee73ea2ecf2f3510361cc76678d4d562a, feat/cinema-voice-v2.
 - Branches preservadas: feat/cinema-art-proof (8b88b45f4f33692ef96e4755d6112cab0ddf5a2f), lab/kaggle-gpu-probe (a90cdfa56e5a0cdc1d8bbeebc9e3544ffd74cb12), fix/persistent-task-followup (bcb614a20a5370790eaafccc0eb42742a7b9a8b1).
