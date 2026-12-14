@@ -10,9 +10,9 @@ git -C "$repo" checkout --quiet --detach FETCH_HEAD
 test "$(git -C "$repo" rev-parse HEAD)" = 2ccbee4a0add6397581543ee81ca9ef5e42b180b
 git init -q "$atelier"
 git -C "$atelier" remote add origin https://github.com/pethersonzada/ai-video-creator-frontend.git
-git -C "$atelier" fetch --quiet --depth=1 origin 6b6c1cded2b0453254e216d637115af8b86dfdc9
+git -C "$atelier" fetch --quiet --depth=1 origin 9f132799bc6f01a08916f36df68376fa6e5e6298
 git -C "$atelier" checkout --quiet --detach FETCH_HEAD
- test "$(git -C "$atelier" rev-parse HEAD)" = 6b6c1cded2b0453254e216d637115af8b86dfdc9
+ test "$(git -C "$atelier" rev-parse HEAD)" = 9f132799bc6f01a08916f36df68376fa6e5e6298
  mkdir -p native-evidence
  {
  printf "frontend=%s\n" "$(git rev-parse HEAD)"
