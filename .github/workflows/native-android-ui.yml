@@ -29,7 +29,16 @@ jobs:
           test -x "$JAVA_HOME_17_X64/bin/java"
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          set -o pipefail
+          tasks=(:core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug)
+          if bash apps/android/gradle/gradle-build.sh "${tasks[@]}" 2>&1 | tee /tmp/avc-build.log; then
+            echo "Native build completed"
+          elif grep -Fq "com.google.devtools.ksp" /tmp/avc-build.log && grep -Eq "could not resolve plugin artifact|was not found in any of the following sources|Could not resolve all" /tmp/avc-build.log; then
+            echo "Retrying one dependency resolution failure with unchanged versions"
+            bash apps/android/gradle/gradle-build.sh --refresh-dependencies "${tasks[@]}"
+          else
+            exit 1
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-ui-debug-only
@@ -84,7 +93,7 @@ jobs:
           grep -F "OK (13 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
           mkdir -p native-evidence/screenshots
-          for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil; do
+          for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil 07-producao; do
             timeout 15 adb exec-out run-as com.petherson.avc.nativepreview cat "files/${image}.png" > "native-evidence/screenshots/${image}.png"
             file "native-evidence/screenshots/${image}.png" | grep -q "PNG image data"
           done
