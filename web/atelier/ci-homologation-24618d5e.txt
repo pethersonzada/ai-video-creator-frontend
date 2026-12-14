@@ -1,0 +1,4 @@
+Public CI homologation
+Candidate: 24618d5e488991dce78fbc0848368103ae21e61b
+Workflow: atelier-proofs.yml
+No production deployment.
