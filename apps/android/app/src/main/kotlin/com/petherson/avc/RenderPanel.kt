@@ -31,6 +31,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     var ready by remember(jobId) { mutableStateOf(false) }
     var loaded by remember(jobId) { mutableStateOf(false) }
     var deviceReady by remember(jobId) { mutableStateOf(false) }
+    var localVideo by remember(jobId) { mutableStateOf<Uri?>(null) }
     var busy by remember(jobId) { mutableStateOf(false) }
     var refresh by remember(jobId) { mutableIntStateOf(0) }
     var confirm by remember(jobId) { mutableStateOf(false) }
@@ -76,6 +77,9 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             catch (_: Exception) { message = "Operação sem confirmação. Atualize o estado da produção." }
             finally { busy = false }
         }
+    }
+    val openLocal = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri?.scheme == "content") localVideo = uri
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { target ->
         val source = movie
@@ -127,7 +131,14 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     finally { busy = false }
                 }
             }) { Text("Produzir vídeo no aparelho") }
-            Text("Após salvar o MP4, volte ao AVC para abri-lo na seção Vídeo local.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
+                modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
+            localVideo?.let { uri ->
+                Text("Arquivo local escolhido", style = MaterialTheme.typography.labelLarge)
+                key(uri) { LocalVideoPlayer(uri) { message = "Não foi possível reproduzir o arquivo." } }
+                TextButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
+            }
+            Text("O arquivo é salvo no aparelho, sem envio de mídia privada ao servidor.", style = MaterialTheme.typography.bodySmall)
         }
         if (ready || !deviceReady) Button(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
             modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }

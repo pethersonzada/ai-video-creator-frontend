@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
     if (error) Text("Não foi possível salvar a preferência.", color = MaterialTheme.colorScheme.error)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun UpdateSettingsScreen(canInstall: Boolean = true) {
     val ctx = LocalContext.current
     val client = remember(ctx) { NativeUpdateClient(ctx.applicationContext) }
@@ -69,10 +70,11 @@ import kotlinx.coroutines.launch
     }
     settings?.let { current ->
         Text("Versão instalada: " + current.installedName, style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("experimental","stable").forEach { channel ->
                 FilterChip(selected = current.channel == channel, enabled = !busy,
                     onClick = { action { client.configure(channel,current.auto,current.wifi); offer = null; ready = false } },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     label = { Text(if (channel == "stable") "Estável" else "Experimental") })
             }
         }
@@ -90,8 +92,8 @@ import kotlinx.coroutines.launch
         offer?.let { item ->
             Text(item.versionName,style=MaterialTheme.typography.titleMedium)
             Text(item.changelog)
-            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
-            OutlinedButton(enabled=!busy,onClick={action {
+            if (busy || ready || progress > 0f) LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
+            OutlinedButton(enabled=!busy && !ready,onClick={action {
                 client.download { received,total ->
                     // State is updated on the Compose scope, not the IO thread.
                     scope.launch { progress = if(total>0) (received.toDouble()/total).toFloat().coerceIn(0f,1f) else 0f }

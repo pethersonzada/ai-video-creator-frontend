@@ -12,10 +12,11 @@ android {
         targetSdk = 35
         versionCode = 32
         versionName = "0.1.0-native"
+        resValue("string", "app_name", "AI Video Creator")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview" }
+        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview"; resValue("string", "app_name", "AVC Native Preview") }
         release { isMinifyEnabled = false }
     }
     buildFeatures { compose = true }

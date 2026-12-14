@@ -57,6 +57,21 @@ class NativeScreenshotsTest {
         capture("06-perfil", "Perfil")
     }
 
+    @Test fun deviceRenderingIsAvailableWithoutRemoteWorker() {
+        compose.setContent {
+            AtelierTheme {
+                NativeUi(api = ScreenshotRepository(device = true), account = Account("fixture", "demo"))
+            }
+        }
+        compose.onNodeWithText("Estúdio").performClick()
+        compose.onNodeWithText("Etapa concluída").performClick()
+        compose.waitUntil(timeoutMillis = 5000) {
+            compose.onAllNodes(hasText("Produzir vídeo no aparelho")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Produzir vídeo no aparelho").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Abrir MP4 salvo no aparelho").performScrollTo().assertIsDisplayed()
+    }
+
     private fun contentSignature(bitmap: Bitmap): Long {
         // Ignore the clock and navigation bar; compare only the rendered app.
         var hash = 1125899906842597L
@@ -89,11 +104,11 @@ class NativeScreenshotsTest {
 }
 
 /** Deterministic UI-only fixture. No production credentials or media are used. */
-private class ScreenshotRepository : ProductionRepository, RenderRepository {
+private class ScreenshotRepository(private val device: Boolean = false) : ProductionRepository, RenderRepository, DeviceRenderRepository {
     private val ident = "550e8400-e29b-41d4-a716-446655440000"
     private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode",
         result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"Demonstração de storyboard","scenes":[{"shots":[{"line":"Uma luz apareceu na estação."}]}]}}"""))
-    override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(true,true))
+    override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device))
     override suspend fun jobs() = listOf(direction)
     override suspend fun job(id: String) = direction
     override suspend fun submit(request: ProductionRequest, idempotencyKey: String) = direction
@@ -104,9 +119,10 @@ private class ScreenshotRepository : ProductionRepository, RenderRepository {
     override suspend fun providers() = ProviderCatalog(0,emptyList())
     override suspend fun configure(provider: String, config: ProviderConfig) = Unit
     override suspend fun remove(provider: String) = Unit
-    override suspend fun renderFor(jobId: String) = RenderTask(ident,"cinema-720","completed",175,175,1,bytes=1000L,digest="a".repeat(64))
-    override suspend fun submitRender(jobId: String) = renderFor(jobId)
-    override suspend fun cancelRender(id: String) = renderFor(id)
-    override suspend fun retryRender(id: String) = renderFor(id)
+    override suspend fun renderFor(jobId: String): RenderTask? = if (device) null else RenderTask(ident,"cinema-720","completed",175,175,1,bytes=1000L,digest="a".repeat(64))
+    override suspend fun submitRender(jobId: String) = checkNotNull(renderFor(jobId))
+    override suspend fun cancelRender(id: String) = checkNotNull(renderFor(id))
+    override suspend fun retryRender(id: String) = checkNotNull(renderFor(id))
+    override suspend fun deviceRenderGrant(jobId: String) = DeviceRenderGrant("a".repeat(43),180)
     override suspend fun downloadRender(task: RenderTask, target: File) { error("Screenshot fixture must not download media") }
 }
