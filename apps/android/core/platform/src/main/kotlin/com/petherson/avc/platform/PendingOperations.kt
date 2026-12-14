@@ -31,9 +31,9 @@ private fun bodyFingerprint(body:String):String = java.security.MessageDigest.ge
     .digest(body.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
 
 /** Durable encrypted journal. No token, provider credential or unencrypted request is stored. */
-internal class PendingOperations(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("avc_pending_production_v1", Context.MODE_PRIVATE)
-    private val alias = "avc.native.pending.production.v1"
+internal class PendingOperations(context: Context, storageName:String="avc_pending_production_v1",
+    private val alias:String="avc.native.pending.production.v1") {
+    private val prefs = context.applicationContext.getSharedPreferences(storageName, Context.MODE_PRIVATE)
     private val codec = Json { ignoreUnknownKeys = false }
 
     private fun key(create: Boolean): SecretKey {
