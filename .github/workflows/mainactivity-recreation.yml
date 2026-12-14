@@ -1,0 +1,102 @@
+name: Actual MainActivity recreation (isolated)
+on:
+  push:
+    branches: [test/phase-mainactivity]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mainactivity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-activity:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ai_video_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      APP_ORIGINS: https://localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: SDK install
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: SDK verify
+        run: bash infra/ci/check-sdk.sh
+      - name: Build focused debug instrumentation and verify release compiles
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash apps/android/gradle/gradle-build.sh :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Prepare pinned isolated server
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Run real MainActivity on local TLS
+        run: |
+          set -Eeuo pipefail
+          mkdir -p native-evidence
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mainactivity-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/native-preview.avd" --force
+          emulator -list-avds | grep -Fx native-preview
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >native-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'if [ -n "${api_pid:-}" ]; then kill "$api_pid" 2>/dev/null || true; fi; timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            kill -0 "$pid" || { cat native-evidence/emulator.log; exit 1; }
+            if timeout 3 adb get-state 2>/dev/null | grep -Fx device; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb get-state)" = device
+          for i in $(seq 1 120); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          adb install apps/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
+          export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
+          (cd "$AVC_BACKEND_CHECKOUT"; exec "$RUNNER_TEMP/avc-api-env/bin/python" "$GITHUB_WORKSPACE/infra/ci/isolated-backend.py") >native-evidence/live-http.log 2>&1 &
+          api_pid=$!
+          for i in $(seq 1 60); do
+            if curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready; then break; fi
+            kill -0 "$api_pid"
+            sleep 1
+          done
+          curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready
+          adb reverse tcp:8443 tcp:8443
+          for name in ci-ca.pem ci-invite; do adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'cat > files/$name'" < "$RUNNER_TEMP/$name"; done
+          set +e
+          timeout 300 adb shell am instrument -w -r -e class com.petherson.avc.ActualMainActivityTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/activity-instrumentation.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          for name in activity-provider.png activity-outline-recreated.png activity-storyboard-recreated.png activity-reopened.png activity-result.txt; do
+            if adb shell run-as com.petherson.avc.nativepreview test -f "files/$name"; then adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"; fi
+          done
+          adb logcat -d -s AVC-stage:W >native-evidence/stage-diagnostics.log
+          test "$status" = 0
+          grep -F "OK (1 test)" native-evidence/activity-instrumentation.txt
+          ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/activity-instrumentation.txt
+          grep -Fx 'return_studio=PASS' native-evidence/activity-result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: actual-mainactivity-evidence
+          path: |
+            native-evidence/
+            emulator-evidence/
+          retention-days: 7
