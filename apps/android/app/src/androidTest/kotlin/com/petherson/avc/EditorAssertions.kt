@@ -36,7 +36,9 @@ internal class EditorAssertions(private val compose:ComposeTestRule,private val 
     fun editAndReview(edited:String){
         checked("enter_edit"){
             compose.onNodeWithText("Editar roteiro").performScrollTo().assertIsEnabled().performClick()
-            compose.onNodeWithText("Roteiro do episódio").performScrollTo().performTextReplacement(edited).assertTextContains(edited)
+            val editor=compose.onNodeWithText("Roteiro do episódio")
+            editor.performScrollTo().performTextReplacement(edited)
+            editor.assertTextContains(edited)
             compose.onNodeWithText("Gerar storyboard").assertIsNotEnabled()
         }
         val review=compose.onNodeWithText("Revisar")
