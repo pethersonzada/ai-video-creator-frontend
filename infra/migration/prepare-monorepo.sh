@@ -2,9 +2,9 @@
 # Local preparation only. No push, deploy, production secret or host mutation.
 set -euo pipefail
 umask 077
-[[ $# == 3 ]] || { echo "usage: $0 NEW_DIR ARCH_COMMIT WORK_COMMIT"; exit 2; }
-dest="$1"; arch="$2"; work="$3"
-[[ ! -e "$dest" && "$arch" =~ ^[0-9a-f]{40}$ && "$work" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ $# == 4 ]] || { echo "usage: $0 NEW_DIR ARCH_COMMIT WORK_COMMIT BACKEND_COMMIT"; exit 2; }
+dest="$1"; arch="$2"; work="$3"; backend="$4"
+[[ ! -e "$dest" && "$arch" =~ ^[0-9a-f]{40}$ && "$work" =~ ^[0-9a-f]{40}$ && "$backend" =~ ^[0-9a-f]{40}$ ]] || exit 2
 command -v git >/dev/null
 command -v gitleaks >/dev/null
 git filter-repo --version >/dev/null
@@ -14,13 +14,22 @@ q="$scratch/quarantine.git"
 git init --bare "$q"
 git -C "$q" fetch --no-tags https://github.com/pethersonzada/ai-video-creator-frontend.git '+refs/heads/*:refs/heads/archive/frontend/*'
 git -C "$q" fetch --no-tags https://github.com/pethersonzada/ai-video-creator-backend.git '+refs/heads/*:refs/heads/archive/backend/*'
-backend=35da7a5ee73ea2ecf2f3510361cc76678d4d562a
+backend_floor=64236a0910dc888dd0842258730ee8cdd72f10f1
 atelier=8b88b45f4f33692ef96e4755d6112cab0ddf5a2f
 git -C "$q" merge-base --is-ancestor "$arch" refs/heads/archive/frontend/architecture/native-monorepo-bootstrap
 git -C "$q" merge-base --is-ancestor "$work" refs/heads/archive/frontend/feat/android-native-ui
-git -C "$q" merge-base --is-ancestor "$backend" refs/heads/archive/backend/feat/cinema-voice-v2
+git -C "$q" merge-base --is-ancestor "$backend_floor" "$backend"
+git -C "$q" merge-base --is-ancestor "$backend" refs/heads/archive/backend/fix/byok-stage-diagnostics
 git -C "$q" merge-base --is-ancestor "$atelier" refs/heads/archive/frontend/feat/cinema-art-proof
-# Never push quarantine. Remove prohibited files from all imported history.
+# Never push quarantine. Scan the original history before any filtering; do not suppress findings.
+# Redacted reports remain outside the repository and must never become artifacts.
+# Stop before import if the scan finds a credential. Revoke/rotate through its provider,
+# then review the exact affected paths and extend the exclusion policy before retrying.
+if ! gitleaks git --redact=100 --exit-code 1 --log-opts="--all --full-history" "$q"; then
+  echo "Original history audit blocked import; review findings and rotate any real credentials first." >&2
+  exit 1
+fi
+# Remove prohibited paths from all imported history, even if no match was found.
 git -C "$q" filter-repo --force --prune-empty never --prune-degenerate never --invert-paths --path-regex '(?i)(^|/)([.]env($|[.])|kaggle[.]json$|credentials[.]json$|id_rsa($|[.])|id_ed25519($|[.])|[^/]*[.](pem|key|p12|pfx|jks|keystore|bundle)$)'
 gitleaks git --redact --exit-code 1 --log-opts="--all --full-history" "$q"
 mapfile="$q/filter-repo/commit-map"
@@ -41,12 +50,16 @@ git commit -m "Import reviewed API history and source under services/api"
 mkdir -p infra/legacy/frontend-workflows infra/legacy/backend-workflows docs/legacy/frontend packages/engine/legacy-python
 # The staging README stubs are replaced by source snapshots.
 git rm -f apps/web/README-MIGRATION.md
-git mv web apps/web
+rmdir apps/web
+ git mv web apps/web
 git mv film packages/engine/legacy-film
 git mv deploy infra/legacy/frontend-deploy
 git mv services/api/.github/workflows infra/legacy/backend-workflows/workflows
 for f in .github/workflows/*; do
-  [ "$(basename "$f")" = native-bootstrap-ci.yml ] || git mv "$f" infra/legacy/frontend-workflows/
+  case "$(basename "$f")" in
+    native-bootstrap-ci.yml|native-android-ui.yml) ;;
+    *) git mv "$f" infra/legacy/frontend-workflows/ ;;
+  esac
 done
 for f in ./*.md; do
   [ "$(basename "$f")" = AGENTS.md ] || git mv "$f" docs/legacy/frontend/
