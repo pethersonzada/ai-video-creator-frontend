@@ -1,0 +1,72 @@
+package com.petherson.avc
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.petherson.avc.contracts.ProductionRepository
+import kotlinx.coroutines.CancellationException
+
+@Composable
+internal fun ProjectList(api: ProductionRepository) {
+    RemoteList(emptyMessage = "Nenhum projeto salvo.", load = api::projects) { project ->
+        ListItem(headlineContent = { Text(project.title) })
+        HorizontalDivider()
+    }
+}
+
+@Composable
+internal fun ProviderList(api: ProductionRepository) {
+    RemoteList(emptyMessage = "Nenhum provedor disponível.", load = { api.providers().providers }) { provider ->
+        val title = when (provider.id) {
+            "groq" -> "Groq"
+            "openrouter" -> "OpenRouter"
+            "cerebras" -> "Cerebras"
+            else -> provider.id
+        }
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = {
+                Column {
+                    Text(when {
+                        provider.enabled && provider.configured -> "Ativo"
+                        provider.configured -> "Configurado"
+                        else -> "Sem configuração"
+                    })
+                    provider.models.forEach { Text(it) }
+                    provider.rpd?.let { Text("Limite diário: $it chamadas") }
+                }
+            }
+        )
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun <T> RemoteList(
+    emptyMessage: String,
+    load: suspend () -> List<T>,
+    row: @Composable (T) -> Unit
+) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val result by produceState<Result<List<T>>?>(null, attempt) {
+        value = null
+        value = try { Result.success(load()) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
+    }
+    val current = result
+    when {
+        current == null -> CircularProgressIndicator()
+        current.isFailure -> {
+            Text("Falha ao carregar. Confira a conexão e a sessão.")
+            OutlinedButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth()) {
+                Text("Tentar novamente")
+            }
+        }
+        else -> current.getOrThrow().let { items ->
+            if (items.isEmpty()) Text(emptyMessage) else items.forEach { row(it) }
+        }
+    }
+}

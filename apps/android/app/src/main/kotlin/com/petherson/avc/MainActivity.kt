@@ -1,39 +1,182 @@
 package com.petherson.avc
+
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.*
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.petherson.avc.contracts.ProductionRepository
 
-// Work owns this UI shell; no audio, renderer, network or DB initialization on launch.
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        setContent { MaterialTheme { NativeBootstrap() } }
+        setContent { AtelierTheme { SessionGate() } }
     }
 }
-@Composable private fun NativeBootstrap() {
+
+private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    Create("create", "Criar", Icons.Default.Add),
+    Studio("studio", "Estúdio", Icons.Default.PlayArrow),
+    Projects("projects", "Projetos", Icons.Default.List),
+    Account("account", "Conta", Icons.Default.Person)
+}
+
+private val sections = listOf(
+    "Perfil", "Segurança", "Provedores de IA", "Consumo",
+    "Notificações", "Preferências", "Atualizações", "Sobre o aplicativo"
+)
+
+@Composable
+internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null) {
     val nav = rememberNavController()
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { padding ->
-        NavHost(navController = nav, startDestination = "bootstrap",
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            composable("bootstrap") {
-                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("AI Video Creator", style = MaterialTheme.typography.headlineMedium)
-                    Text("Base nativa de integração. Interface e motor em desenvolvimento.")
-                    Text("Esta compilação não substitui o APK 31.")
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+            NavigationBar(
+                modifier = Modifier.imePadding(),
+                windowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                )
+            ) {
+                Tab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = selected == tab,
+                        onClick = {
+                            nav.navigate(tab.route) {
+                                popUpTo(nav.graph.findStartDestination().id)
+                                launchSingleTop = true
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = null) },
+                        label = { Text(tab.label) }
+                    )
                 }
             }
         }
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = Tab.Create.route,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            enterTransition = { fadeIn(tween(LayoutTokens.routeTransitionMillis)) },
+            exitTransition = { fadeOut(tween(LayoutTokens.routeTransitionMillis)) }
+        ) {
+            composable(Tab.Create.route) { CreateScreen(draft) }
+            composable(Tab.Studio.route) {
+                Page("Estúdio") { Text("Abra um projeto existente para revisar cenas e produções.") }
+            }
+            composable(Tab.Projects.route) {
+                Page("Projetos") { if (api == null) Text("Nenhum projeto carregado.") else ProjectList(api) }
+            }
+            composable(Tab.Account.route) {
+                Page("Minha conta") {
+                    onLogout?.let { action -> TextButton(onClick = action) { Text("Sair") } }
+                    sections.forEachIndexed { index, title ->
+                        TextButton(
+                            onClick = { nav.navigate("account/$index") },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text(title, modifier = Modifier.fillMaxWidth()) }
+                        HorizontalDivider()
+                    }
+                }
+            }
+            sections.forEachIndexed { index, title ->
+                composable("account/$index") {
+                    Page(title) {
+                        TextButton(onClick = { nav.popBackStack() }) { Text("Voltar para Minha conta") }
+                        if (index == 2 && api != null) ProviderList(api)
+                        else Text("Requer a integração com o módulo de produção.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.widthIn(max = LayoutTokens.maxWidth).fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(LayoutTokens.section),
+            verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap)
+        ) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CreateScreen(draft: DraftViewModel) {
+    val prompt by draft.prompt.collectAsStateWithLifecycle()
+    val duration by draft.duration.collectAsStateWithLifecycle()
+    val parts by draft.parts.collectAsStateWithLifecycle()
+    val style by draft.style.collectAsStateWithLifecycle()
+    Page("Criar vídeo") {
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = draft::changePrompt,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Ideia do vídeo") },
+            minLines = 3
+        )
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = LayoutTokens.panelElevation
+        ) {
+            Column(Modifier.fillMaxWidth().padding(LayoutTokens.section)) {
+                Text("Duração", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                listOf(30, 60, 90).forEach { option ->
+                    FilterChip(
+                        selected = duration == option,
+                        onClick = { draft.changeDuration(option) },
+                        label = { Text("$option segundos") },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+                Text("Partes", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { draft.changeParts(parts - 1) }, enabled = parts > 1) { Text("Reduzir") }
+                    Text(parts.toString())
+                    TextButton(onClick = { draft.changeParts(parts + 1) }, enabled = parts < 5) { Text("Aumentar") }
+                }
+                Text("Estilo", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                listOf("Documentário", "Suspense", "Aventura").forEach { option ->
+                    FilterChip(
+                        selected = style == option,
+                        onClick = { draft.changeStyle(option) },
+                        label = { Text(option) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+            }
+        }
+        Text("A geração de roteiro depende da conexão com o serviço de produção.")
     }
 }
