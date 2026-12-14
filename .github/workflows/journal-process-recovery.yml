@@ -17,10 +17,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
       - name: Prepare Android SDK
-        run: |
-          bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
-          bash infra/ci/check-sdk.sh
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: Verify SDK after GitHub PATH propagation
+        run: bash infra/ci/check-sdk.sh
       - name: Build debug instrumentation only
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -56,5 +58,7 @@ jobs:
         if: always()
         with:
           name: android-journal-process-evidence
-          path: journal-evidence/
+          path: |
+            journal-evidence/
+            emulator-evidence/
           retention-days: 7
