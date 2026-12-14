@@ -34,17 +34,20 @@ class Sessions(private val vault: SessionVault) : SessionRepository {
         check(current==null || (expectedAccountId!=null && current.account.accountId==expectedAccountId))
         val keep=remember || (current!=null && withContext(Dispatchers.IO){vault.read()!=null})
         require(value.matches(Regex("[A-Za-z0-9_-]{32,128}")))
+        val previousToken=token
         mutable.value=SessionState.Checking
         try {
-            withContext(Dispatchers.IO) { vault.clear() }
-            token=value
-            val account=api.account()
+            // Validate the replacement before touching the existing encrypted session.
+            val account=NativeApi { value }.account()
             check(expectedAccountId==null || account.accountId==expectedAccountId)
-            if(keep)withContext(Dispatchers.IO){vault.save(value)}
-            mutable.value=SessionState.SignedIn(account)
+            withContext(NonCancellable + Dispatchers.IO) {
+                if(keep) vault.save(value) else vault.clear()
+                token=value
+                mutable.value=SessionState.SignedIn(account)
+            }
         } catch(e:Exception) {
-            token=null
-            mutable.value=SessionState.SignedOut
+            token=previousToken
+            mutable.value=current ?: SessionState.SignedOut
             throw e
         }
     }

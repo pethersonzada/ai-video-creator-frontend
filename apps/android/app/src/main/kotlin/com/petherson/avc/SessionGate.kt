@@ -156,9 +156,11 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
     Page("Entrar") {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge)}
-        Text("Sua próxima história começa aqui.",style=MaterialTheme.typography.displayMedium)
+        Text("Sua próxima história começa aqui.",style=MaterialTheme.typography.displaySmall)
         Text("Acesse seu estúdio e continue de onde parou.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         onGoogle?.let { action ->
             Button(onClick={password="";action(rememberSession)},enabled=!googleBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text(if(googleBusy)"Conectando…" else "Entrar com Google")}
@@ -195,5 +197,7 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
             Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")
         }
         if(showUpdates)UpdateSettingsScreen()
+    }
+    }
     }
 }

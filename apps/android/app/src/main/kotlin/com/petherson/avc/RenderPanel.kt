@@ -113,7 +113,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     if(!hasVideo) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
         Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             FilmMark();Text(if(task?.exportable==true)"Vídeo pronto para abrir" else "Prévia do vídeo",style=MaterialTheme.typography.titleMedium)
-            Text("MP4 · 720p",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if(task?.exportable==true)"Abra o arquivo para assistir" else "A prévia aparece após a renderização",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val current = task

@@ -40,11 +40,13 @@ class NativeScreenshotsTest {
         capture("01-entrar", "Entrar")
         compose.runOnIdle { login.value = false }
         compose.onNodeWithText("Ideia do vídeo").performTextInput("Uma estação isolada recebe um sinal misterioso")
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent 4").close()
+        compose.waitForIdle()
         capture("02-criar", "Criar vídeo")
         compose.onNodeWithText("Estúdio").performClick()
-        compose.onNodeWithText("Etapa concluída").assertIsDisplayed()
+        compose.onNodeWithText("Abrir produção").assertIsDisplayed()
         capture("03-estudio", "Estúdio")
-        compose.onNodeWithText("Etapa concluída").performClick()
+        compose.onNodeWithText("Abrir produção").performClick()
         compose.waitUntil(timeoutMillis = 5000) {
             compose.onAllNodes(hasText("MP4 finalizado")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -62,6 +64,7 @@ class NativeScreenshotsTest {
         for ((label,file) in listOf("Provedores de IA" to "09-provedores","Consumo" to "10-consumo","Notificações" to "11-notificacoes","Preferências" to "12-preferencias","Atualizações" to "13-atualizador","Sobre o aplicativo" to "14-sobre")) {
             compose.onNodeWithContentDescription("Voltar para Minha conta").performClick()
             compose.onNodeWithText(label).performScrollTo().performClick()
+            if(label=="Notificações") compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Notificações de tarefas")).fetchSemanticsNodes().isNotEmpty()}
             capture(file,label)
         }
     }

@@ -91,7 +91,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
         SectionTitle("Produções recentes")
         RemoteList(emptyMessage="Nenhuma tarefa de produção.",load=api::jobs, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
             val name=(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
-            StudioRow(statusLabel(job.status),listOfNotNull(name.takeIf{it.isNotBlank()},stageLabel(job.stage)).joinToString(" / "),onClick={selected=job.id})
+            ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),job.stage,onClick={selected=job.id})
         }
     } else {
         TextButton(onClick={selected=null}) { Text("Voltar às tarefas") }
@@ -100,7 +100,8 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             var confirm by remember { mutableStateOf(false) }
             var busy by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf<String?>(null) }
-            Text(statusLabel(job.status),style=MaterialTheme.typography.titleLarge)
+            Text((job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),style=MaterialTheme.typography.headlineSmall)
+            Text(statusLabel(job.status),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
             StudioTimeline(job.stage)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(job.errorCode!=null) Text("A etapa foi interrompida. Verifique o provedor ou retome a tarefa.",color=MaterialTheme.colorScheme.error)
@@ -239,13 +240,17 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
     var message by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(name,style=MaterialTheme.typography.titleLarge)
-            Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"})
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.small,modifier=Modifier.size(44.dp)) {
+                    Box(contentAlignment=Alignment.Center){Text(name.take(1),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)}
+                }
+                Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
+            }
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
                 provider.rpd?.let{Text("Uso: ${provider.calls24h?:0} de $it chamadas locais/dia")}
             } else if(provider.models.isNotEmpty()) Text("${provider.models.size} modelo(s) selecionado(s)",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
             if(expanded) {
                 OutlinedTextField(keyValue,{keyValue=it},Modifier.fillMaxWidth(),
                     label={Text(if(provider.configured)"Nova chave (opcional)" else "Chave de API")},

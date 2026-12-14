@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,11 +108,12 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val expanded=maxWidth>=840.dp
+    val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if(!expanded) NavigationBar(
+            if(!expanded && !keyboardVisible) NavigationBar(
                 containerColor=MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation=0.dp,
                 windowInsets = WindowInsets.safeDrawing.only(
@@ -253,8 +255,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     }
     Page("Criar vídeo",footer=footer) {
         StudioTimeline("outline")
-        Text("Qual história você quer contar?",style=MaterialTheme.typography.displaySmall)
-        Text("Descreva a ideia. Revise o roteiro antes de produzir.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Dê vida à sua ideia",style=MaterialTheme.typography.displaySmall)
+        Text("Do roteiro ao vídeo, em três etapas.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(value=prompt,onValueChange=draft::changePrompt,modifier=Modifier.fillMaxWidth(),
             label={Text("Ideia do vídeo")},placeholder={Text("Uma estação isolada recebe um sinal misterioso…")},
             supportingText={Text("${prompt.length}/90")},minLines=3,maxLines=5,isError=prompt.length>90,shape=MaterialTheme.shapes.medium)

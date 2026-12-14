@@ -74,3 +74,23 @@ import androidx.compose.ui.tooling.preview.Preview
 @Preview(showBackground=true)
 @Preview(showBackground=true,uiMode=android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable private fun StudioComponentsPreview(){AtelierTheme{Surface{Column(Modifier.padding(20.dp)){StudioTimeline("episode");StudioRow("A estação na chuva","Storyboard pronto",onClick={});EmptyStudio("Nenhum vídeo","Crie um roteiro para começar.")}}}}
+
+@Composable internal fun ProductionCover(title:String,detail:String,stage:String?,onClick:()->Unit) {
+    val palette=MaterialTheme.colorScheme
+    Surface(color=palette.surfaceContainerHigh,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Surface(color=palette.primaryContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.width(72.dp).height(88.dp)) {
+                    Box(contentAlignment=Alignment.Center){FilmMark()}
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("PRODUÇÃO",style=MaterialTheme.typography.labelMedium,color=palette.primary)
+                    Text(title,style=MaterialTheme.typography.titleLarge,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    Text(detail,style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
+                }
+            }
+            StudioTimeline(stage)
+            Button(onClick=onClick,modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text("Abrir produção")}
+        }
+    }
+}
