@@ -5,6 +5,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -39,7 +44,7 @@ private fun safeError(e: Exception) = when((e as? ApiFailure)?.status) {
 }
 @Composable
 internal fun ProjectList(api: ProductionRepository) {
-    var selected by remember { mutableStateOf<Long?>(null) }
+    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val id=selected
     if(id==null) {
         RemoteList(emptyMessage="Nenhum projeto salvo.",load=api::projects) { project,_ ->
@@ -49,7 +54,7 @@ internal fun ProjectList(api: ProductionRepository) {
         }
     } else {
         TextButton(onClick={selected=null}) { Text("Voltar aos projetos") }
-        RemoteList(emptyMessage="Projeto indisponível.",load={listOf(api.project(id))}) { project,_ ->
+        key(id) { RemoteList(emptyMessage="Projeto indisponível.",load={listOf(api.project(id))}) { project,_ ->
             Text(project.title,style=MaterialTheme.typography.titleLarge)
             val board=project.storyboard
             val scenes=board["scenes"] as? JsonArray
@@ -69,26 +74,26 @@ internal fun ProjectList(api: ProductionRepository) {
                 }
             }
             Text("A renderização nativa deste storyboard ainda não está disponível.")
-        }
+        } }
     }
 }
 
 @Composable
 internal fun JobList(api: ProductionRepository) {
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val id=selected
     if(id==null) {
         Text("As tarefas remotas continuam no servidor quando você sai do aplicativo.",style=MaterialTheme.typography.bodyMedium)
-        RemoteList(emptyMessage="Nenhuma tarefa de produção.",load=api::jobs) { job,_ ->
+        RemoteList(emptyMessage="Nenhuma tarefa de produção.",load=api::jobs, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
             OutlinedCard(onClick={selected=job.id},modifier=Modifier.fillMaxWidth()) {
                 ListItem(headlineContent={Text(statusLabel(job.status))},
-                    supportingContent={Text((job.model?:job.provider)+" · "+job.id.take(8))},
+                    supportingContent={Text(listOfNotNull(stageLabel(job.stage), job.model ?: job.provider, job.id.take(8)).joinToString(" · "))},
                     trailingContent={Text("›")})
             }
         }
     } else {
         TextButton(onClick={selected=null}) { Text("Voltar às tarefas") }
-        RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}) { job,refresh ->
+        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } }) { job,refresh ->
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
             var busy by remember { mutableStateOf(false) }
@@ -111,7 +116,8 @@ internal fun JobList(api: ProductionRepository) {
                     }
                 }){Text("Cancelar tarefa")}},
                 dismissButton={TextButton(onClick={confirm=false}){Text("Manter")}})
-            val production=job.result?.get("production") as? JsonObject
+            val result = job.result
+            val production = result?.get("production") as? JsonObject
             if(production!=null) {
                 Text(production.string("title").ifBlank{"Resultado da etapa"},style=MaterialTheme.typography.titleMedium)
                 val episodes=production["episodes"] as? JsonArray
@@ -122,15 +128,47 @@ internal fun JobList(api: ProductionRepository) {
                             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text("Episódio "+(i+1)+" · "+ep.string("title"),style=MaterialTheme.typography.titleMedium)
                                 Text(ep.string("script"))
+                                val requestContext = result?.get("request_context") as? JsonObject
+                                if (requestContext != null && job.status == "succeeded" && job.stage == "outline") {
+                                    val request = episodeRequest(requestContext, production, i, episodes.size)
+                                    if (request != null) {
+                                        OutlinedButton(enabled = !busy, onClick = {
+                                            busy = true
+                                            message = null
+                                            scope.launch {
+                                                try {
+                                                    val capability = api.capabilities()
+                                                    check(capability.budgetUsd == 0 && request.target in capability.targets)
+                                                    val next = api.submit(request)
+                                                    message = "Storyboard na fila · ${next.id.take(8)}"
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    message = safeError(e)
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        }) { Text("Gerar storyboard") }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if(episodes!=null)Text("Planejamento recuperado. Cenas e renderização são etapas distintas.")
+                val scenes = production["scenes"] as? JsonArray
+                scenes?.forEachIndexed { index, scene ->
+                    val shots = (scene as? JsonObject)?.get("shots") as? JsonArray
+                    Text("Cena ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                    shots?.forEach { shot ->
+                        (shot as? JsonObject)?.string("line")
+                            ?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    }
+                }
             }
             if(busy)CircularProgressIndicator()
             message?.let{Text(it)}
-        }
+        } }
     }
 }
 
@@ -138,7 +176,7 @@ internal fun JobList(api: ProductionRepository) {
 internal fun ProviderList(api: ProductionRepository) {
     Text("Utilize somente credenciais da sua conta e modelos gratuitos. Nunca compartilhe senhas ou chaves.",style=MaterialTheme.typography.bodyMedium)
     RemoteList(emptyMessage="Nenhum provedor disponível.",load={api.providers().providers}) { provider,refresh ->
-        key(provider.id) { ProviderEditor(api,provider,refresh) }
+        key(provider) { ProviderEditor(api,provider,refresh) }
     }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -155,7 +193,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
     var models by remember{mutableStateOf(provider.models.toSet())}
     var enabled by remember{mutableStateOf(provider.enabled)}
     var attested by remember{mutableStateOf(provider.free_attested)}
-    var trial by remember{mutableStateOf("")}
+    var trial by remember{mutableStateOf(provider.trial_until.orEmpty())}
     var busy by remember{mutableStateOf(false)}
     var remove by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
@@ -167,7 +205,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
             provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
             provider.rpd?.let{Text("Limite diário: $it chamadas")}
             provider.models.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
-            TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy){Text(if(expanded)"Fechar" else "Configurar")}
+            TextButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
             if(expanded) {
                 OutlinedTextField(keyValue,{keyValue=it},Modifier.fillMaxWidth(),
                     label={Text(if(provider.configured)"Nova chave (opcional)" else "Chave de API")},
@@ -193,11 +231,11 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                     Checkbox(attested,onCheckedChange=null);Text("Confirmo que a conta está limitada ao uso gratuito.")
                 }
                 if(provider.id=="cerebras")OutlinedTextField(trial,{trial=it},Modifier.fillMaxWidth(),
-                    label={Text("Validade gratuita (AAAA-MM-DD)")},singleLine=true)
-                Button(enabled=!busy&&(!enabled||attested&&models.isNotEmpty())&&(provider.configured||keyValue.isNotBlank()),
+                    label={Text("Validade gratuita (com fuso horário)")}, supportingText={Text("Ex.: 2027-01-15T00:00:00Z")},singleLine=true)
+                Button(enabled=!busy&&(!enabled||attested&&models.isNotEmpty()&&(provider.id!="cerebras"||validTrial(trial)))&&(provider.configured||keyValue.isNotBlank()),
                     onClick={
                         val config=ProviderConfig(key=keyValue,models=models.toList(),enabled=enabled,free_attested=attested,
-                            trial_until=trial.takeIf{it.isNotBlank()},rpm=provider.rpm?:5,rpd=provider.rpd?:20)
+                            trial_until=trial.trim().takeIf{it.isNotBlank()},rpm=provider.rpm?:5,rpd=provider.rpd?:20)
                         keyValue="";busy=true;message=null
                         scope.launch{
                             try{api.configure(provider.id,config);expanded=false;refresh()}
@@ -224,27 +262,83 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
             }
         }){Text("Remover")}},dismissButton={TextButton(onClick={remove=false}){Text("Voltar")}})
 }
+private fun episodeRequest(
+    context: JsonObject, outline: JsonObject, episode: Int, parts: Int
+): ProductionRequest? {
+    val duration = context.string("duration").toIntOrNull()?.takeIf { it in 15..90 } ?: return null
+    val theme = context.string("theme").takeIf { it.isNotBlank() && it.length <= 90 } ?: return null
+    val category = context.string("category").takeIf { it.isNotBlank() } ?: return null
+    val narrator = outline.string("narratorVoice").takeIf { it.isNotBlank() } ?: return null
+    val world = outline.string("world").takeIf { it.isNotBlank() } ?: return null
+    val genre = outline.string("genre").takeIf { it.isNotBlank() } ?: return null
+    if (parts !in 1..8 || episode !in 0 until parts) return null
+    return ProductionRequest(
+        operation = "episode", category = category, theme = theme, parts = parts,
+        target = context.string("target").ifBlank { "auto" }, duration = duration,
+        narrator = narrator, world = world, genre = genre, outline = outline, episode = episode
+    )
+}
+
+private fun validTrial(value: String): Boolean =
+    runCatching { java.time.OffsetDateTime.parse(value.trim()).toInstant().isAfter(java.time.Instant.now()) }
+        .getOrDefault(false)
+
+private fun stageLabel(stage: String?) = when (stage) {
+    "idea" -> "Ideia"
+    "outline" -> "Roteiro"
+    "episode" -> "Storyboard"
+    "scene" -> "Cena"
+    "storyboard" -> "Storyboard"
+    else -> null
+}
+
 @Composable
-private fun <T> RemoteList(emptyMessage:String,load:suspend()->List<T>,row:@Composable (T,()->Unit)->Unit) {
-    var attempt by remember{mutableIntStateOf(0)}
+private fun <T> RemoteList(
+    emptyMessage: String,
+    load: suspend () -> List<T>,
+    follow: ((List<T>) -> Boolean)? = null,
+    row: @Composable (T, () -> Unit) -> Unit
+) {
+    val owner = LocalLifecycleOwner.current
     val latestLoad by rememberUpdatedState(load)
-    var result by remember{mutableStateOf<Result<List<T>>?>(null)}
-    LaunchedEffect(attempt){
-        result=null
-        try{result=Result.success(latestLoad())}
-        catch(e:CancellationException){throw e}
-        catch(e:Exception){result=Result.failure(e)}
+    val latestFollow by rememberUpdatedState(follow)
+    var attempt by remember { mutableIntStateOf(0) }
+    var items by remember { mutableStateOf<List<T>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(owner, attempt) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            do {
+                loading = true
+                try {
+                    items = latestLoad()
+                    failed = false
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                } finally {
+                    loading = false
+                }
+                val shouldFollow = latestFollow?.let { check -> items?.let(check) ?: failed } ?: false
+                if (shouldFollow) delay(if (failed) 15_000 else 5_000)
+            } while (shouldFollow)
+        }
     }
-    val current=result
-    if(current?.isSuccess==true)TextButton(onClick={attempt++}){Text("Atualizar lista")}
-    when{
-        current==null->CircularProgressIndicator()
-        current.isFailure->{
-            Text("Falha ao carregar. Confira a conexão e a sessão.")
-            OutlinedButton(onClick={attempt++},modifier=Modifier.fillMaxWidth()){Text("Tentar novamente")}
+    val current = items
+    if (current != null || failed) {
+        TextButton(onClick = { attempt++ }, enabled = !loading) {
+            Text(if (failed) "Tentar novamente" else "Atualizar lista")
         }
-        else->current.getOrThrow().let{items->
-            if(items.isEmpty())Text(emptyMessage) else items.forEach{row(it){attempt++}}
-        }
+    }
+    if (failed) Text(
+        if (current == null) "Falha ao carregar. Confira a conexão e a sessão."
+        else "Conexão indisponível. Mostrando a última consulta.",
+        color = MaterialTheme.colorScheme.error
+    )
+    if (loading && current == null) CircularProgressIndicator()
+    current?.let { list ->
+        if (list.isEmpty()) Text(emptyMessage)
+        else list.forEach { row(it) { attempt++ } }
     }
 }

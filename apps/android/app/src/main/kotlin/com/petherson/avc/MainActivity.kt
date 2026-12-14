@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.navigation.NavController
 import com.petherson.avc.platform.CaptureWindow
 import com.petherson.avc.platform.LocalPreferences
@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.petherson.avc.contracts.Account
 import com.petherson.avc.contracts.ProductionRepository
 
 class MainActivity : ComponentActivity() {
@@ -74,10 +75,10 @@ private val sections = listOf(
 )
 
 @Composable
-internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null) {
+internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null) {
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
-    val activity = LocalContext.current as? MainActivity
+    val activity = LocalActivity.current as? MainActivity
     DisposableEffect(nav, activity) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
             // Only non-credential destinations permit the owner's explicit opt-in.
@@ -89,6 +90,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
     Scaffold(
+        modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar(
@@ -124,6 +126,8 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 Page("Estúdio") {
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
                     else JobList(api)
+                    HorizontalDivider()
+                    LocalVideoPanel()
                 }
             }
             composable(Tab.Projects.route) {
@@ -145,6 +149,13 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                     Page(title) {
                         TextButton(onClick = { nav.popBackStack() }) { Text("Voltar para Minha conta") }
                         when {
+                            index == 0 && account != null -> {
+                                ListItem(headlineContent = { Text(account.displayName ?: account.username) },
+                                    supportingContent = { Text(account.username) })
+                                account.email?.let { email ->
+                                    ListItem(headlineContent = { Text("E-mail") }, supportingContent = { Text(email) })
+                                }
+                            }
                             index == 2 && api != null -> ProviderList(api)
                             index == 5 -> PrivacySettings()
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
@@ -173,6 +184,7 @@ internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val prompt by draft.prompt.collectAsStateWithLifecycle()
@@ -180,13 +192,12 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val parts by draft.parts.collectAsStateWithLifecycle()
     val style by draft.style.collectAsStateWithLifecycle()
     Page("Criar vídeo") {
-        Text("Da ideia ao roteiro", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Defina a narrativa e envie o planejamento para o estúdio. A renderização será uma etapa separada.", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(
             value = prompt,
             onValueChange = draft::changePrompt,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Ideia do vídeo") },
+            supportingText = { Text("${prompt.length}/90") },
             minLines = 3
         )
         Surface(
@@ -194,15 +205,17 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
             color = MaterialTheme.colorScheme.surfaceContainer,
             tonalElevation = LayoutTokens.panelElevation
         ) {
-            Column(Modifier.fillMaxWidth().padding(LayoutTokens.section)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Duração", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                listOf(30, 60, 90).forEach { option ->
-                    FilterChip(
-                        selected = duration == option,
-                        onClick = { draft.changeDuration(option) },
-                        label = { Text("$option segundos") },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 60, 90).forEach { option ->
+                        FilterChip(
+                            selected = duration == option,
+                            onClick = { draft.changeDuration(option) },
+                            label = { Text("$option segundos") },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
                 }
                 Text("Partes", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,13 +224,15 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
                     TextButton(onClick = { draft.changeParts(parts + 1) }, enabled = parts < 8) { Text("Aumentar") }
                 }
                 Text("Estilo", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                listOf("Documentário", "Suspense", "Aventura").forEach { option ->
-                    FilterChip(
-                        selected = style == option,
-                        onClick = { draft.changeStyle(option) },
-                        label = { Text(option) },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Documentário", "Suspense", "Aventura").forEach { option ->
+                        FilterChip(
+                            selected = style == option,
+                            onClick = { draft.changeStyle(option) },
+                            label = { Text(option) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
                 }
             }
         }

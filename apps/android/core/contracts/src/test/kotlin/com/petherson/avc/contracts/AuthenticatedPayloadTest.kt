@@ -26,4 +26,16 @@ class AuthenticatedPayloadTest {
         assertTrue(payload.keys.containsAll(listOf("theme", "parts", "genre", "duration", "target")))
         assertFalse(payload.keys.any { it in setOf("token", "password", "episode", "board", "outline") })
     }
+
+    @Test fun jobsAndProvidersPreserveServerMetadata() {
+        val job = json.decodeFromString<JobSnapshot>(
+            """{"id":"fixture","provider":"multi","status":"cancel_requested","stage":"episode"}"""
+        )
+        assertEquals("episode", job.stage)
+        assertFalse(job.terminal)
+        val provider = json.decodeFromString<ProviderState>(
+            """{"id":"cerebras","trial_until":"2027-01-15T00:00:00Z","configured":true}"""
+        )
+        assertEquals("2027-01-15T00:00:00Z", provider.trial_until)
+    }
 }

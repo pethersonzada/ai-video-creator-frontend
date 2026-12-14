@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 }
 @Serializable data class JobSnapshot(val id: String, val provider: String, val model: String? = null,
     val status: String, val errorCode: String? = null, val createdAt: String? = null,
-    val updatedAt: String? = null, val result: JsonObject? = null) {
+    val updatedAt: String? = null, val result: JsonObject? = null, val stage: String? = null) {
     val terminal: Boolean get() = status in setOf("succeeded", "failed", "cancelled", "interrupted")
     override fun toString() = "JobSnapshot(status=" + status + ")"
 }
@@ -39,7 +39,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProviderState(val id: String, val allowed_models: List<String> = emptyList(),
     val configured: Boolean = false, val enabled: Boolean = false, val models: List<String> = emptyList(),
     val free_attested: Boolean = false, val reason: String? = null, val rpm: Int? = null,
-    val rpd: Int? = null, val calls24h: Int? = null, val blocked_until: String? = null)
+    val rpd: Int? = null, val calls24h: Int? = null, val blocked_until: String? = null, val trial_until: String? = null)
 @Serializable data class ProviderCatalog(val budget_usd: Int, val providers: List<ProviderState>)
 sealed interface SessionState {
     data object SignedOut : SessionState

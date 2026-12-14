@@ -105,7 +105,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
     when (val current = state) {
         is SessionState.SignedIn -> key(current.account.accountId) {
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
-            NativeUi(draft = draft, api = session.api, onLogout = { draft.stopSubmission(); session.logout() })
+            NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() })
         }
         else -> Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
