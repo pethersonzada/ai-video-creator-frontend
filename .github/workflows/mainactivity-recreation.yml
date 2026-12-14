@@ -101,13 +101,34 @@ jobs:
           adb install "$app"
           adb install "$tests"
           if [ "${{ inputs.check-preview-isolation }}" = true ]; then
-            timeout 180 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
-            grep -F "OK (1 test)" native-evidence/preview-isolation.txt
-            ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            echo 'airplane_mode=1' > native-evidence/demo-network.txt
+            demo_stop="$RUNNER_TEMP/avc-demo-record-stop"
+            rm -f "$demo_stop"
+            bash infra/ci/record-segments.sh native-evidence/offline-demo-segments "$demo_stop" >native-evidence/offline-demo-recording.log 2>&1 &
+            demo_recorder=$!
+            set +e
+            timeout 240 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
+            demo_status=${PIPESTATUS[0]}
+            set -e
+            touch "$demo_stop"
+            wait "$demo_recorder" || true
             adb shell run-as com.petherson.avc.nativepreview ls files | tr -d '\r' | grep '^demo-' | while read -r name; do
               adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
-            done
+            done || true
+            adb shell cmd connectivity airplane-mode disable
+            adb shell svc wifi enable
+            adb shell svc data enable
+            test "$demo_status" = 0
+            grep -F "OK (1 test)" native-evidence/preview-isolation.txt
+            ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
             grep -Fx 'offline_demo=PASS' native-evidence/demo-result.txt
+            grep -Fx 'sample_export=PASS' native-evidence/demo-result.txt
+            grep -Fx 'sample_share_intent=PASS' native-evidence/demo-result.txt
+            echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  native-evidence/demo-exported.mp4' | sha256sum -c -
           fi
           export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
           export BYOK_MASTER_KEY="$(openssl rand -base64 32)"

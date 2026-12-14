@@ -1,5 +1,8 @@
 package com.petherson.avc
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.*
@@ -64,9 +67,41 @@ class PreviewIsolationTest {
             compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasContentDescription("Pausar")).fetchSemanticsNodes().isNotEmpty()}
             capture("sample-playing")
             compose.onNodeWithContentDescription("Pausar").performClick()
-            compose.onNodeWithText("Exportar MP4").assertIsEnabled()
-            compose.onNodeWithText("Compartilhar MP4").performScrollTo().assertIsEnabled()
-            File(context.filesDir,"demo-result.txt").writeText("offline_demo=PASS\nphysical_review=PASS\nreview_after_recreation=PASS\nlocal_storyboard=PASS\nnew_video_not_claimed=PASS\nsample_playback=PASS\nexport_control=PASS\n")
+            val export=File(context.cacheDir,"avc-preview/demo-export.mp4").apply{parentFile?.mkdirs();writeBytes(byteArrayOf())}
+            val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".media",export)
+            val monitor=object:Instrumentation.ActivityMonitor(){
+                override fun onStartActivity(intent:Intent):Instrumentation.ActivityResult? =
+                    if(intent.action==Intent.ACTION_CREATE_DOCUMENT)Instrumentation.ActivityResult(Activity.RESULT_OK,Intent().setData(uri)) else null
+            }
+            instrumentation.addMonitor(monitor)
+            try{
+                compose.onNodeWithText("Exportar MP4").assertIsEnabled().performTouchInput{click()}
+                waitText("MP4 exportado.",60000)
+                val hash=java.security.MessageDigest.getInstance("SHA-256").digest(export.readBytes()).joinToString(""){"%02x".format(it)}
+                assertEquals("bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422",hash)
+                export.copyTo(File(context.filesDir,"demo-exported.mp4"),overwrite=true)
+                capture("export")
+            }finally{instrumentation.removeMonitor(monitor);export.delete()}
+            val chooser=java.util.concurrent.atomic.AtomicReference<Intent?>()
+            val shareMonitor=object:Instrumentation.ActivityMonitor(){
+                override fun onStartActivity(intent:Intent):Instrumentation.ActivityResult?{
+                    if(intent.action!=Intent.ACTION_CHOOSER)return null
+                    @Suppress("DEPRECATION") val inner=intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                    chooser.set(inner)
+                    return Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null)
+                }
+            }
+            instrumentation.addMonitor(shareMonitor)
+            try{
+                compose.onNodeWithText("Compartilhar MP4").performScrollTo().assertIsEnabled().performTouchInput{click()}
+                compose.waitUntil(timeoutMillis=10000){chooser.get()!=null}
+                val share=checkNotNull(chooser.get())
+                assertEquals(Intent.ACTION_SEND,share.action);assertEquals("video/mp4",share.type)
+                assertEquals("content",share.clipData!!.getItemAt(0).uri.scheme)
+                assertTrue(share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
+                capture("share")
+            }finally{instrumentation.removeMonitor(shareMonitor)}
+            File(context.filesDir,"demo-result.txt").writeText("offline_demo=PASS\nphysical_review=PASS\nreview_after_recreation=PASS\nlocal_storyboard=PASS\nnew_video_not_claimed=PASS\nsample_playback=PASS\nsample_export=PASS\nsample_share_intent=PASS\n")
         }
     }
 }

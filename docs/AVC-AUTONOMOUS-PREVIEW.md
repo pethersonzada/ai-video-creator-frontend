@@ -1,0 +1,9 @@
+# Prévia autônoma (debug, sem publicação)
+
+Instalação: APK assinado exclusivamente com chave debug, pacote com.petherson.avc.nativepreview, separado de com.petherson.avc. Não desinstale nem substitua a versão estável ou APK32. Se uma versão preview antiga usar outra chave debug, não force downgrade nem apague dados sem decisão do proprietário.
+
+Sem ci-ca.pem/ci-invite a MainActivity abre diretamente a demonstração local. Não solicita cadastro, token ou credencial. Mantenha o aparelho em modo avião se desejar: todos os dados do roteiro simulado, storyboard e biblioteca são locais. A faixa permanente identifica a simulação. O fluxo de criação usa texto determinístico e divisão de frases, não IA. Nenhum vídeo é gerado a partir das alterações. O projeto Exemplo · Sinal no farol contém o MP4 anterior, produzido pelo Ateliê/Kokoro e validado. A reprodução, exportação e o compartilhamento do exemplo usam o player e os controles reais. As legendas correspondentes são preservadas no pacote; não se promete uma nova geração ou sincronização com o roteiro editado.
+
+O caminho de teste com CA local e convite descartáveis continua separado; valida certificado e hostname. Não acesse servidor estável, Google, notificações remotas ou atualizador pela demonstração. Não use credenciais reais. A prévia não é autorização de publicação.
+
+Assets debug: board.json (49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83), sample.mp4 (bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422), sample.srt (a6852facbb94b04a3ff1879fa05aee913b202b7582bb43d6e4e23673a392b1ab). O workflow verifica esses hashes e inclui os arquivos em apps/android/app/src/debug/assets/demo. Para reconstruir após a expiração dos artefatos CI, restaure os três arquivos verificados do arquivo de evidências preservado; não substitua por mídia arbitrária. Nenhum asset de demonstração vai ao APK release.
