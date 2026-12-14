@@ -31,7 +31,7 @@ internal fun JobList(api: ProductionRepository) {
         }
         ListItem(
             headlineContent = { Text(phase) },
-            supportingContent = { Text(job.model ?: job.provider) }
+            supportingContent = { Text("${job.model ?: job.provider} · ${job.id.take(8)}") }
         )
         HorizontalDivider()
     }

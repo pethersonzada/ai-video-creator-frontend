@@ -85,7 +85,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             enterTransition = { fadeIn(tween(LayoutTokens.routeTransitionMillis)) },
             exitTransition = { fadeOut(tween(LayoutTokens.routeTransitionMillis)) }
         ) {
-            composable(Tab.Create.route) { CreateScreen(draft) }
+            composable(Tab.Create.route) { CreateScreen(draft, api) }
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
@@ -135,7 +135,7 @@ internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun CreateScreen(draft: DraftViewModel) {
+private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val prompt by draft.prompt.collectAsStateWithLifecycle()
     val duration by draft.duration.collectAsStateWithLifecycle()
     val parts by draft.parts.collectAsStateWithLifecycle()
@@ -180,6 +180,16 @@ private fun CreateScreen(draft: DraftViewModel) {
                 }
             }
         }
-        Text("A geração de roteiro depende da conexão com o serviço de produção.")
+        if (api != null) {
+            val busy by draft.busy.collectAsStateWithLifecycle()
+            val feedback by draft.message.collectAsStateWithLifecycle()
+            if (prompt.trim().length > 90) Text("Resuma a ideia em até 90 caracteres.")
+            Button(
+                onClick = { draft.submit(api) },
+                enabled = !busy && prompt.trim().length in 1..90,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Enviando…" else "Gerar roteiro") }
+            feedback?.let { Text(it) }
+        }
     }
 }

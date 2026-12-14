@@ -2,6 +2,13 @@ package com.petherson.avc
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.petherson.avc.contracts.ProductionRepository
+import com.petherson.avc.contracts.ProductionRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel() {
     val prompt = state.getStateFlow("prompt", "")
@@ -13,4 +20,52 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
     fun changeDuration(value: Int) { state["duration"] = value }
     fun changeParts(value: Int) { state["parts"] = value.coerceIn(1, 5) }
     fun changeStyle(value: String) { state["style"] = value }
+
+    private var submission: kotlinx.coroutines.Job? = null
+
+    fun stopSubmission() {
+        submission?.cancel()
+        feedback.value = null
+    }
+
+    private val sending = MutableStateFlow(false)
+    val busy = sending.asStateFlow()
+    private val feedback = MutableStateFlow<String?>(null)
+    val message = feedback.asStateFlow()
+
+    fun submit(api: ProductionRepository) {
+        val theme = prompt.value.trim()
+        if (theme.length !in 1..90 || !sending.compareAndSet(false, true)) return
+        val (category, genre) = when (style.value) {
+            "Suspense" -> "suspense" to "suspense"
+            "Aventura" -> "fantasy" to "adventure"
+            else -> "education" to "drama"
+        }
+        val request = ProductionRequest(
+            operation = "outline", theme = theme, category = category, genre = genre,
+            parts = parts.value, duration = duration.value
+        )
+        feedback.value = null
+        submission = viewModelScope.launch {
+            try {
+                val capabilities = api.capabilities()
+                feedback.value = when {
+                    capabilities.budgetUsd != 0 || request.target !in capabilities.targets ->
+                        "Geração gratuita indisponível."
+                    request.parts > capabilities.maxParts ->
+                        "Escolha até ${capabilities.maxParts} partes."
+                    else -> {
+                        val job = api.submit(request)
+                        "Roteiro enviado. Acompanhe a tarefa ${job.id.take(8)} no Estúdio."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                feedback.value = "Envio sem confirmação. Confira o Estúdio antes de tentar novamente."
+            } finally {
+                sending.value = false
+            }
+        }
+    }
 }
