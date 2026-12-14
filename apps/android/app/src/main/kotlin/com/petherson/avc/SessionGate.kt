@@ -24,6 +24,7 @@ import com.petherson.avc.contracts.SessionState
 import com.petherson.avc.platform.ApiFailure
 import com.petherson.avc.platform.SessionVault
 import com.petherson.avc.platform.Sessions
+import com.petherson.avc.platform.NativeApi
 import com.petherson.avc.platform.JobNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +34,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal class SessionViewModel(application: Application) : AndroidViewModel(application) {
-    private val sessions = Sessions(SessionVault(application))
+    private val sessions = Sessions(SessionVault(application)) { token -> NativeApi(token,application) }
     val state = sessions.state
     val api = sessions.api
+    fun productionApi(accountId:String)=sessions.scopedApi(accountId)
     private val google=GoogleAuth(application,api)
     private val googleBusy=MutableStateFlow(false)
     val googleWorking=googleBusy.asStateFlow()
@@ -143,7 +145,8 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                 }
             }
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
-            NativeUi(draft = draft, api = session.api, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = { GoogleAccountPanel(session, error, googleBusy) })
+            val productionApi=remember(session,current.account.accountId){session.productionApi(current.account.accountId)}
+            NativeUi(draft = draft, api = productionApi, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = { GoogleAccountPanel(session, error, googleBusy) })
         }
         else -> Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
