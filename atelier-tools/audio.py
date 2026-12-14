@@ -14,6 +14,7 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 from scipy import signal
+from audio_errors import AudioFailure,boundary,guarded_main
 
 RATE=48000
 FPS=30
@@ -73,26 +74,36 @@ class Voices:
             return wav.flatten()[:round(float(sec[0])*m.sample_rate)],m.sample_rate,[]
         root=self.assets/"kokoro"
         if self.kokoro is None:
+            with boundary("voice_setup"):
+                self.load_kokoro(root)
+        with boundary("voice_phonemes"):
+            phones=phonemes(text)["phonemes"]
+        with boundary("voice_tokens"):
+            tokens=["$",*(unit for unit in phones if unit in self.vocab and unit!="$"),"$"]
+            vector=np.fromfile(root/"voices"/(voice+".bin"),dtype=np.float32).reshape(-1,256)[len(tokens)-2:len(tokens)-1]
+            if len(tokens)<3 or vector.shape!=(1,256) or not np.isfinite(vector).all():raise AudioFailure("voice_tokens")
+            ids=np.array([[self.vocab[token] for token in tokens]],np.int64)
+        with boundary("voice_inference"):
+            wav,durations=self.kokoro.run(None,dict(input_ids=ids,style=vector,speed=np.array([pace],np.float32)))
+        finite_pcm(wav,"voice_infer")
+        with boundary("voice_alignment"):
+            dur=np.asarray(durations)
+            if dur.ndim!=1 or len(dur)!=len(tokens) or not np.isfinite(dur).all() or np.any(dur<0) or not np.all(dur==np.floor(dur)) or int(dur.sum())*600!=wav.size:
+                raise AudioFailure("voice_alignment","ValueError")
+            mouth=[]
+            for token,steps in zip(tokens,dur.astype(int)):
+                openness=.0 if token in "$pbm .,!?:ˈˌ" else .75 if token in "aɐɛɑɔæ" else .46 if token in "ouʊeiɪ" else .23
+                mouth.extend([openness]*steps)
+        return wav.flatten(),24000,mouth
+
+    def load_kokoro(self,root):
             graph=onnx.load(root/"onnx/model_quantized.onnx")
             name="/encoder/Gather_output_0"
             graph.graph.output.append(onnx.helper.make_tensor_value_info(name,onnx.TensorProto.INT64,["tokens"]))
             self.kokoro=session(graph.SerializeToString(),intra_threads=self.intra_threads)
             self.vocab=json.loads((root/"tokenizer.json").read_text())["model"]["vocab"]
-        phones=phonemes(text)["phonemes"]
-        tokens=["$",*(unit for unit in phones if unit in self.vocab and unit!="$"),"$"]
-        vector=np.fromfile(root/"voices"/(voice+".bin"),dtype=np.float32).reshape(-1,256)[len(tokens)-2:len(tokens)-1]
-        ids=np.array([[self.vocab[token] for token in tokens]],np.int64)
-        wav,durations=self.kokoro.run(None,dict(input_ids=ids,style=vector,speed=np.array([pace],np.float32)))
-        dur=durations.tolist()
-        if sum(dur)*600!=wav.size or len(dur)!=len(tokens):
-            raise ValueError("unexpected Kokoro alignment")
-        mouth=[]
-        for token,steps in zip(tokens,dur):
-            openness=.0 if token in "$pbm .,!?:ˈˌ" else .75 if token in "aɐɛɑɔæ" else .46 if token in "ouʊeiɪ" else .23
-            mouth.extend([openness]*steps)
-        return wav.flatten(),24000,mouth
 
-class InvalidAudio(ValueError):
+class InvalidAudio(AudioFailure):
     """Internal fixed stage; never substitute silence for bad speech."""
     def __init__(self,stage):
         self.stage=stage
@@ -107,19 +118,25 @@ def finite_pcm(data,stage):
 def speech_clip(voices,text,pace,voice,shot_index):
     for attempt in (1,2,3):
         try:
-            wav,hz,visemes=voices.infer(text,pace,voice)
+            with boundary("voice_inference"):
+                wav,hz,visemes=voices.infer(text,pace,voice)
             finite_pcm(wav,"voice_infer")
-            pcm=resample(wav,hz)
+            with boundary("voice_resample"):
+                pcm=resample(wav,hz)
             finite_pcm(pcm,"voice_resample")
-            shaped,level=loudnorm(pcm,lufs=-19,peak=.64)
+            with boundary("voice_normalize"):
+                shaped,level=loudnorm(pcm,lufs=-19,peak=.64)
             if level is None or np.max(np.abs(shaped))>.64001:
                 raise InvalidAudio("voice_normalize")
             finite_pcm(shaped,"voice_normalize")
             return shaped,visemes
-        except InvalidAudio as exc:
-            print(f"AVC_AUDIO invalid_pcm stage={exc.stage} shot={shot_index} attempt={attempt}",flush=True)
-            if attempt==3:raise
-            voices.reset_after_invalid_audio()
+        except AudioFailure as exc:
+            exc.shot=shot_index;exc.attempt=attempt
+            # Retry identical narration only for numeric/inference/alignment errors.
+            if attempt==3 or exc.code in ("voice_setup","voice_phonemes","voice_tokens"):raise
+            exc.emit(retry=True)
+            with boundary("voice_setup"):
+                voices.reset_after_invalid_audio()
 
 def resample(data,rate):
     scale=math.gcd(rate,RATE)
@@ -223,7 +240,8 @@ def film(voices,source,out):
     pos=0
     rng=np.random.default_rng(31415)
     for (pcm,mouth),shot,frames in zip(audio,data["shots"],lengths):
-        ambience(shot,pos,master,rng)
+        with boundary("master_mix"):
+            ambience(shot,pos,master,rng)
         if shot["caption"]:
             first=pos+int(RATE*.18)
             last=first+len(pcm)
@@ -238,14 +256,16 @@ def film(voices,source,out):
             subtitles.append(f"{len(subtitles)+1}\n{clock(first/RATE)} --> {clock(last/RATE)}\n{title}{shot['caption']}\n")
         pos+=(frames*RATE)//FPS
     finite_pcm(master,"master_mix")
-    pcm,lufs=loudnorm(master,lufs=-16,peak=.76)
+    with boundary("master_normalize"):
+        pcm,lufs=loudnorm(master,lufs=-16,peak=.76)
     if lufs is None or np.max(np.abs(pcm))>.76001:raise InvalidAudio("master_normalize")
     out.mkdir(parents=True,exist_ok=True)
     name=out/source.stem
     name.with_suffix(".json").write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n")
     name.with_suffix(".voice.json").write_text(json.dumps(stamps,separators=(",",":")))
     name.with_suffix(".srt").write_text("\n".join(subtitles))
-    write_wave(name.with_suffix(".wav"),pcm)
+    with boundary("wave_write"):
+        write_wave(name.with_suffix(".wav"),pcm)
     print(source.stem,round(len(pcm)/RATE,3),lufs,flush=True)
 
 def compare(voices,out):
@@ -270,6 +290,8 @@ if __name__=="__main__":
     parser.add_argument("--comparison",action="store_true")
     parser.add_argument("projects",type=Path,nargs="*")
     args=parser.parse_args()
-    voices=Voices(args.assets)
-    if args.comparison:compare(voices,args.out)
-    for project in args.projects:film(voices,project,args.out)
+    def main():
+        voices=Voices(args.assets)
+        if args.comparison:compare(voices,args.out)
+        for project in args.projects:film(voices,project,args.out)
+    guarded_main(main,"voice_output")
