@@ -44,6 +44,7 @@ try{
     const timelineFile=path.join(path.dirname(project),name+'.voice.json');
     const speech=await fs.readFile(timelineFile,'utf8').then(JSON.parse).catch(()=>[]);
     const begun=performance.now();
+    console.log(`AVC_RENDER frames_start total=${plan.frames}`);
     let child,finished;
     if(!stills){
       child=spawn('ffmpeg',['-v','error','-y','-f','image2pipe','-framerate','30','-c:v','webp','-i','pipe:0',
@@ -75,6 +76,7 @@ try{
         const then=performance.now();
         if(child&&!child.stdin.write(bytes))await once(child.stdin,'drain');
         encoderDrainMs+=performance.now()-then;
+        if(metrics.length%30===0||metrics.length===frames.length)console.log(`AVC_RENDER frames_progress done=${metrics.length} total=${frames.length} elapsed_ms=${Math.round(performance.now()-begun)} drain_ms=${Math.round(encoderDrainMs)}`);
       }
       const repeat=frames[Math.floor(frames.length/3)];
       const before=(await feature(repeat)).image;
@@ -84,6 +86,7 @@ try{
     const flush=performance.now();
     if(finished)assert.equal((await finished)[0],0);
     const encoderFlushMs=performance.now()-flush;
+    console.log(`AVC_RENDER encoder_done elapsed_ms=${Math.round(encoderFlushMs)}`);
     assert.deepEqual(errors,[]);
     const elapsedMs=performance.now()-begun;
     if(!stills){
@@ -95,6 +98,7 @@ try{
       execFileSync('ffmpeg',['-v','error','-y','-i',vid+'-image.mp4',...input,'-t',String(total),
         '-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','160k','-movflags','+faststart',vid+'.mp4']);
       const muxMs=performance.now()-mux;
+      console.log(`AVC_RENDER mux_done elapsed_ms=${Math.round(muxMs)}`);
       await fs.unlink(vid+'-image.mp4');
       const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',vid+'.mp4']));
       assert.equal(Number(info.streams[0].nb_frames),plan.frames);
@@ -110,6 +114,7 @@ try{
       submitMedianMs:median(metrics.map(m=>m.submitMs)),readbackAndWebpMedianMs:median(metrics.map(m=>m.readbackMs)),
       rasterGpuMedianMs:median(metrics.map(m=>m.rasterGpuMs).filter(Number.isFinite)),contactMax:Math.max(...metrics.map(m=>m.contact)),
       callsMax:Math.max(...metrics.map(m=>m.calls)),trianglesMax:Math.max(...metrics.map(m=>m.triangles)),saved};
+    console.log(`AVC_RENDER metrics pose_ms=${Math.round(report.poseMedianMs??0)} submit_ms=${Math.round(report.submitMedianMs??0)} readback_ms=${Math.round(report.readbackAndWebpMedianMs??0)} transfer_ms=${Math.round(report.transferMs)} drain_ms=${Math.round(report.encoderDrainMs)}`);
     await fs.writeFile(vid+(stills?'-stills':'')+'-metrics.json',JSON.stringify(report,null,2));
     console.log(JSON.stringify(report));
     await page.close();
