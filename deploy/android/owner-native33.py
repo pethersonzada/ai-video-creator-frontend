@@ -140,7 +140,11 @@ def download(work,artifacts):
 
 def private_password(path,uid):
     st=path.lstat()
-    require(stat.S_ISREG(st.st_mode) and st.st_uid in (0,uid) and not st.st_mode&0o077 and 0<st.st_size<=4096,"Arquivo privado de senha inválido")
+    owners={0,uid}
+    if path==pathlib.Path("/var/lib/avc-android-release/passphrase"):
+        try:owners.add(pwd.getpwnam("avc-android-publish").pw_uid)
+        except KeyError:pass
+    require(stat.S_ISREG(st.st_mode) and st.st_uid in owners and not st.st_mode&0o077 and 0<st.st_size<=4096,"Arquivo privado de senha inválido")
     value=path.read_bytes().rstrip(b"\r\n")
     require(value and b"\0" not in value and b"\n" not in value and b"\r" not in value,"Formato inválido de senha")
     return value
@@ -185,6 +189,8 @@ def root_stage(source,home,password_path,uid):
             name=pathlib.Path(path).name
             data=(source/"scripts"/name).read_bytes();require(blob(data)==expected,"Script alterado")
             (scripts/name).write_bytes(data)
+        if password_path==pathlib.Path("/var/lib/avc-android-release/passphrase"):
+            require(password_path.is_file(),"Credencial dedicada ausente; use o caminho existente do arquivo privado, nunca o valor da senha")
         password=private_password(password_path,uid)
         sign(work,home,password)
         deploy(work,password)
@@ -272,7 +278,7 @@ def deploy(work,password):
         if not success:
             if published:atomic(manifest,oldmanifest,0o644)
             if stopped:subprocess.run(["systemctl","stop","ai-video-creator"])
-            if switched:
+            if switched or previous.exists() or previous.is_symlink():
                 if current.is_symlink() and current.resolve()==stage:current.unlink()
                 if not current.exists() and not current.is_symlink():os.rename(previous,current)
             if stopped:run("systemctl","start","ai-video-creator");ready()
@@ -291,6 +297,12 @@ def self_test():
             else:raise AssertionError("unsafe path")
         atomic(p/"file",b"test",0o600)
         require((p/"file").read_bytes()==b"test","atomic")
+        (p/"secret").write_bytes(b"fixture\n");(p/"secret").chmod(0o600)
+        require(private_password(p/"secret",os.getuid())==b"fixture","Private password read")
+        (p/"symlink").symlink_to(p/"secret")
+        try:private_password(p/"symlink",os.getuid())
+        except RuntimeError:pass
+        else:raise AssertionError("symlink password")
         z=p/"safe.zip"
         with zipfile.ZipFile(z,"w") as f:f.writestr("folder/test","OK")
         unzip(z,p/"out");require((p/"out/folder/test").read_text()=="OK","ZIP")
@@ -310,9 +322,9 @@ def main():
     self_test();artifacts=approved_artifacts()
     if sys.argv[1:]==["--check"] or not sys.argv[1:]:
         print("Somente verificação; nenhum serviço ou arquivo de produção alterado.");return
-    require(len(sys.argv)==3 and sys.argv[1]=="--apply" and sys.stdin.isatty(),"Uso após aprovação: --apply CAMINHO_ARQUIVO_PRIVADO_SENHA")
+    require(len(sys.argv) in (2,3) and sys.argv[1]=="--apply" and sys.stdin.isatty(),"Uso após aprovação: --apply [CAMINHO_ARQUIVO_PRIVADO_SENHA]")
     require(api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
-    path=pathlib.Path(sys.argv[2]).expanduser().absolute()
+    path=pathlib.Path(sys.argv[2] if len(sys.argv)==3 else "/var/lib/avc-android-release/passphrase").expanduser().absolute()
     require(path.is_absolute(),"Caminho de senha inválido")
     require(input("Após aprovação visual explícita do candidato, digite PUBLICAR-APK33-EXPERIMENTAL: ")=="PUBLICAR-APK33-EXPERIMENTAL","Sem autorização")
     root=pathlib.Path.home()/".avc-candidates";root.mkdir(mode=0o700,exist_ok=True)
