@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/GuillemRoca/agent-skills-android",
+  "commit": "68fd141eec5ad2029ae8393e510dbe46dea48c36",
+  "license": "MIT",
+  "files": [
+    {
+      "source": "skills/android-ui-engineering/SKILL.md",
+      "destination": ".agents/skills/android-ui-engineering/SKILL.md",
+      "blob": "4bed4d461abc8cd5ad7afd58b79b148cf78ddc15"
+    },
+    {
+      "source": "LICENSE",
+      "destination": ".agents/skills/android-ui-engineering/LICENSE",
+      "blob": "9bff39489c4cc2bf8f99642238366ae2adb0de1b"
+    },
+    {
+      "source": "references/android-cli-reference.md",
+      "destination": ".agents/references/android-cli-reference.md",
+      "blob": "d10e91fec65c5aaef80067e9a09ab87ee2a4bcb6"
+    },
+    {
+      "source": "references/testing-patterns.md",
+      "destination": ".agents/references/testing-patterns.md",
+      "blob": "f54d56f935e3237c2d5876d6f40310315d960a22"
+    }
+  ]
+}
