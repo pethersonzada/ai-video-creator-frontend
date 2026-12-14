@@ -356,6 +356,64 @@ def deploy(work,password):
         else:print("Backup verificado:",backup,"; código anterior:",previous,flush=True)
         lock.close()
 
+def signed_manifest(raw,certificate,expected_fingerprint):
+    require(len(raw)<=50000 and digest(certificate)==expected_fingerprint,"Certificado/manifesto de recuperação inválido")
+    envelope=json.loads(raw)
+    message=base64.b64decode(envelope["payload"],validate=True)
+    signature=base64.b64decode(envelope["signature"],validate=True)
+    require(len(message)<=24000 and len(signature)<=1024,"Manifesto excede limite")
+    with tempfile.TemporaryDirectory(prefix="avc-verify-") as td:
+        t=pathlib.Path(td)
+        (t/"payload").write_bytes(message);(t/"signature").write_bytes(signature)
+        with (t/"public.pem").open("wb") as out:run("openssl","x509","-inform","DER","-in",certificate,"-pubkey","-noout",stdout=out)
+        run("openssl","dgst","-sha256","-verify",t/"public.pem","-signature",t/"signature",t/"payload",stdout=subprocess.DEVNULL)
+    meta=json.loads(message)
+    require(meta["certificateSha256"]==expected_fingerprint and meta["packageName"]=="com.petherson.avc" and meta["channel"]=="experimental" and re.fullmatch(r"[a-f0-9]{64}",meta["sha256"]),"Identidade do manifesto inválida")
+    return meta
+
+def recover(backup,certificate):
+    require(os.geteuid()==0 and sys.stdin.isatty(),"Recuperação exige autorização local em terminal")
+    backups=pathlib.Path("/var/backups/ai-video-creator")
+    backup=backup.absolute()
+    require(backup.parent==backups and backup.name.startswith("native33-") and backup.is_dir() and not backup.is_symlink() and backup.stat().st_uid==0 and not backup.stat().st_mode&0o077,"Backup não pertence à janela revisada")
+    journal=backup/"recovery.json";prior=backup/"manifest32.json"
+    for path in (journal,prior):
+        st=path.lstat()
+        require(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o077,"Registro de recuperação inseguro")
+    meta=json.loads(journal.read_bytes())
+    require(meta["native"]==NATIVE and meta["backend"]==BACKEND and digest(prior)==meta["old_manifest_sha"],"Registro de recuperação divergente")
+    base=pathlib.Path("/opt/ai-video-creator");current=base/"current"
+    old_target=pathlib.Path(meta["old_target"]);new_target=pathlib.Path(meta["new_target"])
+    for target in (old_target,new_target):
+        require(target.parent==base and target.is_dir() and not target.is_symlink() and target.stat().st_uid==0 and not target.stat().st_mode&0o022,"Código anterior/candidato inválido")
+    require(old_target!=new_target and current.is_symlink(),"Caminho do serviço inválido")
+    docroot=pathlib.Path("/srv/avc-android-updates");manifest=docroot/"experimental/manifest.json";stable=docroot/"stable/manifest.json"
+    oldbytes=prior.read_bytes();old=signed_manifest(oldbytes,certificate,FP)
+    require(old["versionCode"]==32 and digest(docroot/"apk"/(old["sha256"]+".apk"))==old["sha256"],"APK32 imutável ausente")
+    with open("/run/lock/ai-video-ops.lock","a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        initial=current.resolve();initial_manifest=manifest.read_bytes()
+        require(initial in (old_target,new_target) and digest(manifest) in (meta["old_manifest_sha"],meta["new_manifest_sha"]),"Serviço/manifesto foram alterados depois; recuperação automática recusada")
+        require((digest(stable) if stable.is_file() else None)==meta["stable_sha"],"Canal estável foi alterado; intervenção revisada necessária")
+        require(input("Digite RECUPERAR-APK32 para restaurar somente código e manifesto, preservando banco e APKs: ")=="RECUPERAR-APK32","Recuperação não autorizada")
+        if initial==old_target and initial_manifest==oldbytes:
+            run("systemctl","start","ai-video-creator");ready()
+            print("Código e manifesto anteriores já ativos; banco intacto.");return
+        require(active(),"Fila ativa; não interromper tarefas")
+        success=False
+        try:
+            run("systemctl","stop","ai-video-creator");require(active(),"Tarefa começou durante parada")
+            durable_link(current,old_target);atomic(manifest,oldbytes,0o644)
+            run("systemctl","start","ai-video-creator");ready()
+            require(curl("/android-updates/experimental/manifest.json")==oldbytes,"Manifesto anterior não confirmado")
+            atomic(backup/"recovered",b"OK\n",0o600);success=True
+            print("Código e manifesto APK32 recuperados; banco preservado. APK33 instalado não sofre downgrade.")
+        finally:
+            if not success:
+                subprocess.run(["systemctl","stop","ai-video-creator"])
+                durable_link(current,initial);atomic(manifest,initial_manifest,0o644)
+                run("systemctl","start","ai-video-creator");ready()
+
 def self_test():
     with tempfile.TemporaryDirectory() as td:
         p=pathlib.Path(td)
@@ -382,6 +440,15 @@ def self_test():
         run(*gpg,"--symmetric","--cipher-algo","AES256","-o",p/"encrypted",p/"file",input=a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         run(*gpg,"--decrypt","-o",p/"decrypted",p/"encrypted",input=a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         require(digest(p/"file")==digest(p/"decrypted"),"Encrypted round trip")
+        # Verify the rollback manifest parser with an ephemeral certificate, never the owner's key.
+        run("openssl","req","-x509","-newkey","rsa:2048","-nodes","-subj","/CN=AVC fixture","-days","1","-keyout",p/"fixture.key","-out",p/"fixture.pem",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        run("openssl","x509","-in",p/"fixture.pem","-outform","DER","-out",p/"fixture.der")
+        fp=digest(p/"fixture.der")
+        msg=json.dumps({"certificateSha256":fp,"packageName":"com.petherson.avc","channel":"experimental","sha256":"a"*64,"versionCode":32}).encode()
+        (p/"payload").write_bytes(msg)
+        run("openssl","dgst","-sha256","-sign",p/"fixture.key","-out",p/"signature",p/"payload")
+        envelope=json.dumps({"payload":base64.b64encode(msg).decode(),"signature":base64.b64encode((p/"signature").read_bytes()).decode()}).encode()
+        require(signed_manifest(envelope,p/"fixture.der",fp)["versionCode"]==32,"Recovery manifest signature")
         z=p/"safe.zip"
         with zipfile.ZipFile(z,"w") as f:f.writestr("folder/test","OK")
         unzip(z,p/"out");require((p/"out/folder/test").read_text()=="OK","ZIP")
@@ -391,6 +458,10 @@ def main():
     os.umask(0o077)
     signal.signal(signal.SIGTERM,lambda *_:(_ for _ in ()).throw(KeyboardInterrupt()))
     if sys.argv[1:]==["--self-test"]:self_test();return
+    if len(sys.argv)==3 and sys.argv[1]=="--recover":
+        require(os.geteuid()==0 and os.environ.get("SUDO_USER"),"Recuperação exige sudo do proprietário")
+        home=pathlib.Path(pwd.getpwnam(os.environ["SUDO_USER"]).pw_dir)
+        recover(pathlib.Path(sys.argv[2]),home/".avc-android-signing/owner-cert.der");return
     if len(sys.argv)==5 and sys.argv[1]=="--root-apply":
         require(os.geteuid()==0 and os.environ.get("SUDO_USER"),"Exige sudo do proprietário")
         u=pwd.getpwnam(os.environ["SUDO_USER"])
