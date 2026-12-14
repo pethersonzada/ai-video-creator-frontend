@@ -1,5 +1,5 @@
 import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from './production-model.js';
-import {waitJob} from './multi.js';
+import {waitJob,cancelJob} from './multi.js';
 import {lookupEvidence} from './production-research.js';
 import {makeSeriesZip,MAX_SESSION_MEDIA} from './production-zip.js';
 import {openMediaLibrary} from './production-media.js';
@@ -33,7 +33,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   const status=s=>{feedback.textContent=s;};
   const actions=el('div',undefined,body);actions.className='production-actions';
   const retry=button(body,'Verificar conexão de produção',()=>connect(accountInfo));
-  const cancel=button(actions,'Cancelar tarefa',()=>controller?.abort());cancel.hidden=true;
+  const cancel=button(actions,'Cancelar tarefa',()=>cancelJob(controller));cancel.hidden=true;
   const savedIdeas=select(body,'Ideias salvas',[['','Selecione uma ideia']],'');let ideaRows=[];
   const saved=select(body,'Séries salvas',[['','Selecione uma série']],'');
   const seriesBox=el('div',undefined,body);seriesBox.hidden=true;
@@ -97,7 +97,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(controller)return;
     const gen=epoch;
     try{signed();controller=new AbortController();sync(false);await fn(controller.signal,gen);}
-    catch(e){if(gen===epoch)status(controller?.signal.aborted?'Tarefa cancelada.':e.message);}
+    catch(e){if(gen===epoch)status(e?.message||'Acompanhamento interrompido.');}
     finally{if(gen===epoch){controller=null;sync(false);}}
   }
   async function save(manifest,gen){
