@@ -1,0 +1,59 @@
+{
+  "repository": "https://github.com/anhvt52/jetpack-compose-skills",
+  "commit": "6d86fdc95d2b7ffcbd48d4c1c628a1c69f781648",
+  "license": "MIT",
+  "files": [
+    {
+      "source": "modern-jetpack-compose/SKILL.md",
+      "blob": "902dff7ac94e90e1087ebb71e5f2b7a0e01418ea"
+    },
+    {
+      "source": "LICENSE",
+      "blob": "a425f3c445165466413fb6f8f69fef240e34c5a0"
+    },
+    {
+      "source": "modern-jetpack-compose/references/accessibility.md",
+      "blob": "aeda07e33c7505c96d1ee5534dfec95a45f87713"
+    },
+    {
+      "source": "modern-jetpack-compose/references/api.md",
+      "blob": "0023e8337eef51e5e7fe3ec17ad59e7402d76ddf"
+    },
+    {
+      "source": "modern-jetpack-compose/references/composables.md",
+      "blob": "323ab3e0d3a73466f5fd92d9bdacb2c32a36ba48"
+    },
+    {
+      "source": "modern-jetpack-compose/references/design.md",
+      "blob": "0da27be3a252ca420ce25fec5bbc43be05af9e51"
+    },
+    {
+      "source": "modern-jetpack-compose/references/effects.md",
+      "blob": "a0af4bafeb9132aae7b6b211a9efffb0230b4f07"
+    },
+    {
+      "source": "modern-jetpack-compose/references/hygiene.md",
+      "blob": "3de39638828fe0dd2d7380c894e23f45c7bb567e"
+    },
+    {
+      "source": "modern-jetpack-compose/references/kotlin.md",
+      "blob": "b03fd435de778271d7a452048e6f92c313a97db0"
+    },
+    {
+      "source": "modern-jetpack-compose/references/navigation.md",
+      "blob": "c63ef707c12d9216af0c45ee1d1bed3e0dd34313"
+    },
+    {
+      "source": "modern-jetpack-compose/references/performance.md",
+      "blob": "15a754d21d2d976cffbb0d810826b03bf1cc9b78"
+    },
+    {
+      "source": "modern-jetpack-compose/references/recomposition.md",
+      "blob": "8652b70c459296e3004ec9c02dad5df188d34799"
+    },
+    {
+      "source": "modern-jetpack-compose/references/state.md",
+      "blob": "c0a8fa3f88e883fb16fad96ab70dc208e4121e35"
+    }
+  ]
+}
