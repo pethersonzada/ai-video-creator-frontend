@@ -1,6 +1,7 @@
 """CI only. Actual API + PostgreSQL + real media worker; ONLY external provider transport is simulated."""
 import os, sys, json, time, threading, pathlib, secrets, base64, hashlib
 import psycopg, httpx, uvicorn
+from starlette.responses import Response
 from unittest.mock import patch
 from pathlib import Path
 from copy import deepcopy
@@ -70,7 +71,18 @@ async def safe_trace(request,call_next):
     start=time.monotonic()
     response=await call_next(request)
     # no query, header, request body or response payload logging
-    print(f"{request.method} {request.url.path} {response.status_code} {round((time.monotonic()-start)*1000)}ms",flush=True)
+    path=request.url.path
+    if path.startswith("/api/jobs/by-idempotency/"):path="/api/jobs/by-idempotency/[redacted]"
+    print(f"{request.method} {path} {response.status_code} {round((time.monotonic()-start)*1000)}ms",flush=True)
+    # CI-only fault injection after the real committed POST. No production adapter is changed.
+    if request.method=="POST" and path=="/api/production/jobs" and response.status_code==202:
+        fault=request.headers.get("Idempotency-Key")
+        if fault=="00000000-0000-4000-8000-000000000042":
+            print("recovery_fixture=malformed_confirmation_after_commit",flush=True)
+            return Response(content="{",status_code=202,media_type="application/json")
+        if fault=="00000000-0000-4000-8000-000000000043":
+            print("recovery_fixture=lost_confirmation_after_commit",flush=True)
+            return Response(content="{}",status_code=503,media_type="application/json")
     return response
 with patch.object(app,"Orchestrator",side_effect=lambda store:Orchestrator(store,httpx.MockTransport(transport))):
     uvicorn.run(app.app,host="127.0.0.1",port=8443,ssl_keyfile=os.environ["CI_TLS_KEY"],ssl_certfile=os.environ["CI_TLS_CERT"],access_log=False)
