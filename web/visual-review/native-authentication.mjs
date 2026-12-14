@@ -122,7 +122,7 @@ try{
  await page.getByRole('button',{name:'Todas as configurações'}).click();
  await page.locator('.avc-settings-nav').getByRole('button',{name:/Provedores/}).click();
  const integration=page.locator('.avc-integration').filter({hasText:'Groq'});
- await integration.locator('summary').click();
+ await integration.locator(':scope > summary').click();
  const apiKey=page.getByLabel('Chave de API de groq');
  await apiKey.waitFor();
  assert.equal(await apiKey.getAttribute('readonly'),'');
