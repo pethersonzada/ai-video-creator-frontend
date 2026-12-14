@@ -126,7 +126,12 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
             if(token!=sessionToken())throw ApiFailure(401)
             return value
         } catch(e:ApiFailure) {
-            if(e.status==404)return null
+            if(e.status==404){
+                // Older backends also return 404 for an unknown route. Never turn that into permission to POST.
+                val caps=json.decodeFromString<ProductionCapabilities>(request("/api/production/capabilities",expectedToken=token))
+                if(caps.taskRecovery?.idempotencyLookup!=true)throw RecoveryUnavailable()
+                return null
+            }
             throw e
         }
     }
