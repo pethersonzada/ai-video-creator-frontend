@@ -29,6 +29,22 @@ class Sessions(private val vault: SessionVault) : SessionRepository {
             throw e
         }
     }
+    suspend fun acceptGoogle(value:String,remember:Boolean)=lock.withLock {
+        check(token==null)
+        require(value.matches(Regex("[A-Za-z0-9_-]{32,128}")))
+        mutable.value=SessionState.Checking
+        try {
+            withContext(Dispatchers.IO) { vault.clear() }
+            token=value
+            val account=api.account()
+            if(remember)withContext(Dispatchers.IO){vault.save(value)}
+            mutable.value=SessionState.SignedIn(account)
+        } catch(e:Exception) {
+            token=null
+            mutable.value=SessionState.SignedOut
+            throw e
+        }
+    }
     override suspend fun restore() = lock.withLock {
         if (token != null) return@withLock
         mutable.value = SessionState.Checking

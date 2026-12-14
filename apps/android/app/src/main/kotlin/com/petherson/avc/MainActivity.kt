@@ -1,6 +1,8 @@
 package com.petherson.avc
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.activity.viewModels
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +35,15 @@ import com.petherson.avc.contracts.ProductionRepository
 
 class MainActivity : ComponentActivity() {
     internal lateinit var capture: CaptureWindow
+    private val session:SessionViewModel by viewModels()
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);handleReturn(intent)}
+    private fun handleReturn(intent:Intent?){
+        if(intent?.action==Intent.ACTION_VIEW){
+            val uri=intent.data
+            intent.data=null // do not retain the authorization code in the activity Intent
+            if(uri!=null)session.googleReturn(uri)
+        }
+    }
     override fun onResume() { super.onResume(); capture.setForeground(true) }
     override fun onPause() { capture.setForeground(false); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,8 +55,9 @@ class MainActivity : ComponentActivity() {
             val preferences = remember { LocalPreferences(applicationContext) }
             val allowed by preferences.allowCapture.collectAsStateWithLifecycle(initialValue = false)
             SideEffect { capture.setPreference(allowed) }
-            SessionGate()
+            SessionGate(session)
         } }
+        handleReturn(intent)
     }
 }
 

@@ -4,6 +4,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -40,6 +44,8 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
                     c.outputStream.use { it.write(bytes) }
                 }
                 val status = c.responseCode
+                // Never return an in-flight response belonging to a previous account.
+                if (authenticated && token != sessionToken()) throw ApiFailure(401)
                 if (status !in 200..299) throw ApiFailure(status)
                 c.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
@@ -56,6 +62,14 @@ class NativeApi(private val sessionToken: () -> String?) : ProductionRepository 
         }
     suspend fun login(username: String, password: String): AuthResult =
         json.decodeFromString(request("/api/auth/login", json.encodeToString(LoginRequest(username, password)), false))
+    suspend fun googleEnabled(): Boolean {
+        val result=json.decodeFromString<JsonObject>(request("/api/auth/google/status",authenticated=false))
+        return (result["enabled"] as? JsonPrimitive)?.content=="true"
+    }
+    suspend fun googleStart(browser: String): JsonObject = json.decodeFromString(
+        request("/api/auth/google/start",buildJsonObject { put("browser",browser) }.toString(),false))
+    suspend fun googleFinish(browser:String,state:String,code:String): JsonObject = json.decodeFromString(
+        request("/api/auth/google/finish",buildJsonObject { put("browser",browser);put("state",state);put("code",code) }.toString(),false))
     suspend fun account(): Account = json.decodeFromString(request("/api/auth/status"))
     suspend fun logout() { request("/api/auth/logout", "{}") }
     override suspend fun capabilities(): ProductionCapabilities =
