@@ -15,7 +15,7 @@ RUNS=[
     (B,49329020947,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
 ]
 PINNED_ARTIFACTS={
-    "android":None, # Filled only from the completed reviewed native run; otherwise fail closed.
+    "android":(16776772624,"1ac80e6b1127f316394eed7b353ab687575409db46789fb8a6588031a922827f"),
     "backend":(16775088475,"17dc0c0fee75b28b2bd195a9d6f4555f3532ac370000326ceaae46fe510c7ff1")
 }
 SCRIPTS={
