@@ -52,7 +52,8 @@ import kotlinx.coroutines.launch
         catch (_: Exception) { message = "Não foi possível ler as configurações de atualização." }
     }
     settings?.let { current ->
-        Text("Versão instalada: " + current.installedName, style = MaterialTheme.typography.titleMedium)
+        Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Versão instalada",style=MaterialTheme.typography.labelLarge);Text(current.installedName,style=MaterialTheme.typography.headlineMedium)} }
+        SectionTitle("Canal de atualização")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("experimental","stable").forEach { channel ->
                 FilterChip(selected = current.channel == channel, enabled = !busy,

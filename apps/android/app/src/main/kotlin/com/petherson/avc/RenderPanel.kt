@@ -108,15 +108,21 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         }
     }
 
-    Text("Produção audiovisual", style = MaterialTheme.typography.titleLarge)
-    Text("Narração original, animação e exportação em 720p.", style = MaterialTheme.typography.bodyMedium)
+    SectionTitle("Prévia e exportação")
+    val hasVideo=movie!=null || localVideo!=null
+    if(!hasVideo) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
+        Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            FilmMark();Text(if(task?.exportable==true)"Vídeo pronto para abrir" else "Prévia do vídeo",style=MaterialTheme.typography.titleMedium)
+            Text("MP4 · 720p",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     val current = task
     if (!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
     else if (current == null) {
         if (!ready && !deviceReady) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
-            Text("A voz original e a animação são processadas no navegador do celular. Mantenha a página aberta. O roteiro permanece salvo no AVC.", style = MaterialTheme.typography.bodyMedium)
+            Text("Gere a voz e as cenas no celular. Mantenha o navegador aberto até concluir.", style = MaterialTheme.typography.bodyMedium)
             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 message = null
@@ -138,7 +144,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 key(uri) { LocalVideoPlayer(uri) { message = "Não foi possível reproduzir o arquivo." } }
                 TextButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
             }
-            Text("O arquivo é salvo no aparelho, sem envio de mídia privada ao servidor.", style = MaterialTheme.typography.bodySmall)
+            Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (ready || !deviceReady) Button(enabled = ready && !busy, onClick = { act { renderer.submitRender(jobId) } },
             modifier = Modifier.fillMaxWidth()) { Text("Produzir vídeo no servidor") }

@@ -55,7 +55,7 @@ internal fun NotificationSettings(accountId: String, onOpenJob: (String) -> Unit
         catch (_: Exception) { message = "Não foi possível consultar as preferências." }
     }
     Text("Avisos de produção", style = MaterialTheme.typography.titleLarge)
-    Text("Receba avisos quando uma etapa terminar, falhar ou for interrompida. O Android agenda consultas em intervalos de 15 minutos ou mais.",
+    Text("Receba avisos quando suas produções terminarem ou precisarem de atenção.",
         style = MaterialTheme.typography.bodyMedium)
     settings?.let { current ->
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(current.enabled, enabled = !busy,
@@ -72,7 +72,7 @@ internal fun NotificationSettings(accountId: String, onOpenJob: (String) -> Unit
             }
             Switch(checked = current.enabled, onCheckedChange = null, enabled = !busy)
         }
-        Text("A entrega depende de rede, bateria e permissão. Após forçar a parada, reabra o aplicativo. Nenhum prompt ou segredo aparece na notificação.",
+        Text("O Android pode atrasar avisos em segundo plano. Após forçar a parada, reabra o AVC.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
         Text("Histórico de avisos", style = MaterialTheme.typography.titleMedium)
