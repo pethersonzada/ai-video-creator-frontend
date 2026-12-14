@@ -76,15 +76,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         if(!AppSessionFactory.previewReady(application)){
-            setContent{AtelierTheme{
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)){
-                    Page("Prévia isolada"){
-                        Text("Ambiente local necessário",style=MaterialTheme.typography.titleLarge)
-                        Text("Esta prévia usa somente o servidor de teste local. Configure o ambiente isolado e reabra o aplicativo.")
-                        Text("A versão instalada e o serviço de produção não serão acessados.")
-                    }
-                }
-            }}
+            setContent{AtelierTheme{AppSessionFactory.demo()}}
             return
         }
         setContent { AtelierTheme {
@@ -107,7 +99,7 @@ private val sections = listOf(
 )
 
 @Composable
-internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null, googleAccount: (@Composable () -> Unit)? = null) {
+internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null, googleAccount: (@Composable () -> Unit)? = null, demonstration:Boolean=false) {
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
@@ -147,6 +139,9 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = { if(demonstration)Surface(color=MaterialTheme.colorScheme.secondaryContainer){
+            Text("DEMONSTRAÇÃO LOCAL · dados simulados\nSem geração real ou acesso ao servidor",Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal)).padding(horizontal=16.dp,vertical=6.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSecondaryContainer)
+        } },
         bottomBar = {
             if(!expanded && !keyboardVisible && !productionRoute) Surface(color=MaterialTheme.colorScheme.background) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))){
@@ -178,7 +173,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             enterTransition = { fadeIn(tween(motionMillis(LayoutTokens.routeTransitionMillis))) },
             exitTransition = { fadeOut(tween(motionMillis(LayoutTokens.routeTransitionMillis))) }
         ) {
-            composable(Tab.Create.route) { CreateScreen(draft, api, ::openJob) }
+            composable(Tab.Create.route) { CreateScreen(draft, api, ::openJob, demonstration) }
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
                     if(api is NativeApi)PendingRecoveryPanel(api,::openJob)
@@ -258,10 +253,14 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                                     ListItem(headlineContent = { Text("E-mail") }, supportingContent = { Text(email) },leadingContent={Icon(Icons.Default.Email,null)})
                                 }
                             }
+                            index == 1 && demonstration -> Text("Sem conta ou senha real. A demonstração funciona apenas no aparelho.")
                             index == 1 -> googleAccount?.invoke()
+                            index == 2 && demonstration -> { Text("Provedores disponíveis na versão real");Text("Groq · OpenRouter · Cerebras");Text("Nenhuma credencial ou chamada de rede é usada nesta demonstração.") }
                             index == 2 && api != null -> ProviderList(api)
                             index == 5 -> AppearanceSettings()
+                            index == 4 && demonstration -> Text("Notificações remotas desativadas na demonstração.")
                             index == 4 && account != null -> NotificationSettings(account.accountId, ::openJob)
+                            index == 6 && demonstration -> Text("Canal estável inacessível pela demonstração.")
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
                             index == 3 && api != null -> UsagePanel(api)
                             index == 7 -> { FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge);Text("Estúdio audiovisual para Android");Text("Versão 33",style=MaterialTheme.typography.bodySmall) }
@@ -294,7 +293,7 @@ internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOpen:(String)->Unit) {
+private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOpen:(String)->Unit, demonstration:Boolean=false) {
     val prompt by draft.prompt.collectAsStateWithLifecycle()
     val duration by draft.duration.collectAsStateWithLifecycle()
     val parts by draft.parts.collectAsStateWithLifecycle()
@@ -317,9 +316,9 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text("Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if(demonstration)"Simulação local" else "Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
-                    Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
+                    Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else if(demonstration)"Simular roteiro" else "Gerar roteiro")
                 }
             }
         }
@@ -327,6 +326,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val focusManager=LocalFocusManager.current
     Page("Criar vídeo",footer=footer,compactHeader=true) {
         if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
+        if(demonstration)Text("Experimente editar um roteiro e revisar cenas simuladas. O MP4 de exemplo está no Estúdio; não é gerado pelo roteiro novo.",style=MaterialTheme.typography.bodyMedium)
         Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
         StudioTimeline("outline")
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
@@ -375,7 +375,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                     targets.forEach { id -> SelectionChip(selected=target==id,onClick={draft.changeTarget(id)},enabled=!busy,
                         label={Text(when(id){"auto"->"Automático";"groq"->"Groq";"openrouter"->"OpenRouter";"cerebras"->"Cerebras";else->id})}) }
                 }
-                Text("Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
+                Text(if(demonstration)"Somente simulação local, sem provedor." else "Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
             }
         }
         if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)

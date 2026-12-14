@@ -12,6 +12,7 @@ internal object AppSessionFactory {
         val invite=File(application.filesDir,"ci-invite")
         return application.packageName=="com.petherson.avc.nativepreview" && cert.isFile && invite.isFile
     }
+    @androidx.compose.runtime.Composable fun demo(){AutonomousDemo()}
     fun isolated(application:Application)=previewReady(application)
     fun create(application:Application):Sessions {
         val vault=SessionVault(application)

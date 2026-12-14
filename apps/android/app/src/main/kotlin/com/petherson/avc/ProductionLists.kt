@@ -288,7 +288,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     val editedOutline=if(changed)JsonObject(production+("episodes" to JsonArray(episodes.mapIndexed{j,v->if(j==i)JsonObject(ep+("script" to JsonPrimitive(edited.trim())))else v})))else production
                                     val request = episodeRequest(requestContext, editedOutline, i, episodes.size)
                                     if (request != null) {
-                                        Text("Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if(api is LocalDemonstrationRepository)"Cria cenas simuladas a partir do texto, sem chamadas de IA. O roteiro original fica salvo." else "Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
                                             android.util.Log.w("AVC-stage","episode_submit_clicked")
                                             busy = true
@@ -313,7 +313,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     busy = false
                                                 }
                                             }
-                                        }) { Text("Gerar storyboard") }
+                                        }) { Text(if(api is LocalDemonstrationRepository)"Simular storyboard" else "Gerar storyboard") }
                                     }
                                 }
                             }
@@ -352,7 +352,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                             }
                         }
                         val request=sceneRequest(job.directionContext,production,index)
-                        if(job.status=="succeeded"&&request!=null){
+                        if(job.status=="succeeded"&&request!=null&&api !is LocalDemonstrationRepository){
                             SceneDirectionActions(enabled=!busy){brief->
                                 busy=true;message=null
                                 scope.launch{

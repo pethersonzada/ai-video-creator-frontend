@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepository, jobId: String,onReview:(()->Unit)?=null) {
     val context = LocalContext.current
+    val demonstration=production is LocalDemonstrationRepository
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var task by remember(jobId) { mutableStateOf<RenderTask?>(null) }
@@ -122,7 +123,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     val footer=LocalProductionFooter.current
     val review by rememberUpdatedState(onReview)
     LaunchedEffect(footer,hasVideo,busy){
-        footer?.value=if(hasVideo)ExportFooter(!busy,{export.launch("video.mp4")},if(review!=null){{review?.invoke()}}else null)else null
+        footer?.value=if(hasVideo)ExportFooter(!busy,{export.launch(if(demonstration)"exemplo-avc.mp4" else "video.mp4")},if(review!=null){{review?.invoke()}}else null)else null
     }
     DisposableEffect(footer){onDispose{footer?.value=null}}
     if(!hasVideo) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
@@ -143,7 +144,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     if(queryError)Text("Não foi possível consultar o servidor. Atualize a produção; os dados exibidos podem estar desatualizados.",color=MaterialTheme.colorScheme.error)
     if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     else if (current == null) {
-        if (!ready && !deviceReady && !queryError) Text("Executor gratuito indisponível. O storyboard permanece salvo.")
+        if (!ready && !deviceReady && !queryError) Text(if(demonstration)"Storyboard simulado salvo. A geração real de vídeo não está disponível na demonstração; abra o projeto de exemplo no Estúdio." else "Executor gratuito indisponível. O storyboard permanece salvo.")
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
             Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
@@ -186,7 +187,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                 else -> "Processando produção"
             }
             "cancel_requested" -> "Cancelamento solicitado"
-            "completed" -> "MP4 finalizado"
+            "completed" -> if(demonstration)"MP4 de exemplo · produzido anteriormente" else "MP4 finalizado"
             "failed" -> "Produção falhou"
             "interrupted" -> "Produção interrompida"
             "cancelled" -> "Produção cancelada"
@@ -233,7 +234,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     catch (_: Exception) { messageIsError=true;message = "Não foi possível baixar e verificar o MP4." }
                     finally { if (!accepted) temporary?.delete(); busy = false }
                 }
-            }) { Text("Baixar e reproduzir MP4") }
+            }) { Text(if(demonstration)"Abrir e reproduzir exemplo" else "Baixar e reproduzir MP4") }
         }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
             title = { Text("Cancelar produção?") },

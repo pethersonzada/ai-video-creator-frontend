@@ -113,3 +113,6 @@ interface RenderRepository {
 interface MediaEngine {
     fun capabilities(): EngineCapabilities
 }
+
+/** Marker for offline demonstration repositories; no remote execution. */
+interface LocalDemonstrationRepository
