@@ -1,0 +1,3 @@
+Source run 49365291787 artifact 16796988744
+Board SHA256 49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83
+Verified synthetic fixture; cinema profile unchanged.
