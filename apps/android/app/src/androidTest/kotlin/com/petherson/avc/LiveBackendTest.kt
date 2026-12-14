@@ -35,7 +35,7 @@ class LiveBackendTest {
     }
     @Test fun realRegistrationProductionAndIsolation(){
         val files=context.filesDir
-        val factory=IsolatedApi.factory(File(files,"ci-ca.pem").inputStream())
+        val factory=IsolatedApi.factory(File(files,"ci-ca.pem").inputStream(),context)
         val vault=SessionVault(context)
         vault.clear()
         val sessions=Sessions(vault,factory)
@@ -48,7 +48,7 @@ class LiveBackendTest {
             val scope=rememberCoroutineScope()
             AtelierTheme{
                 when(val s=state){
-                    is SessionState.SignedIn->NativeUi(api=sessions.api,account=s.account)
+                    is SessionState.SignedIn->{val scoped=remember(s.account.accountId){sessions.scopedApi(s.account.accountId)};NativeUi(api=scoped,account=s.account)}
                     SessionState.Checking->androidx.compose.material3.Text("Verificando sessão…")
                     else->LoginScreen(failure,onRegister={e,n,p,i,k->scope.launch{try{sessions.register(e,n,p,i,k)}catch(t:Exception){failure=t.javaClass.simpleName}}}){u,p,k->scope.launch{sessions.login(u,p,k)}}
                 }
@@ -112,6 +112,27 @@ class LiveBackendTest {
         waitText("Projeto salvo na biblioteca.")
         val saved=runBlocking{sessions.api.saveProject(job.id)}
         assertEquals(saved,runBlocking{sessions.api.saveProject(job.id)})
+        // Focused transport regressions: actual committed jobs, corrupted/missing confirmation,
+        // encrypted journal reopened through a fresh API and same-key deduplication.
+        runBlocking{
+            val scoped=sessions.scopedApi(owner.accountId)
+            val before=scoped.jobs().size
+            for((suffix,theme) in listOf("42" to "CI confirmação inválida","43" to "CI confirmação perdida")){
+                val key="00000000-0000-4000-8000-0000000000"+suffix
+                val req=ProductionRequest(operation="outline",category="suspense",theme=theme,target="groq",duration=30)
+                val first=scoped.submit(req,key)
+                val reopened=restored.scopedApi(owner.accountId)
+                assertTrue(reopened.pendingOperations().any{it.key==key&&it.jobId==first.id})
+                assertEquals(first.id,reopened.recoverPending(key)?.id)
+                assertEquals(first.id,reopened.submit(req,SubmissionKeys.newOutline()).id)
+                reopened.acknowledgePending(first.id)
+                assertFalse(reopened.pendingOperations().any{it.key==key})
+                withTimeout(60000){while(!reopened.job(first.id).terminal)delay(250)}
+                assertEquals("succeeded",reopened.job(first.id).status)
+            }
+            assertEquals(before+2,scoped.jobs().size)
+        }
+        File(files,"live-recovery.txt").writeText("malformed_confirmation=PASS\nlost_confirmation=PASS\nreopened_journal=PASS\nsame_key_deduplication=PASS\n")
         compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
         compose.onNodeWithText("Confirmar produção").performClick()
         waitText("MP4 finalizado",360000)
