@@ -74,6 +74,7 @@ class NativeScreenshotsTest {
             compose.onNodeWithContentDescription("Voltar para Minha conta").performClick()
             compose.onNodeWithText(label).performScrollTo().performClick()
             if(label=="Notificações") compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Notificações de tarefas")).fetchSemanticsNodes().isNotEmpty()}
+            if(label=="Atualizações") compose.waitUntil(timeoutMillis=10000){compose.onAllNodes(hasText("Versão instalada")).fetchSemanticsNodes().isNotEmpty()}
             capture(file,label)
         }
     }

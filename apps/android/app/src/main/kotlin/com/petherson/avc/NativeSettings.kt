@@ -51,6 +51,10 @@ import kotlinx.coroutines.launch
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "Não foi possível ler as configurações de atualização." }
     }
+    if (settings == null && message == null) {
+        Text("Carregando configurações de atualização…", style = MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
     settings?.let { current ->
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Versão instalada",style=MaterialTheme.typography.labelLarge);Text(current.installedName,style=MaterialTheme.typography.headlineMedium)} }
         SectionTitle("Canal de atualização")
