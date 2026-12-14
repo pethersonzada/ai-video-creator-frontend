@@ -20,8 +20,15 @@ import org.junit.Assert.*
 class LiveBackendTest {
     @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
     private val context get()=InstrumentationRegistry.getInstrumentation().targetContext
+    private fun capture(name:String){
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let{bmp->
+            try{File(context.filesDir,"live-$name.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}finally{bmp.recycle()}
+        }
+    }
     private fun waitText(text:String,timeout:Long=30000){
-        compose.waitUntil(timeoutMillis=timeout){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}
+        try{compose.waitUntil(timeoutMillis=timeout){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}}
+        catch(e:Exception){capture("failure");throw AssertionError("Missing expected UI: "+text,e)}
     }
     private fun fill(label:String,value:String){
         compose.onNodeWithText(label).performScrollTo().performTextInput(value)
@@ -59,6 +66,7 @@ class LiveBackendTest {
         compose.onNodeWithText("Cadastrar").performClick()
         waitText("Criar vídeo")
         val loginMs=SystemClock.elapsedRealtime()-t
+        capture("workspace")
         val restored=Sessions(vault,factory)
         runBlocking{restored.restore()}
         val owner=(sessions.state.value as SessionState.SignedIn).account
@@ -74,6 +82,7 @@ class LiveBackendTest {
         compose.onNodeWithText("Gerar roteiro").performClick()
         waitText("Roteiro pronto para revisão",60000)
         val outlineMs=SystemClock.elapsedRealtime()-submitAt
+        capture("outline")
         compose.onNodeWithText("Editar roteiro").performScrollTo().performClick()
         val script=runBlocking{sessions.api.jobs().first{it.stage=="outline"}.let{sessions.api.job(it.id)}}.result!!.get("production") as kotlinx.serialization.json.JsonObject
         val episode=(script["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject
@@ -81,8 +90,21 @@ class LiveBackendTest {
         val edited=original.trim()+" A luz voltou."
         compose.onNodeWithText("Roteiro do episódio").performScrollTo().performTextReplacement(edited)
         compose.onNodeWithText("Revisar").performScrollTo().performClick()
+        capture("edited-script")
         compose.onNodeWithText("Gerar storyboard").performScrollTo().performClick()
-        waitText("Storyboard pronto",60000)
+        // Verify actual server acceptance and UI route separately; a queued job alone is not success.
+        val deadline=SystemClock.elapsedRealtime()+60000
+        var episodeJob:JobSnapshot?=null
+        while(SystemClock.elapsedRealtime()<deadline){
+            episodeJob=runBlocking{sessions.api.jobs().firstOrNull{it.stage=="episode"}}
+            if(episodeJob?.terminal==true)break
+            SystemClock.sleep(1000)
+        }
+        val accepted=checkNotNull(episodeJob)
+        File(files,"live-stage.txt").writeText("episode_status=${accepted.status}\nepisode_error=${accepted.errorCode}\n")
+        assertEquals("episode server status; error="+accepted.errorCode,"succeeded",accepted.status)
+        waitText("Storyboard pronto",30000)
+        capture("storyboard")
         val job=runBlocking{sessions.api.jobs().first{it.stage=="episode"}.let{sessions.api.job(it.id)}}
         val actual=job.directionContext!!.get("outline") as kotlinx.serialization.json.JsonObject
         assertEquals(edited,(((actual["episodes"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject)["script"] as kotlinx.serialization.json.JsonPrimitive).content)
@@ -93,8 +115,10 @@ class LiveBackendTest {
         compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
         compose.onNodeWithText("Confirmar produção").performClick()
         waitText("MP4 finalizado",360000)
+        capture("render-complete")
         compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().performClick()
         waitText("Sequência",60000)
+        capture("player")
         compose.onNodeWithContentDescription("Reproduzir").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis=10000){compose.onAllNodes(hasContentDescription("Pausar")).fetchSemanticsNodes().isNotEmpty()}
         SystemClock.sleep(1000)
@@ -121,6 +145,7 @@ class LiveBackendTest {
         try{
             compose.onNodeWithText("Exportar MP4").performClick()
             waitText("MP4 exportado.",60000)
+            capture("export")
             assertEquals(verified.length(),exported.length())
             fun hash(f:File)=java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).toList()
             assertEquals(hash(verified),hash(exported))

@@ -115,16 +115,12 @@ internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=n
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {},onOpen:((String)->Unit)?=null,onBack:(()->Unit)?=null) {
-    var selected by rememberSaveable(requestedJob) { mutableStateOf(requestedJob) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val media=LocalStudioMedia.current
-    fun open(id:String){if(onOpen!=null)onOpen(id) else selected=id}
-    LaunchedEffect(requestedJob) {
-        if (requestedJob != null) {
-            selected = requestedJob
-            onRequestConsumed()
-        }
-    }
-    val id=selected
+    val latestOpen by rememberUpdatedState(onOpen)
+    fun open(id:String){if(latestOpen!=null)latestOpen?.invoke(id) else selected=id}
+    LaunchedEffect(requestedJob) { if(requestedJob!=null)onRequestConsumed() }
+    val id=requestedJob ?: selected
     if(id==null) {
         var featured by remember{mutableStateOf<JobSnapshot?>(null)}
         RemoteList(emptyMessage="Nenhuma tarefa de produção.",title="Continue produzindo",load={api.jobs().sortedWith(compareBy<JobSnapshot>{it.terminal}.thenByDescending{it.updatedAt?:it.createdAt.orEmpty()}).also{featured=it.firstOrNull()}}, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
@@ -155,7 +151,16 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             }
             StudioTimeline(if(available)"render" else job.stage)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(job.errorCode!=null) Text("A etapa foi interrompida. Verifique o provedor ou retome a tarefa.",color=MaterialTheme.colorScheme.error)
+            job.errorCode?.let{code->
+                Text(when(code){
+                    "auth_failed"->"A credencial do provedor foi recusada. Revise em Conta > Provedores de IA."
+                    "rate_limit","local_quota"->"O limite de uso do provedor foi atingido. Aguarde a renovação da cota."
+                    "billing_blocked","price_not_zero"->"A operação foi bloqueada para evitar cobrança."
+                    "selected_model_unavailable","provider_disabled"->"Nenhum modelo gratuito habilitado para esta etapa."
+                    "production_contract_invalid","invalid_storyboard","invalid_provider_response"->"A resposta não preservou o roteiro ou a direção. Revise ou retome a etapa."
+                    else->"A etapa foi interrompida. Verifique a conexão ou retome a tarefa."
+                },color=MaterialTheme.colorScheme.error)
+            }
             if(job.status in setOf("queued","running")) {
                 DestructiveButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancelar tarefa")}
             }

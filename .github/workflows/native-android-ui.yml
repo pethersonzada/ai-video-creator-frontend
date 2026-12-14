@@ -78,7 +78,7 @@ jobs:
           POSTGRES_PASSWORD: test-only
           POSTGRES_DB: ai_video_test
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "pg_isready -U runner -d ai_video_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
       DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
@@ -169,7 +169,23 @@ jobs:
           curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready
           adb reverse tcp:8443 tcp:8443
           for name in ci-ca.pem ci-invite; do adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'cat > files/$name'" < "$RUNNER_TEMP/$name"; done
-          timeout 540 adb shell am instrument -w -r -e class com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/live-instrumentation.txt
+          # Record actual emulator UI. Files use only isolated synthetic account data.
+          # Begin after credentials are entered? The CI-only invite is disposable and masked.
+          adb shell screenrecord --size 540x960 --bit-rate 1800000 --time-limit 180 /sdcard/avc-demo.mp4 >native-evidence/screenrecord.log 2>&1 &
+          recorder=$!
+          set +e
+          timeout 720 adb shell am instrument -w -r -e class com.petherson.avc.LiveBackendTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/live-instrumentation.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          adb shell pkill -2 screenrecord || true
+          wait "$recorder" || true
+          adb pull /sdcard/avc-demo.mp4 native-evidence/live-demo.mp4 || true
+          for name in workspace outline edited-script storyboard render-complete player export failure; do
+            if adb shell run-as com.petherson.avc.nativepreview test -f "files/live-$name.png"; then adb exec-out run-as com.petherson.avc.nativepreview cat "files/live-$name.png" > "native-evidence/live-$name.png"; fi
+          done
+          adb exec-out run-as com.petherson.avc.nativepreview cat files/live-stage.txt > native-evidence/live-stage.txt || true
+          "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print(c.execute("SELECT request->\x27production\x27->>\x27operation\x27,status,error_code,attempt FROM video_jobs ORDER BY created_at").fetchall())' > native-evidence/db-stages.txt
+          test "$status" = 0
           grep -F "OK (1 test)" native-evidence/live-instrumentation.txt
           for name in live-production.mp4 live-production.png live-measurements.txt; do adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"; test -s "native-evidence/$name"; done
           ffprobe -v error -show_streams -show_format -of json native-evidence/live-production.mp4 > native-evidence/live-media.json
@@ -180,7 +196,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-ui-api35-evidence
+          name: native-ui-api35-evidence-attempt-${{ github.run_attempt }}
           path: |
             native-evidence/
             emulator-evidence/

@@ -24,7 +24,7 @@ fi
 if (( ${#packages[@]} )); then
   printf 'Installing missing dependencies: %s\n' "${packages[*]}"
   sudo timeout --kill-after=10s 90s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-  sudo timeout --kill-after=10s 120s env DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends -o Acquire::Retries=1 -o DPkg::Lock::Timeout=15 install "${packages[@]}"
+  sudo timeout --kill-after=10s 300s env DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends -o Acquire::Retries=1 -o DPkg::Lock::Timeout=15 install "${packages[@]}"
 fi
 for tool in ffprobe ffmpeg; do
   command -v "$tool" || { printf 'Missing dependency after installation: %s\n' "$tool" >&2; exit 1; }

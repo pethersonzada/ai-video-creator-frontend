@@ -101,8 +101,16 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val media=remember(account?.accountId){StudioMediaCache()}
     DisposableEffect(media){onDispose{media.clear()}}
     fun openJob(id:String) {
-        nav.navigate(Tab.Studio.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}
-        nav.navigate("production/"+android.net.Uri.encode(id)){launchSingleTop=true}
+        val destination="production/"+android.net.Uri.encode(id)
+        if(nav.currentBackStackEntry?.destination?.route=="production/{jobId}"){
+            if(nav.currentBackStackEntry?.arguments?.getString("jobId")==id)return
+            // Replace only the active production, retaining the Studio beneath it.
+            // Do not navigate to Studio then immediately replace it during a stage transition.
+            nav.navigate(destination){popUpTo(Tab.Studio.route){inclusive=false}}
+        }else{
+            nav.navigate(Tab.Studio.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}
+            nav.navigate(destination)
+        }
     }
     val submittedJob by draft.newJob.collectAsStateWithLifecycle()
     LaunchedEffect(submittedJob) {
