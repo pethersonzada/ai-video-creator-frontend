@@ -1,7 +1,7 @@
-name: Actual MainActivity recreation (isolated)
+name: Actual MainActivity editor regression (isolated)
 on:
   push:
-    branches: [test/phase-mainactivity]
+    branches: [test/editor-regression, fix/editor-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,11 +92,19 @@ jobs:
           for name in activity-provider.png activity-outline-recreated.png activity-storyboard-recreated.png activity-reopened.png activity-result.txt; do
             if adb shell run-as com.petherson.avc.nativepreview test -f "files/$name"; then adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"; fi
           done
+          adb shell run-as com.petherson.avc.nativepreview ls files | tr -d '\r' | grep '^editor-' | while read -r name; do
+            adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
+          done
           adb logcat -d -s AVC-stage:W >native-evidence/stage-diagnostics.log
+          grep -F 'POST /api/production/jobs 202' native-evidence/live-http.log >native-evidence/submissions.txt || true
+          "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print(c.execute("SELECT request->\x27production\x27->>\x27operation\x27,status,error_code,attempt FROM video_jobs ORDER BY created_at").fetchall())' > native-evidence/db-stages.txt
           test "$status" = 0
           grep -F "OK (1 test)" native-evidence/activity-instrumentation.txt
           ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/activity-instrumentation.txt
           grep -Fx 'return_studio=PASS' native-evidence/activity-result.txt
+          grep -Fx 'physical_review=PASS' native-evidence/editor-checks.txt
+          grep -Fx 'submitted_edited_script=PASS' native-evidence/editor-checks.txt
+          test "$(wc -l < native-evidence/submissions.txt)" = 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
