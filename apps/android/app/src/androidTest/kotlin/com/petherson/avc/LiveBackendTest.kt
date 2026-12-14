@@ -3,10 +3,10 @@ package com.petherson.avc
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import androidx.activity.ComponentActivity
+import androidx.test.core.app.ActivityScenario
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.petherson.avc.contracts.*
 import com.petherson.avc.platform.*
@@ -18,7 +18,7 @@ import org.junit.Assert.*
 
 /** No fake repository: every request traverses TLS, FastAPI, PostgreSQL and the actual worker. */
 class LiveBackendTest {
-    @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val compose=createEmptyComposeRule()
     private val context get()=InstrumentationRegistry.getInstrumentation().targetContext
     private fun capture(name:String){
         // Capture even if Compose is not idle (e.g. stalled or failed route).
@@ -38,22 +38,11 @@ class LiveBackendTest {
         val factory=IsolatedApi.factory(File(files,"ci-ca.pem").inputStream(),context)
         val vault=SessionVault(context)
         vault.clear()
-        val sessions=Sessions(vault,factory)
         val invite=File(files,"ci-invite").readText().trim()
         val password="Isolated-only-password-123"
         val email="creator@example.test"
-        var failure by mutableStateOf<String?>(null)
-        compose.setContent{
-            val state by sessions.state.collectAsState()
-            val scope=rememberCoroutineScope()
-            AtelierTheme{
-                when(val s=state){
-                    is SessionState.SignedIn->{val scoped=remember(s.account.accountId){sessions.scopedApi(s.account.accountId)};NativeUi(api=scoped,account=s.account)}
-                    SessionState.Checking->androidx.compose.material3.Text("Verificando sessão…")
-                    else->LoginScreen(failure,onRegister={e,n,p,i,k->scope.launch{try{sessions.register(e,n,p,i,k)}catch(t:Exception){failure=t.javaClass.simpleName}}}){u,p,k->scope.launch{sessions.login(u,p,k)}}
-                }
-            }
-        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        waitText("Criar conta com convite")
         compose.onNodeWithText("Criar conta com convite").performScrollTo().performClick()
         fill("Nome","Criador de teste")
         fill("E-mail",email)
@@ -67,13 +56,27 @@ class LiveBackendTest {
         waitText("Criar vídeo")
         val loginMs=SystemClock.elapsedRealtime()-t
         capture("workspace")
+        val sessions=Sessions(vault,factory)
+        runBlocking{sessions.restore()}
         val restored=Sessions(vault,factory)
         runBlocking{restored.restore()}
         val owner=(sessions.state.value as SessionState.SignedIn).account
         assertEquals(owner,(restored.state.value as SessionState.SignedIn).account)
-        runBlocking{
-            sessions.api.configure("groq",ProviderConfig(key="fixture-key-not-real",models=listOf("openai/gpt-oss-20b"),enabled=true,free_attested=true,rpm=20,rpd=50))
-        }
+        // Same provider setup already verified in ActualMainActivityTest.
+        compose.onNodeWithText("Conta").performClick()
+        compose.onNodeWithText("Provedores de IA").performScrollTo().performClick()
+        waitText("Groq")
+        compose.onAllNodesWithText("Configurar").onFirst().performScrollTo().performClick()
+        waitText("openai/gpt-oss-20b")
+        fill("Chave de API","fixture-key-not-real")
+        compose.onNodeWithText("openai/gpt-oss-20b").performScrollTo().performClick()
+        compose.onNodeWithText("Ativar provedor").performScrollTo().performClick()
+        compose.onNodeWithText("Confirmo que a conta está limitada ao uso gratuito.").performScrollTo().performClick()
+        compose.onNodeWithText("Salvar configuração").performScrollTo().performClick()
+        waitText("Ativo",30000)
+        assertTrue(runBlocking{sessions.api.providers().providers.first{it.id=="groq"}}.enabled)
+        capture("provider")
+        compose.onNodeWithText("Criar").performClick()
         compose.onNodeWithContentDescription("Ideia do vídeo").performTextInput("O sinal no farol")
         compose.onNodeWithContentDescription("Ideia do vídeo").performImeAction()
         compose.onNodeWithText("Suspense").performScrollTo().performClick()
@@ -82,6 +85,8 @@ class LiveBackendTest {
         compose.onNodeWithText("Gerar roteiro").performClick()
         waitText("Roteiro pronto para revisão",60000)
         val outlineMs=SystemClock.elapsedRealtime()-submitAt
+        scenario.recreate()
+        waitText("Roteiro pronto para revisão",60000)
         capture("outline")
         compose.onNodeWithText("Editar roteiro").performScrollTo().performClick()
         val script=runBlocking{sessions.api.jobs().first{it.stage=="outline"}.let{sessions.api.job(it.id)}}.result!!.get("production") as kotlinx.serialization.json.JsonObject
@@ -104,6 +109,8 @@ class LiveBackendTest {
         File(files,"live-stage.txt").writeText("episode_status=${accepted.status}\nepisode_error=${accepted.errorCode}\n")
         assertEquals("episode server status; error="+accepted.errorCode,"succeeded",accepted.status)
         waitText("Storyboard pronto",30000)
+        scenario.recreate()
+        waitText("Storyboard pronto",60000)
         capture("storyboard")
         val job=runBlocking{sessions.api.jobs().first{it.stage=="episode"}.let{sessions.api.job(it.id)}}
         val actual=job.directionContext!!.get("outline") as kotlinx.serialization.json.JsonObject
@@ -136,24 +143,57 @@ class LiveBackendTest {
         compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
         val renderStarted=SystemClock.elapsedRealtime()
         compose.onNodeWithText("Confirmar produção").performClick()
-        waitText("Renderizando frames",120000)
-        compose.waitUntil(timeoutMillis=60000){
-            compose.onAllNodes(hasText("frames processados",substring=true)).fetchSemanticsNodes().isNotEmpty()
-        }
-        capture("render-progress")
-        // Keep the original 360-second acceptance threshold, but capture functional
-        // export evidence even if the performance criterion fails. Never turn a late render into PASS.
+        // Poll the real read-only API at a bounded cadence, not just a success label.
+        // The UI must still show real progress and completion; API observation cannot replace it.
+        var progressObserved=false
         var performanceMissed=false
-        val remaining=(360000L-(SystemClock.elapsedRealtime()-renderStarted)).coerceAtLeast(1L)
-        try{waitText("MP4 finalizado",remaining)}
-        catch(e:AssertionError){
-            if(e.cause !is androidx.compose.ui.test.ComposeTimeoutException)throw e
-            performanceMissed=true
-            File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nperformance=FAIL\n")
-            capture("render-slo")
-            val diagnosticRemaining=(1_800_000L-(SystemClock.elapsedRealtime()-renderStarted)).coerceAtLeast(1L)
-            waitText("MP4 finalizado",diagnosticRemaining)
+        var completed:RenderTask?=null
+        var last:RenderTask?=null
+        val acceptance=renderStarted+360000L
+        val diagnosticDeadline=renderStarted+1_800_000L
+        fun saveTerminal(task:RenderTask){
+            val state=task.state
+            val error=task.error?.takeIf{it.matches(Regex("[a-z_]{1,64}"))}?:"none"
+            File(files,"live-render-terminal.txt").writeText(
+                "state=$state\nerror=$error\nphase=${task.phase}\nprocessed=${task.processedFrames}\nencoded=${task.frames}\nvalidated=${task.validatedFrames}\nelapsed_seconds=${task.elapsedSeconds}\n")
         }
+        while(SystemClock.elapsedRealtime()<diagnosticDeadline){
+            val task=try{runBlocking{sessions.api.renderFor(job.id)}}catch(e:ApiFailure){
+                if(e.status==401||e.status==403)throw e
+                null
+            }
+            if(task!=null){
+                last=task
+                if(task.state in setOf("failed","cancelled","interrupted")){
+                    saveTerminal(task)
+                    File(files,"live-functional.txt").writeText("render=FAIL\nplayback=NOT_REACHED\nexport=NOT_REACHED\nshare=NOT_REACHED\n")
+                    File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nperformance=FAIL\nterminal=${task.state}\n")
+                    capture("failure")
+                    throw AssertionError("Terminal render: ${task.state}; error=${task.error}; phase=${task.phase}")
+                }
+                if(task.state=="completed"){
+                    saveTerminal(task)
+                    completed=task
+                    break
+                }
+            }
+            if(!progressObserved&&compose.onAllNodes(hasText("frames processados",substring=true)).fetchSemanticsNodes().isNotEmpty()){
+                progressObserved=true;capture("render-progress")
+            }
+            if(!performanceMissed&&SystemClock.elapsedRealtime()>=acceptance){
+                performanceMissed=true
+                File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nperformance=FAIL\n")
+                capture("render-slo")
+            }
+            SystemClock.sleep(2000)
+        }
+        if(completed==null){
+            last?.let{saveTerminal(it)}
+            capture("failure")
+            throw AssertionError("Render did not complete within diagnostic deadline")
+        }
+        assertTrue("Real UI frame progress not observed",progressObserved)
+        waitText("MP4 finalizado",15000)
         val renderElapsed=SystemClock.elapsedRealtime()-renderStarted
         if(renderElapsed>360000L)performanceMissed=true
         File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nrender_to_ui_ms=$renderElapsed\nperformance="+if(performanceMissed)"FAIL\n" else "PASS\n")
@@ -207,6 +247,8 @@ class LiveBackendTest {
             assertEquals(verified.length(),exported.length())
             fun hash(f:File)=java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).toList()
             assertEquals(hash(verified),hash(exported))
+            exported.copyTo(File(files,"live-exported.mp4"),overwrite=true)
+            File(files,"live-export.txt").writeText("export_digest_matches_server=PASS\n")
         }finally{instrumentation.removeMonitor(monitor);exported.delete()}
         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let{bmp->
             File(files,"live-production.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
@@ -232,5 +274,6 @@ class LiveBackendTest {
         File(files,"live-measurements.txt").writeText("registration_to_workspace_ms=$loginMs\noutline_submit_to_review_ms=$outlineMs\nmp4_bytes=${task.bytes}\nrender_frames=${task.frames}\nregistration/session/edited_outline/storyboard/render/playback/library/isolation=PASS\n")
         File(files,"live-functional.txt").writeText("render/playback/export/share=PASS\n")
         assertFalse("MP4 missed the original 360-second performance threshold; functional evidence retained",performanceMissed)
+        }
     }
 }
