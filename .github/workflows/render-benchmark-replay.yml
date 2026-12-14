@@ -1,0 +1,87 @@
+name: Replay captured render benchmark (no publication)
+on:
+  push:
+    branches: [fix/render-benchmark-replay]
+    paths: ['infra/ci/benchmark-ready.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: benchmark-replay-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    # Diagnostic only: never converts failed Android instrumentation into a PASS.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 0025cc46f3e6aa002eca36a7dc8dbd85f07dbe3c
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49365291787
+          github-token: ${{ github.token }}
+          path: captured
+      - name: Verify exact synthetic board and candidate pins
+        run: |
+          set -euo pipefail
+          cd captured/native-evidence
+          sha256sum -c render-benchmark-board.sha256
+          grep -Fx 'frontend=0025cc46f3e6aa002eca36a7dc8dbd85f07dbe3c' revisions.txt
+          grep -Fx 'backend=412831ac2dda5c0780529a3f8885fc1b1c5d1845' revisions.txt
+          grep -Fx 'atelier=b590d7acece0bf7ced3fade55a6dfd7c7e5b3935' revisions.txt
+      - name: Prepare exactly pinned render stack
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: Setup emulator SDK
+        run: bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Verify SDK after PATH propagation
+        run: bash infra/ci/check-sdk.sh
+      - name: Same-runner cinema baseline without emulator
+        continue-on-error: true
+        run: bash infra/ci/benchmark-case.sh captured/native-evidence/render-benchmark-board.json cinema-720 benchmark/isolated-cinema720
+      - name: Start identical two-core software-rendered Android emulator
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >benchmark/emulator.log 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/bench-emulator.pid"
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 120); do
+            kill -0 "$(cat "$RUNNER_TEMP/bench-emulator.pid")"
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+      - name: Same board and cinema settings with emulator running
+        continue-on-error: true
+        run: bash infra/ci/benchmark-case.sh captured/native-evidence/render-benchmark-board.json cinema-720 benchmark/emulator-cinema720
+      - name: Existing economy profile comparison (not a candidate quality change)
+        continue-on-error: true
+        run: bash infra/ci/benchmark-case.sh captured/native-evidence/render-benchmark-board.json economy-720 benchmark/emulator-economy720
+      - name: Verify all benchmark cases completed
+        if: always()
+        run: |
+          set -euo pipefail
+          timeout 10 adb emu kill || true
+          cp native-evidence/revisions.txt benchmark/revisions.txt
+          for condition in isolated-cinema720 emulator-cinema720 emulator-economy720; do
+            test "$(cat "benchmark/$condition/exit-status.txt")" = 0
+            test -s "benchmark/$condition/candidate.mp4"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: atelier-render-benchmark-attempt-${{ github.run_attempt }}
+          path: |
+            benchmark/
+            emulator-evidence/
+          retention-days: 7
