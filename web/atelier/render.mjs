@@ -16,6 +16,9 @@ const source=JSON.parse(await fs.readFile(project,'utf8'));
 const name=path.basename(project,'.json');
 const plan=compilePlan(source);
 const stills=process.argv.includes('--stills');
+// Keep detailed timer-query diagnostics opt-in. The production entrypoint disables
+// per-frame queries; capture, scene, WebP and encoder settings are unchanged.
+const measureGpu=process.env.ATELIER_MEASURE_GPU!=='0';
 await fs.mkdir(local,{recursive:true});
 const port=Number(process.env.ATELIER_PORT??4194);
 const server=await createServer({server:{host:'127.0.0.1',port,strictPort:true,hmr:false,watch:null}});
@@ -60,7 +63,7 @@ try{
       const time=frame/30;
       const clip=speech.find(s=>time>=s.first&&time<s.last);
       const mouth=clip?.mouth[Math.floor((time-clip.first)*30)]??0;
-      return page.evaluate(([frame,mouth])=>window.atelier.render(frame,{mouth,measureGpu:true}),[frame,mouth]);
+      return page.evaluate(([frame,mouth,measureGpu])=>window.atelier.render(frame,{mouth,measureGpu}),[frame,mouth,measureGpu]);
     };
     try{
       for(const f of frames){
@@ -112,7 +115,7 @@ try{
     const report={architecture,width,height,frames:metrics.length,identification:launch.identification,elapsedMs,transferMs,
       encoderDrainMs,encoderFlushMs,poseMedianMs:median(metrics.map(m=>m.poseMs)),
       submitMedianMs:median(metrics.map(m=>m.submitMs)),readbackAndWebpMedianMs:median(metrics.map(m=>m.readbackMs)),
-      rasterGpuMedianMs:median(metrics.map(m=>m.rasterGpuMs).filter(Number.isFinite)),contactMax:Math.max(...metrics.map(m=>m.contact)),
+      rasterGpuMedianMs:measureGpu?median(metrics.map(m=>m.rasterGpuMs).filter(Number.isFinite)):null,contactMax:Math.max(...metrics.map(m=>m.contact)),
       callsMax:Math.max(...metrics.map(m=>m.calls)),trianglesMax:Math.max(...metrics.map(m=>m.triangles)),saved};
     console.log(`AVC_RENDER metrics pose_ms=${Math.round(report.poseMedianMs??0)} submit_ms=${Math.round(report.submitMedianMs??0)} readback_ms=${Math.round(report.readbackAndWebpMedianMs??0)} transfer_ms=${Math.round(report.transferMs)} drain_ms=${Math.round(report.encoderDrainMs)}`);
     await fs.writeFile(vid+(stills?'-stills':'')+'-metrics.json',JSON.stringify(report,null,2));
