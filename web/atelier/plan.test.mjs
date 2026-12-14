@@ -52,3 +52,20 @@ test('authenticated job results are accepted only after direction succeeds',asyn
   assert.throws(()=>atelierFromProduction({status:'running',result}),/não concluída/);
   assert.throws(()=>atelierFromProduction({operation:'outline',production:board}),/direção/);
 });
+
+test('production camera and lighting direction survives compilation',async()=>{
+  const {atelierFromProduction}=await import('./production.js');
+  const board={title:'Luz de alerta',world:'lab',cast:[{id:'ana',voiceId:'pf_dora'}],
+    scenes:[{stage:'relay-control',shots:[{line:'A luz caiu.',speaker:'ana',
+      light:'work',lightTo:'blackout',lightAt:.5,actors:[{id:'ana',at:[0,0,0]}],
+      camera:{format:'close',subject:'ana',side:-.4,push:-.15,ensemble:false}}]}]};
+  const source=atelierFromProduction(board);
+  const shot=compilePlan(source).shots[0];
+  assert.equal(shot.light,'work');
+  assert.equal(shot.lightTo,'blackout');
+  assert.equal(shot.lightAt,.5);
+  assert.equal(shot.cameraSide,-.4);
+  assert.equal(shot.cameraPush,-.15);
+  assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],lightAt:2}]}),/inválido/);
+  assert.throws(()=>compilePlan({...source,shots:[{...source.shots[0],cameraSide:1.1}]}),/inválido/);
+});

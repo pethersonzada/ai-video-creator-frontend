@@ -16,11 +16,19 @@ export function compilePlan(value){
   const profiles={...IDENTITIES,...value.profiles};
   let cursor=0;
   const shots=value.shots.map((shot,index)=>{
-    const {stage,cut,seconds,speaker,caption='',focus,cast=[],props=[],motion='locked'}=shot??{};
+    const {stage,cut,seconds,speaker,caption='',focus,cast=[],props=[],motion='locked',
+      light,lightTo,lightAt,cameraSide,cameraPush,ensemble}=shot??{};
     const fail=()=>{throw Error('Plano inválido '+(index+1));};
     if(!STAGES.includes(stage)||!CUTS.includes(cut)||!Number.isFinite(seconds)||seconds<.65||seconds>14||
        !validString(caption,310)||!['locked','dolly','lateral'].includes(motion)||
        !Array.isArray(cast)||cast.length>4||!Array.isArray(props)||props.length>8)fail();
+    const lights=['work','emergency','blackout','signal'];
+    if(light!==undefined&&!lights.includes(light)||
+       lightTo!==undefined&&(!light||!lights.includes(lightTo)||!Number.isFinite(lightAt)||lightAt<=0||lightAt>=.92)||
+       lightTo===undefined&&lightAt!==undefined||
+       cameraSide!==undefined&&(!Number.isFinite(cameraSide)||Math.abs(cameraSide)>1)||
+       cameraPush!==undefined&&(!Number.isFinite(cameraPush)||Math.abs(cameraPush)>.35)||
+       ensemble!==undefined&&typeof ensemble!=='boolean')fail();
     const ids=new Set();
     const actors=cast.map(({id,at,to,act='rest',target,side=1})=>{
       if(ids.has(id)||!Object.hasOwn(profiles,id)||!point(at)||(to!==undefined&&!point(to))||!ACTS.includes(act)||![-1,1].includes(side))fail();
@@ -36,7 +44,8 @@ export function compilePlan(value){
        speaker!==undefined&&speaker!=='narrator'&&!actors.some(a=>a.id===speaker))fail();
     const first=cursor;
     cursor+=Math.round(seconds*30);
-    return {stage,cut,first,end:cursor,seconds:(cursor-first)/30,speaker,caption,focus,cast:actors,props:items,motion};
+    return {stage,cut,first,end:cursor,seconds:(cursor-first)/30,speaker,caption,focus,cast:actors,props:items,motion,
+      light,lightTo,lightAt,cameraSide,cameraPush,ensemble};
   });
   if(cursor>30*150)throw Error('Filme excede o limite do ateliê');
   return {title:value.title,shots,profiles,frames:cursor};

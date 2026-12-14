@@ -82,12 +82,24 @@ export async function createAtelier(plan=sample,options={}){
       digest.lastShot=index;
     }
     const light=lighting[shot.stage]??defaultLight;
+    // Evaluate at the absolute frame, including after a backwards seek.
+    const states={
+      work:{ambient:1,key:1,rim:1,color:light.key},
+      emergency:{ambient:.67,key:.82,rim:1.15,color:'#ff8064'},
+      blackout:{ambient:.30,key:.16,rim:.50,color:'#a2b7ec'},
+      signal:{ambient:.81,key:1.17,rim:1.18,color:'#b0d6ff'}
+    };
+    const before=states[shot.light]??states.work;
+    const after=states[shot.lightTo]??before;
+    const blend=shot.lightTo?smooth(u,shot.lightAt,Math.min(1,shot.lightAt+.12)):0;
+    const mix=(field)=>before[field]+(after[field]-before[field])*blend;
     ambient.color.set(light.sky);
     ambient.groundColor.set(light.floor);
-    ambient.intensity=architecture==='hybrid'?1.40:1.45;
-    key.color.set(light.key);
-    key.intensity=architecture==='hybrid'?1.45:1.50;
+    ambient.intensity=(architecture==='hybrid'?1.40:1.45)*mix('ambient');
+    key.color.set(before.color).lerp(new T.Color(after.color),blend);
+    key.intensity=(architecture==='hybrid'?1.45:1.50)*mix('key');
     rim.color.set(light.rim);
+    rim.intensity=.60*mix('rim');
     scene.fog.color.set(light.fog);
     scene.fog.far=light.depth;
     scene.background.set(light.fog);
@@ -113,13 +125,15 @@ export async function createAtelier(plan=sample,options={}){
     const focal=positions.get(shot.focus);
     const person=cast.has(shot.focus);
     const movement=smooth(u);
-    const angle=shot.cut==='reverse'?-.59:shot.cut==='detail'?.55:.15;
+    const angle=(shot.cut==='reverse'?-.59:shot.cut==='detail'?.55:.15)+(shot.cameraSide??0)*.42;
     const drift=shot.motion==='lateral'?(movement-.5)*.27:0;
-    const dolly=shot.motion==='dolly'?1-.13*movement:1;
+    const dolly=shot.cameraPush!==undefined?1-shot.cameraPush*movement:shot.motion==='dolly'?1-.13*movement:1;
     const radius={wide:6.0,medium:3.78,close:1.94,detail:1.39,reverse:3.55}[shot.cut]*dolly*(shot.stage==='orbit'?1.7:1);
     const health=shot.cut==='close'?1.76:shot.cut==='wide'?1.06:1.18;
     const lead=shot.cut==='wide'?.26:shot.cut==='close'?.030:.08;
-    const target=new T.Vector3(focal[0]+lead,focal[1]+(person?health:0),focal[2]);
+    const ensemble=shot.ensemble&&shot.cut!=='detail'&&shot.cast.length>1?shot.cast.map(a=>positions.get(a.id)):null;
+    const center=ensemble?focal.map((_,axis)=>ensemble.reduce((sum,p)=>sum+p[axis],0)/ensemble.length):focal;
+    const target=new T.Vector3(center[0]+lead,center[1]+(person?health:0),center[2]);
     camera.position.set(target.x+Math.sin(angle+drift)*radius,target.y+(shot.cut==='wide'?.70:.19),target.z+Math.cos(angle+drift)*radius);
     camera.lookAt(target);
     let contact=0;

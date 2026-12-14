@@ -2,7 +2,9 @@ import {compilePlan,IDENTITIES,PROPS} from './plan.js';
 
 const sets={forest:'woods',ocean:'observatory',space:'orbit',city:'press',lab:'observatory',desert:'woods'};
 const stages={'relay-yard':'observatory','relay-control':'press','forest-path':'woods','lunar-ridge':'orbit'};
-const objects={radio:'lantern',fuse:'key',fusebox:'type',phone:'paper',beacon:'lantern',button:'lens',network:'rays'};
+// Map every supported direction prop to a reviewed, original Atelier asset.
+const objects={radio:'lantern',fuse:'key',fusebox:'type',phone:'paper',beacon:'lantern',button:'lens',network:'rays',
+  gate:'type',buoy:'earth',hatch:'lens',beam:'rays',handhold:'bent-key',roomdoor:'type',table:'paper'};
 const looks={bun:'scarf',crest:'crest',short:'cap',curly:'braids',bob:'scarf'};
 const appearances=Object.values(IDENTITIES);
 const voices=['pf_dora','pm_alex','pm_santa'];
@@ -65,7 +67,10 @@ export function atelierFromProduction(input,{episodeId}={}){
         spoken:raw.voiceDirection?.spoken,pace:raw.voiceDirection?.pace,
         voiceId:raw.speaker&&profiles[raw.speaker]?.voiceId||board.narratorVoice||'pm_santa',
         seconds:clamp(raw.silence??((raw.line?.length??0)/14+.65)),
-        motion:raw.camera?.push?'dolly':'locked'};
+        motion:raw.camera?.push?'dolly':'locked',
+        light:raw.light,lightTo:raw.lightTo,lightAt:raw.lightAt,
+        cameraSide:raw.camera?.side,cameraPush:raw.camera?.push,
+        ensemble:raw.camera?.ensemble};
     });
   });
   const plan={version:'atelier-1',title:board.title.slice(0,75),profiles,shots};
