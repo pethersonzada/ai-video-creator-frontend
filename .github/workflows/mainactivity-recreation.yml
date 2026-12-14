@@ -3,10 +3,17 @@ on:
   push:
     branches: [test/editor-regression, fix/editor-review]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      reuse-compiled-apks:
+        description: Use exact APKs already compiled by the parent run
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
-  group: mainactivity-${{ github.ref }}
+  group: mainactivity-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: true
 jobs:
   actual-activity:
@@ -37,10 +44,16 @@ jobs:
       - name: SDK verify
         run: bash infra/ci/check-sdk.sh
       - name: Build focused debug instrumentation and verify release compiles
+        if: ${{ !inputs.reuse-compiled-apks }}
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           bash apps/android/gradle/gradle-build.sh :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ inputs.reuse-compiled-apks }}
+        with:
+          name: native-ui-debug-only
+          path: native-apks
       - name: Prepare pinned isolated server
         run: bash infra/ci/setup-isolated-backend.sh
       - name: Run real MainActivity on local TLS
@@ -66,8 +79,16 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
           adb shell input keyevent 82
-          adb install apps/android/app/build/outputs/apk/debug/app-debug.apk
-          adb install apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if [ -d native-apks ]; then
+            app=$(find native-apks -name app-debug.apk)
+            tests=$(find native-apks -name app-debug-androidTest.apk)
+          else
+            app=apps/android/app/build/outputs/apk/debug/app-debug.apk
+            tests=apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          fi
+          test -f "$app"; test -f "$tests"
+          adb install "$app"
+          adb install "$tests"
           export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
           export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
           (cd "$AVC_BACKEND_CHECKOUT"; exec "$RUNNER_TEMP/avc-api-env/bin/python" "$GITHUB_WORKSPACE/infra/ci/isolated-backend.py") >native-evidence/live-http.log 2>&1 &
