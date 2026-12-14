@@ -8,15 +8,15 @@ B="pethersonzada/ai-video-creator-backend"
 HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
-NATIVE="1893e8e3f8ce012a725f6207b301e8364ae956f1"
-BACKEND="3f1dd51c4733dbe1c3a0b41439e8214adb6436b6"
+NATIVE="52dbbb396623043cd83e44aa02ea78dfb4f1a57b"
+BACKEND="20e5d9c1969bca3dc364d7f52b236c9af1194624"
 RUNS=[
-    (F,49326906832,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
-    (B,49317030493,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
+    (F,49329430251,NATIVE,"feat/android-native-ui","native-android-ui.yml",{"compile","emulator"},"native-apk33-unsigned","android","ai-video-creator-unsigned.apk"),
+    (B,49329020947,BACKEND,"fix/persistent-job-recovery","backend-architecture-check.yml",{"candidate"},"persistent-job-recovery-evidence","backend","backend-candidate.tar")
 ]
 PINNED_ARTIFACTS={
     "android":None, # Filled only from the completed reviewed native run; otherwise fail closed.
-    "backend":(16768472213,"4aaf36f9bd20d4d8a55ba67acf657f4598a9eff72af5a1ef72044f210979c788")
+    "backend":(16775088475,"17dc0c0fee75b28b2bd195a9d6f4555f3532ac370000326ceaae46fe510c7ff1")
 }
 SCRIPTS={
  "web/android-source/sign-candidate.sh":"9a1dedac35069c30a9d144552fac8edffb8e62a4",
@@ -182,6 +182,12 @@ def validate_records(records):
     expected=[(r[0],*PINNED_ARTIFACTS[r[7]],r[2],r[7],r[8]) for r in RUNS if PINNED_ARTIFACTS.get(r[7]) is not None]
     require(len(expected)==len(RUNS) and records==[list(r) for r in expected],"Artefatos não correspondem aos pins revisados")
 
+def restore_manifest(path,old,new):
+    current=path.read_bytes()
+    if current==old:return
+    require(current==new,"Manifesto foi alterado por outra operação; não sobrescrever")
+    atomic(path,old,0o644)
+
 def durable_link(path,target):
     require(not path.exists() or path.is_symlink(),"Caminho de serviço inesperado")
     temp=path.with_name("."+path.name+"-"+os.urandom(8).hex())
@@ -259,6 +265,7 @@ def deploy(work,password):
         require(installed_matches(current,old,manifest,work/"backend/backend-candidate.tar"),"APK33 já publicado com outro conteúdo; não sobrescrever")
         require(json.loads(curl("/ready"))=={"status":"ready","release":"cinema-production-v1"},"HTTPS API não pronta")
         print("Candidato exato já ativo; nenhuma mudança.",flush=True);lock.close();return
+    require(not (current/".avc-owner-release.json").exists(),"Janela APK33 interrompida; use a recuperação registrada antes de repetir")
     require(active(),"Fila ativa")
     stable=docroot/"stable/manifest.json"
     stable_hash=digest(stable) if stable.is_file() else None
@@ -286,8 +293,14 @@ def deploy(work,password):
         run("chown","-R","root:root",stage);stage.chmod(0o755)
         run("runuser","-u","ai-video","--",stage/".venv/bin/python","-c","import fastapi,psycopg,jwt,cryptography,argon2,device_render,render_api",cwd=stage)
         require(active(),"Fila ativa antes da parada")
-        stopped=True;run("systemctl","stop","ai-video-creator");require(active(),"Fila ativa após parada")
         backup.mkdir(mode=0o700,parents=True)
+        # Recovery record is durable before changing the service link.
+        atomic(backup/"manifest32.json",oldmanifest,0o600)
+        journal={"native":NATIVE,"backend":BACKEND,"old_target":str(old_target),"new_target":str(stage),
+                 "old_manifest_sha":digest(backup/"manifest32.json"),"stable_sha":stable_hash,
+                 "new_manifest_sha":digest(signed/"manifest.json"),"apk_sha":digest(apk)}
+        atomic(backup/"recovery.json",json.dumps(journal).encode(),0o600)
+        stopped=True;run("systemctl","stop","ai-video-creator");require(active(),"Fila ativa após parada")
         dump=work/"database.dump"
         with dump.open("xb") as out:run("runuser","-u","postgres","--","pg_dump","-Fc","ai_video",stdout=out)
         for name,value in [("old.env",oldenv),("old.Caddyfile",oldcaddy),("manifest32.json",oldmanifest),("previous-path.txt",str(current.resolve()).encode())]:(work/name).write_bytes(value)
@@ -311,17 +324,12 @@ def deploy(work,password):
         counts="SELECT count(*) FROM accounts; SELECT count(*) FROM projects; SELECT count(*) FROM byok_provider_config; SELECT count(*) FROM video_jobs; SELECT count(*) FROM production_series; SELECT count(*) FROM job_events;"
         require(psql("ai_video",counts)==psql(scratch,counts),"Restauração divergente")
         run("runuser","-u","postgres","--","dropdb",scratch);restoring=False
+        atomic(backup/"backup-verified",b"OK\n",0o600)
         require(psql("ai_video","SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('projects','video_jobs','byok_provider_config','byok_calls','byok_cache','byok_ratings','production_series','production_ideas','job_events') AND relrowsecurity AND relforcerowsecurity AND pg_get_userbyid(relowner)<>'ai-video'")=="9","RLS inválida")
         require(envfile.read_bytes()==oldenv and caddy.read_bytes()==oldcaddy,"Configuração mudou durante a janela")
         # Backend diff contains no migrations. Keep schema and device renderer intact.
         require(manifest.read_bytes()==oldmanifest,"Manifesto experimental mudou durante a janela")
         require((digest(stable) if stable.is_file() else None)==stable_hash,"Manifesto estável mudou durante a janela")
-        # Recovery record is durable before changing the service link.
-        atomic(backup/"manifest32.json",oldmanifest,0o600)
-        journal={"native":NATIVE,"backend":BACKEND,"old_target":str(old_target),"new_target":str(stage),
-                 "old_manifest_sha":digest(backup/"manifest32.json"),"stable_sha":stable_hash,
-                 "new_manifest_sha":digest(signed/"manifest.json"),"apk_sha":digest(apk)}
-        atomic(backup/"recovery.json",json.dumps(journal).encode(),0o600)
         marker={"native":NATIVE,"backend":BACKEND,"artifacts":PINNED_ARTIFACTS,
                 "apk_sha":digest(apk),"manifest_sha":digest(signed/"manifest.json"),"backup":str(backup)}
         atomic(stage/".avc-owner-release.json",json.dumps(marker).encode(),0o600)
@@ -348,11 +356,14 @@ def deploy(work,password):
     finally:
         if restoring:subprocess.run(["runuser","-u","postgres","--","dropdb","--if-exists",scratch])
         if not success:
-            if published:atomic(manifest,oldmanifest,0o644)
+            rollback_conflict=False
+            if published:
+                try:restore_manifest(manifest,oldmanifest,(signed/"manifest.json").read_bytes())
+                except RuntimeError:rollback_conflict=True
             if stopped:subprocess.run(["systemctl","stop","ai-video-creator"])
             if switched or (current.is_symlink() and current.resolve()==stage):durable_link(current,old_target)
             if stopped:run("systemctl","start","ai-video-creator");ready()
-            require(curl("/android-updates/experimental/manifest.json")==oldmanifest,"Rollback do manifesto não confirmado")
+            require(not rollback_conflict and curl("/android-updates/experimental/manifest.json")==oldmanifest,"Rollback do manifesto não confirmado; verificar conflito externo")
         else:print("Backup verificado:",backup,"; código anterior:",previous,flush=True)
         lock.close()
 
@@ -449,6 +460,30 @@ def self_test():
         run("openssl","dgst","-sha256","-sign",p/"fixture.key","-out",p/"signature",p/"payload")
         envelope=json.dumps({"payload":base64.b64encode(msg).decode(),"signature":base64.b64encode((p/"signature").read_bytes()).decode()}).encode()
         require(signed_manifest(envelope,p/"fixture.der",fp)["versionCode"]==32,"Recovery manifest signature")
+        # Check rollback only replaces the manifest written by this transaction.
+        atomic(p/"manifest",b"new",0o644);restore_manifest(p/"manifest",b"old",b"new")
+        require((p/"manifest").read_bytes()==b"old","Manifest rollback")
+        restore_manifest(p/"manifest",b"old",b"new")
+        atomic(p/"manifest",b"external",0o644)
+        try:restore_manifest(p/"manifest",b"old",b"new")
+        except RuntimeError:pass
+        else:raise AssertionError("Concurrent manifest overwrite")
+        # Exact installed candidate identity (idempotence) and altered source rejection.
+        fake=p/"tree";fake.mkdir();(fake/"app.py").write_text("fixture")
+        tar=p/"backend.tar"
+        with tarfile.open(tar,"w") as archive:archive.add(fake/"app.py",arcname="app.py")
+        manifest=p/"manifest";marker={"native":NATIVE,"backend":BACKEND,"apk_sha":"a"*64,"manifest_sha":digest(manifest),"artifacts":PINNED_ARTIFACTS}
+        (fake/".avc-owner-release.json").write_text(json.dumps(marker))
+        require(installed_matches(fake,{"sha256":"a"*64},manifest,tar),"Repeat identity")
+        (fake/"app.py").write_text("altered")
+        require(not installed_matches(fake,{"sha256":"a"*64},manifest,tar),"Altered code accepted")
+        try:validate_records([])
+        except RuntimeError:pass
+        else:raise AssertionError("Unpinned artifact accepted")
+        (p/"secret").chmod(0o644)
+        try:private_password(p/"secret",os.getuid())
+        except RuntimeError:pass
+        else:raise AssertionError("World-readable password accepted")
         z=p/"safe.zip"
         with zipfile.ZipFile(z,"w") as f:f.writestr("folder/test","OK")
         unzip(z,p/"out");require((p/"out/folder/test").read_text()=="OK","ZIP")
