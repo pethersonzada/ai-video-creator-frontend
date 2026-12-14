@@ -8,3 +8,19 @@ APK32 rejected by owner. Direction: slate editing workspace, cobalt creation act
 - Remove screenshot policy from native app; preserve encrypted session/proof and password masks.
 ## Acceptance
 Both themes must be captured on an emulator with representative, clearly synthetic data. Actual OAuth must be verified with the permanent signing certificate on the production app. No visual PASS from build or instrumentation alone. The owner's ui-eval skill was not present in repository/project materials; its ten criteria and two comprehension checks are not substituted by invented criteria. Pending owner review, larger fonts/windows, Google account round trip and real device tests.
+
+## Visual review 1 — rejected
+Source: 03ef14e8f04093008c6dffa29025e7ec94bb1ed3; run 49306500166; 28 actual API35 screenshots, 14 per theme, artifact 16761129955. All 12 light tests and dark screenshot test succeeded. That is a technical check, not visual acceptance.
+- Login: fixture exposed missing theme surface and safe drawing insets; dark background parity incorrect. Corrected with an explicit Surface and consumed safe drawing insets.
+- Create: keyboard obscured prompt and controls; navigation used space above keyboard. Hide navigation during IME, simplify headline and dismiss keyboard for resting-state evidence.
+- Studio / projects: rows readable, but production too subordinate and generic. Introduce cover/primary open action, meaningful title and stage hierarchy. Projects still use compact list.
+- Production / storyboard: preview area exists; placeholder is explicit, not an invented rendered video. Move production title ahead of status and clarify download requirement. Actual playback and export screenshots still required.
+- Account / profile: grouped navigable hierarchy; profile has no edit controls that backend cannot support. Verify account-link panel separately.
+- Providers / usage: reduce repeated vertical controls, align status with configure action. Fixture includes connected and unconfigured providers; actual API keys are never included.
+- Notifications: dark capture was taken during initial loading; wait for loaded state for parity. Preferences correctly remove capture policy; updater remains disabled in debug preview by design; About shows version 33.
+- Palette: WCAG relative luminance calculation, core normal text/background contrast 14.64 light and 15.22 dark, secondary 6.93 and 9.71, primary CTA 7.49 and 7.50. This does not establish whole-app accessibility conformance or dark login parity.
+
+## Review 2
+Correction commit a73dd8c8b12003ace1ae8dd8c56326f2ea8e7a6a, run 49309117885. Pending actual image inspection and owner acceptance. Never release an earlier unsigned artifact as the corrected version.
+## Production OAuth root cause
+Signed APK32 checks (49306500415) confirmed original package/certificate and server OAuth request state, nonce and PKCE. Both assetlinks and Android return returned HTTP 404; the deployed web callback used the old studio. Main c0e018b98e6548f119507e83eade52fb56c5f7a0 restored association and callback, validated via deployed HTTPS in 49307878912. Signed-device resolution recheck 49309471601; real account completion still requires an authorized physical sign-in. No credentials in diagnostic evidence.
