@@ -22,6 +22,7 @@ internal fun JobList(api: ProductionRepository) {
         val phase = when (job.status) {
             "queued" -> "Na fila"
             "running" -> "Em andamento"
+            "cancel_requested" -> "Cancelamento solicitado"
             "succeeded" -> "Concluída"
             "failed" -> "Falhou"
             "cancelled" -> "Cancelada"
@@ -70,11 +71,13 @@ private fun <T> RemoteList(
     row: @Composable (T) -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    val result by produceState<Result<List<T>>?>(null, attempt) {
-        value = null
-        value = try { Result.success(load()) }
+    val latestLoad by rememberUpdatedState(load)
+    var result by remember { mutableStateOf<Result<List<T>>?>(null) }
+    LaunchedEffect(attempt) {
+        result = null
+        try { result = Result.success(latestLoad()) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Result.failure(e) }
+        catch (e: Exception) { result = Result.failure(e) }
     }
     val current = result
     if (current?.isSuccess == true) {
