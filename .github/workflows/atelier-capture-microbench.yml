@@ -1,0 +1,89 @@
+name: Atelier exact-board capture microbenchmark
+on:
+  push:
+    branches: [test/atelier-capture-microbench]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: capture-microbench-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  microbenchmark:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49365291787
+          github-token: ${{ github.token }}
+          path: captured
+      - name: Verify board and original benchmark revisions
+        run: |
+          set -Eeuo pipefail
+          cd captured/native-evidence
+          sha256sum -c render-benchmark-board.sha256
+          echo '49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83  render-benchmark-board.json' | sha256sum -c
+          grep -Fx 'frontend=0025cc46f3e6aa002eca36a7dc8dbd85f07dbe3c' revisions.txt
+          grep -Fx 'backend=412831ac2dda5c0780529a3f8885fc1b1c5d1845' revisions.txt
+          grep -Fx 'atelier=b590d7acece0bf7ced3fade55a6dfd7c7e5b3935' revisions.txt
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: Prepare pinned stack
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Install emulator SDK
+        run: bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Verify emulator SDK
+        run: bash infra/ci/check-sdk.sh
+      - name: Compare capture paths with identical software emulator active
+        run: |
+          set -Eeuo pipefail
+          mkdir -p capture-evidence
+          cp native-evidence/revisions.txt capture-evidence/revisions.txt
+          git rev-parse HEAD > capture-evidence/harness-sha.txt
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/capture-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/native-preview.avd" --force
+          emulator -list-avds | grep -Fx native-preview
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >capture-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            kill -0 "$pid" || { cat capture-evidence/emulator.log; exit 1; }
+            if timeout 3 adb get-state 2>/dev/null | grep -Fx device; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb get-state)" = device
+          for i in $(seq 1 120); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          test "$(git -C "$AVC_TEST_RENDER_CHECKOUT" rev-parse HEAD)" = b590d7acece0bf7ced3fade55a6dfd7c7e5b3935
+          cp infra/ci/atelier-capture-microbench.mjs "$AVC_TEST_RENDER_CHECKOUT/web/atelier/ci-capture-microbench.mjs"
+          git -C "$AVC_TEST_RENDER_CHECKOUT" diff --exit-code
+          node --check "$AVC_TEST_RENDER_CHECKOUT/web/atelier/ci-capture-microbench.mjs"
+          lscpu > capture-evidence/host-cpu.txt
+          free -m > capture-evidence/host-memory.txt
+          (cd "$AVC_TEST_RENDER_CHECKOUT/web"; /usr/bin/time -v -o "$GITHUB_WORKSPACE/capture-evidence/resources.txt" node atelier/ci-capture-microbench.mjs "$GITHUB_WORKSPACE/captured/native-evidence/render-benchmark-board.json" "$GITHUB_WORKSPACE/capture-evidence") 2>&1 | tee capture-evidence/microbench.log
+          python3 infra/ci/compare-capture-samples.py capture-evidence | tee capture-evidence/sample-encoding.log
+          test -s capture-evidence/microbench.json
+          test -s capture-evidence/sample-comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: atelier-capture-microbench-evidence
+          path: |
+            capture-evidence/*.json
+            capture-evidence/*.txt
+            capture-evidence/*.log
+            capture-evidence/*.mp4
+            emulator-evidence/
+          retention-days: 7
