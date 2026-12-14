@@ -134,8 +134,29 @@ class LiveBackendTest {
         }
         File(files,"live-recovery.txt").writeText("malformed_confirmation=PASS\nlost_confirmation=PASS\nreopened_journal=PASS\nsame_key_deduplication=PASS\n")
         compose.onNodeWithText("Produzir vídeo no servidor").performScrollTo().performClick()
+        val renderStarted=SystemClock.elapsedRealtime()
         compose.onNodeWithText("Confirmar produção").performClick()
-        waitText("MP4 finalizado",360000)
+        waitText("Renderizando frames",120000)
+        compose.waitUntil(timeoutMillis=60000){
+            compose.onAllNodes(hasText("frames processados",substring=true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("render-progress")
+        // Keep the original 360-second acceptance threshold, but capture functional
+        // export evidence even if the performance criterion fails. Never turn a late render into PASS.
+        var performanceMissed=false
+        val remaining=(360000L-(SystemClock.elapsedRealtime()-renderStarted)).coerceAtLeast(1L)
+        try{waitText("MP4 finalizado",remaining)}
+        catch(e:AssertionError){
+            if(e.cause !is androidx.compose.ui.test.ComposeTimeoutException)throw e
+            performanceMissed=true
+            File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nperformance=FAIL\n")
+            capture("render-slo")
+            val diagnosticRemaining=(1_800_000L-(SystemClock.elapsedRealtime()-renderStarted)).coerceAtLeast(1L)
+            waitText("MP4 finalizado",diagnosticRemaining)
+        }
+        val renderElapsed=SystemClock.elapsedRealtime()-renderStarted
+        if(renderElapsed>360000L)performanceMissed=true
+        File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nrender_to_ui_ms=$renderElapsed\nperformance="+if(performanceMissed)"FAIL\n" else "PASS\n")
         capture("render-complete")
         compose.onNodeWithText("Baixar e reproduzir MP4").performScrollTo().performClick()
         waitText("Sequência",60000)
@@ -146,16 +167,32 @@ class LiveBackendTest {
         compose.onNodeWithContentDescription("Pausar").performClick()
         val task=runBlocking{checkNotNull(sessions.api.renderFor(job.id))}
         assertTrue(task.exportable)
+        assertTrue(task.frames>0)
+        assertEquals(task.frames,task.validatedFrames)
         val verified=File(files,"live-production.mp4")
         runBlocking{sessions.api.downloadRender(task,verified)}
-        val file=File(context.cacheDir,"avc-preview/share-test.mp4")
-        verified.copyTo(file,overwrite=true)
-        val share=videoShareIntent(context,Uri.fromFile(file))
-        assertEquals(Intent.ACTION_SEND,share.action)
-        assertEquals("video/mp4",share.type)
-        assertTrue(share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
-        assertEquals("content",share.clipData!!.getItemAt(0).uri.scheme)
-        file.delete()
+        // Click the actual share action and intercept the Android chooser; never send externally.
+        val chooser=java.util.concurrent.atomic.AtomicReference<Intent?>()
+        val shareMonitor=object:android.app.Instrumentation.ActivityMonitor(){
+            override fun onStartActivity(intent:Intent):android.app.Instrumentation.ActivityResult?{
+                if(intent.action!=Intent.ACTION_CHOOSER)return null
+                @Suppress("DEPRECATION") val inner=intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                chooser.set(inner)
+                return android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null)
+            }
+        }
+        val shareInstrumentation=InstrumentationRegistry.getInstrumentation()
+        shareInstrumentation.addMonitor(shareMonitor)
+        try{
+            compose.onNodeWithText("Compartilhar MP4").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis=10000){chooser.get()!=null}
+            val share=checkNotNull(chooser.get())
+            assertEquals(Intent.ACTION_SEND,share.action)
+            assertEquals("video/mp4",share.type)
+            assertTrue(share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
+            assertEquals("content",share.clipData!!.getItemAt(0).uri.scheme)
+            capture("share")
+        }finally{shareInstrumentation.removeMonitor(shareMonitor)}
         val exported=File(context.cacheDir,"avc-preview/export-test.mp4").apply{writeBytes(byteArrayOf())}
         val target=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".media",exported)
         val instrumentation=InstrumentationRegistry.getInstrumentation()
@@ -193,5 +230,7 @@ class LiveBackendTest {
             sessions.logout()
         }
         File(files,"live-measurements.txt").writeText("registration_to_workspace_ms=$loginMs\noutline_submit_to_review_ms=$outlineMs\nmp4_bytes=${task.bytes}\nrender_frames=${task.frames}\nregistration/session/edited_outline/storyboard/render/playback/library/isolation=PASS\n")
+        File(files,"live-functional.txt").writeText("render/playback/export/share=PASS\n")
+        assertFalse("MP4 missed the original 360-second performance threshold; functional evidence retained",performanceMissed)
     }
 }
