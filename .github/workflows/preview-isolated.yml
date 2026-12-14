@@ -1,7 +1,7 @@
-name: Isolated installable Android preview (no publication)
+name: Autonomous offline Android preview (no publication)
 on:
   push:
-    branches: [fix/preview-isolation]
+    branches: [fix/preview-autonomous]
     paths: ['apps/android/**','infra/ci/**','.github/workflows/preview-isolated.yml','.github/workflows/mainactivity-recreation.yml']
   workflow_dispatch:
 permissions:
@@ -30,6 +30,29 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/avc-distributions
           key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: synthetic-media-validation-evidence
+          run-id: 49400368164
+          github-token: ${{ github.token }}
+          path: demo-media
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49365291787
+          github-token: ${{ github.token }}
+          path: demo-board
+      - name: Verify and bundle only synthetic reference assets in debug
+        run: |
+          set -euo pipefail
+          echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  demo-media/fixture.mp4' | sha256sum -c
+          echo '49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83  demo-board/native-evidence/render-benchmark-board.json' | sha256sum -c
+          dir=apps/android/app/src/debug/assets/demo
+          mkdir -p "$dir"
+          cp demo-media/fixture.mp4 "$dir/sample.mp4"
+          cp demo-board/native-evidence/render-benchmark-board.json "$dir/board.json"
+          echo 'a6852facbb94b04a3ff1879fa05aee913b202b7582bb43d6e4e23673a392b1ab  demo-media/fixture.srt' | sha256sum -c
+          cp demo-media/fixture.srt "$dir/sample.srt"
       - name: Build only isolated debug preview
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -47,7 +70,7 @@ jobs:
           (cd preview-apk; sha256sum avc-isolated-preview.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: avc-isolated-installable-preview
+          name: avc-autonomous-installable-preview
           path: preview-apk/
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

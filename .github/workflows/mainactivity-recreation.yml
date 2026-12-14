@@ -101,10 +101,13 @@ jobs:
           adb install "$app"
           adb install "$tests"
           if [ "${{ inputs.check-preview-isolation }}" = true ]; then
-            timeout 90 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
+            timeout 180 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
             grep -F "OK (1 test)" native-evidence/preview-isolation.txt
             ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
-            adb exec-out run-as com.petherson.avc.nativepreview cat files/preview-isolation.png > native-evidence/preview-isolation.png
+            adb shell run-as com.petherson.avc.nativepreview ls files | tr -d '\r' | grep '^demo-' | while read -r name; do
+              adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
+            done
+            grep -Fx 'offline_demo=PASS' native-evidence/demo-result.txt
           fi
           export OWNER_TOKEN="$(cat "$RUNNER_TEMP/ci-invite")"
           export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
