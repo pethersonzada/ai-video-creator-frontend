@@ -87,6 +87,7 @@ internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=n
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {},onOpen:((String)->Unit)?=null,onBack:(()->Unit)?=null) {
     var selected by rememberSaveable(requestedJob) { mutableStateOf(requestedJob) }
@@ -454,7 +455,8 @@ private fun <T> RemoteList(
         Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Opções do projeto")}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                 DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})
-                if(project.jobId!=null&&onOpenJob!=null)DropdownMenuItem(text={Text("Abrir produção")},onClick={menu=false;onOpenJob(project.jobId)})
+                val jobId=project.jobId
+                if(jobId!=null&&onOpenJob!=null)DropdownMenuItem(text={Text("Abrir produção")},onClick={menu=false;onOpenJob(jobId)})
             }}
     }
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)

@@ -16,6 +16,13 @@ class SubmissionKeysTest {
         assertNotEquals(SubmissionKeys.newOutline(), SubmissionKeys.newOutline())
     }
 
+    @Test fun sceneRevisionKeysRespectContentAndScope() {
+        assertEquals(SubmissionKeys.scene(id,0,"luz"),SubmissionKeys.scene(id,0," luz "))
+        assertNotEquals(SubmissionKeys.scene(id,0,"luz"),SubmissionKeys.scene(id,1,"luz"))
+        assertNotEquals(SubmissionKeys.scene(id,0,"luz"),SubmissionKeys.scene(id,0,"câmera"))
+        assertNotEquals(SubmissionKeys.scene(id,0,""),SubmissionKeys.episode(id,0))
+    }
+
     @Test fun onlyExplicitRetryableTerminalStatesCanResume() {
         assertTrue(SubmissionKeys.canResume("interrupted", null, 1))
         assertTrue(SubmissionKeys.canResume("failed", "provider_timeout", 1))

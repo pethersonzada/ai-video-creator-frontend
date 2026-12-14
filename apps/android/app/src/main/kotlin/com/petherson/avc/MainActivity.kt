@@ -169,14 +169,17 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 val id=entry.arguments?.getString("jobId")
                 val actions=remember(id){mutableStateOf<ExportFooter?>(null)}
                 val footer=actions.value
+                val productionFooter: (@Composable () -> Unit)? = if(footer==null)null else {
+                    {
+                        ActionBar{
+                            footer.onReview?.let{review->SecondaryButton(onClick=review,enabled=footer.enabled){Text("Revisar cenas")}}
+                            PrimaryButton(onClick=footer.onExport,enabled=footer.enabled,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
+                        }
+                    }
+                }
                 CompositionLocalProvider(LocalProductionFooter provides actions){
                     Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
-                        footer=footer?.let{action->{
-                            ActionBar{
-                                action.onReview?.let{review->SecondaryButton(onClick=review,enabled=action.enabled){Text("Revisar cenas")}}
-                                PrimaryButton(onClick=action.onExport,enabled=action.enabled,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
-                            }
-                        }}) {
+                        footer=productionFooter) {
                         if(api!=null&&id!=null)JobList(api,requestedJob=id,onOpen=::openJob,onBack={nav.popBackStack()})
                         else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
                     }

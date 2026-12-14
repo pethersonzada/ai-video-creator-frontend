@@ -58,7 +58,8 @@ class NativeScreenshotsTest {
         capture("07-producao", "Produção")
         compose.onNodeWithText("Cena 1").performScrollTo().assertIsDisplayed()
         capture("08-storyboard", "Produção")
-        compose.onNodeWithText("Exportar MP4").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Editar direção").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Exportar MP4").assertIsDisplayed()
         compose.onNodeWithContentDescription("Voltar ao Estúdio").performClick()
         compose.waitUntil(timeoutMillis=5000){compose.onAllNodes(hasText("Reproduzir vídeo")).fetchSemanticsNodes().isNotEmpty()}
         capture("03-estudio", "Estúdio")
@@ -128,7 +129,8 @@ private class ScreenshotRepository(private val device: Boolean = false) : Produc
     private val ident = "550e8400-e29b-41d4-a716-446655440000"
     private val clip=File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,"atelier-fixture.mp4")
     private val clipDigest="86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf"
-    private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode",
+    private val direction = JobSnapshot(ident, "multi", status = "succeeded", stage = "episode", title="A estação na chuva",
+        directionContext=Json.decodeFromString<JsonObject>("""{"category":"suspense","theme":"A estação na chuva","duration":45,"parts":1,"target":"auto","episode":0,"outline":{"narratorVoice":"pm_santa","world":"city","genre":"suspense","episodes":[{"title":"Parte 1","script":"A luz apareceu na estação."}]}}"""),
         result = Json.decodeFromString<JsonObject>("""{"operation":"episode","production":{"title":"A estação na chuva","scenes":[{"label":"Estação","shots":[{"line":"Uma luz apareceu na estação."},{"line":"Joana seguiu o sinal do rádio."}]},{"label":"Painel de energia","shots":[{"line":"Ela encontrou o interruptor."}]}]}}"""))
     override suspend fun capabilities() = ProductionCapabilities("fixture",8,listOf("auto","groq","openrouter"),0,RenderCapabilities(!device,!device,device))
     override suspend fun jobs() = listOf(direction)
@@ -136,7 +138,7 @@ private class ScreenshotRepository(private val device: Boolean = false) : Produc
     override suspend fun submit(request: ProductionRequest, idempotencyKey: String) = direction
     override suspend fun cancel(id: String) = direction
     override suspend fun resume(id: String, idempotencyKey: String) = direction
-    override suspend fun projects() = listOf(ProjectSummary(1,"A estação na chuva"),ProjectSummary(2,"Além do horizonte"),ProjectSummary(3,"O último sinal"))
+    override suspend fun projects() = listOf(ProjectSummary(1,"A estação na chuva",jobId=ident),ProjectSummary(2,"Além do horizonte"),ProjectSummary(3,"O último sinal"))
     override suspend fun project(id: Long) = ProjectDetail(id,"Projeto de demonstração",JsonObject(emptyMap()))
     override suspend fun providers() = ProviderCatalog(0,listOf(ProviderState("groq",listOf("llama-3.3-70b-versatile"),true,true,listOf("llama-3.3-70b-versatile"),true,rpd=20,calls24h=5),ProviderState("openrouter",listOf("openrouter/free"),false,false,rpd=20),ProviderState("cerebras",listOf("gpt-oss-120b"),false,false,rpd=20)))
     override suspend fun configure(provider: String, config: ProviderConfig) = Unit
