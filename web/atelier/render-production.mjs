@@ -20,6 +20,7 @@ const plan=atelierFromProduction(board);
 const captions=plan.shots.filter(s=>s.caption).map(s=>s.caption);
 if(!captions.length)throw Error('No narration');
 const dir=await fs.mkdtemp(path.join(path.dirname(output),'.atelier-'));
+const mark=(phase,started)=>console.log(`AVC_RENDER ${phase} elapsed_ms=${Math.round(performance.now()-started)}`);
 const run=(exe,args,options={})=>{
   const r=spawnSync(exe,args,{cwd:web,stdio:['ignore','pipe','pipe'],timeout:1_600_000,maxBuffer:8*1024*1024,...options});
   if(r.error||r.status!==0)throw Error('Local voice/render stage failed');
@@ -43,7 +44,10 @@ try{
     const data=await fs.readFile(path.join(assets,'kokoro',name));
     assert.equal(createHash('sha256').update(data).digest('hex'),sha,'Voice asset integrity');
   }
+  const voiceStart=performance.now();
+  mark('voice_start',voiceStart);
   run(process.env.AVC_ATELIER_PYTHON||'python3',[path.join(web,'../atelier-tools/audio.py'),'--assets',assets,'--out',timed,initial]);
+  mark('voice_done',voiceStart);
   const timedPlan=JSON.parse(await fs.readFile(path.join(timed,'production.json'),'utf8'));
   assert.deepEqual(timedPlan.shots.map(s=>s.caption),plan.shots.map(s=>s.caption),'Narration changed');
   const compiled=compilePlan(timedPlan);
@@ -55,10 +59,15 @@ try{
   assert.ok(wav.size>44);
   const target=path.join(dir,'movie');
   const width=profile==='cinema-1080'?1080:720;
+  const renderStart=performance.now();
+  mark('render_start',renderStart);
   run(process.execPath,[path.join(web,'atelier/render.mjs'),path.join(timed,'production.json')],{
+    stdio:['ignore','inherit','ignore'],
     env:{...process.env,ATELIER_OUTPUT:target,ATELIER_MODE:'hybrid',ATELIER_WIDTH:String(width),
       ATELIER_ECONOMY:profile==='economy-720'?'1':'0',ATELIER_BACKEND:'webgl',ATELIER_GPU:'0'}
   });
+  mark('render_done',renderStart);
+  const verifyStart=performance.now();
   const movie=path.join(target,'production-hybrid.mp4');
   const srt=path.join(timed,'production.srt');
   const probe=JSON.parse(run('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',movie]));
@@ -78,5 +87,6 @@ try{
   // The ledger does independent verification and exposes results only after completion.
   await fs.rename(srt,dstSrt);
   try{await fs.rename(movie,output);}catch(e){await fs.unlink(dstSrt).catch(()=>{});throw e;}
+  mark('verify_done',verifyStart);
   console.log(JSON.stringify({frames:compiled.frames,voice:'kokoro',captions:captions.length}));
 }finally{await fs.rm(dir,{recursive:true,force:true});}
