@@ -1,0 +1,97 @@
+name: Atelier matched full Cinema single-pass replay
+on:
+  push:
+    branches: [test/atelier-single-pass-replay]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: single-pass-replay-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  microbenchmark:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49365291787
+          github-token: ${{ github.token }}
+          path: captured
+      - name: Verify board and original benchmark revisions
+        run: |
+          set -Eeuo pipefail
+          cd captured/native-evidence
+          sha256sum -c render-benchmark-board.sha256
+          echo '49d382afbddfd190203e6ac8fb1610eae57dbaa05c55ce5944e33136385afe83  render-benchmark-board.json' | sha256sum -c
+          grep -Fx 'frontend=0025cc46f3e6aa002eca36a7dc8dbd85f07dbe3c' revisions.txt
+          grep -Fx 'backend=412831ac2dda5c0780529a3f8885fc1b1c5d1845' revisions.txt
+          grep -Fx 'atelier=b590d7acece0bf7ced3fade55a6dfd7c7e5b3935' revisions.txt
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: Prepare pinned stack
+        run: bash infra/ci/setup-isolated-backend.sh
+      - name: Install emulator SDK
+        run: bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: Verify emulator SDK
+        run: bash infra/ci/check-sdk.sh
+      - name: Compare full baseline and single-pass Cinema on the same runner
+        run: |
+          set -Eeuo pipefail
+          mkdir -p single-pass-evidence
+          cp native-evidence/revisions.txt single-pass-evidence/revisions.txt
+          git rev-parse HEAD > single-pass-evidence/harness-sha.txt
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/capture-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n native-preview -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/native-preview.avd" --force
+          emulator -list-avds | grep -Fx native-preview
+          emulator -avd native-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 -partition-size 3072 >single-pass-evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            kill -0 "$pid" || { cat single-pass-evidence/emulator.log; exit 1; }
+            if timeout 3 adb get-state 2>/dev/null | grep -Fx device; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb get-state)" = device
+          for i in $(seq 1 120); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          test "$(git -C "$AVC_TEST_RENDER_CHECKOUT" rev-parse HEAD)" = 7299134f595cb73befd5fa43b529d23f4c0f6f49
+          board=captured/native-evidence/render-benchmark-board.json
+          set +e
+          bash infra/ci/benchmark-case.sh "$board" cinema-720 single-pass-evidence/baseline
+          baseline_status=$?
+          set -e
+          printf '%s\n' 7299134f595cb73befd5fa43b529d23f4c0f6f49 > single-pass-evidence/baseline/atelier-revision.txt
+          if [ "$baseline_status" = 0 ]; then
+            python3 infra/ci/verify-render-equivalence.py single-pass-evidence/baseline > single-pass-evidence/baseline/acceptance.json || true
+          fi
+          git -C "$AVC_TEST_RENDER_CHECKOUT" fetch --quiet --depth 1 origin 22407e2ee38647cd4a1cc5a4e8736ce5ffd9c895
+          git -C "$AVC_TEST_RENDER_CHECKOUT" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$AVC_TEST_RENDER_CHECKOUT" rev-parse HEAD)" = 22407e2ee38647cd4a1cc5a4e8736ce5ffd9c895
+          git -C "$AVC_TEST_RENDER_CHECKOUT" diff --exit-code
+          mkdir -p single-pass-evidence/candidate
+          printf '%s\n' 22407e2ee38647cd4a1cc5a4e8736ce5ffd9c895 > single-pass-evidence/candidate/atelier-revision.txt
+          bash infra/ci/benchmark-case.sh "$board" cinema-720 single-pass-evidence/candidate
+          test "$baseline_status" = 0
+          cmp single-pass-evidence/baseline/candidate.mp4 single-pass-evidence/candidate/candidate.mp4
+          cmp single-pass-evidence/baseline/candidate.srt single-pass-evidence/candidate/candidate.srt
+          python3 infra/ci/verify-render-equivalence.py single-pass-evidence/candidate | tee single-pass-evidence/candidate/acceptance.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: atelier-single-pass-replay-evidence
+          path: |
+            single-pass-evidence/
+            emulator-evidence/
+          retention-days: 7
