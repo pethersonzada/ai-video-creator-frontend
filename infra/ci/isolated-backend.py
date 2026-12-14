@@ -11,7 +11,7 @@ from test_production import outline
 from test_cinema_direction import sample
 from cinema_direction import DirectionBoard
 from ai_multi import Orchestrator
-from atelier_renderer import AtelierRenderer
+from synthetic_capture_renderer import SyntheticCaptureRenderer
 from render_worker import Ledger
 import app
 assert os.environ["DATABASE_URL"].startswith("postgresql://candidate_runtime:test-runtime@127.0.0.1:")
@@ -54,7 +54,7 @@ def transport(req):
     return httpx.Response(200,json={"model":body["model"],"choices":[{"finish_reason":"stop","message":{"content":json.dumps(data)}}],"usage":{"cost":0,"prompt_tokens":100,"completion_tokens":100}})
 root=Path(os.environ["AVC_RENDER_ROOT"]);root.mkdir(mode=0o700,exist_ok=True)
 ledger=Ledger(root)
-renderer=AtelierRenderer(os.environ["AVC_TEST_RENDER_CHECKOUT"],os.environ["AVC_TEST_RENDER_ASSETS"],os.environ["AVC_TEST_RENDER_PYTHON"],os.environ["AVC_TEST_RENDER_NODE"])
+renderer=SyntheticCaptureRenderer(os.environ["AVC_TEST_RENDER_CHECKOUT"],os.environ["AVC_TEST_RENDER_ASSETS"],os.environ["AVC_TEST_RENDER_PYTHON"],os.environ["AVC_TEST_RENDER_NODE"])
 def worker():
     while True:
         (root/"worker.ready").touch()
