@@ -17,7 +17,9 @@ if not db.exists():
     raise SystemExit(0)
 with sqlite3.connect(db.as_uri()+"?mode=ro",uri=True,timeout=5) as connection:
     connection.row_factory=sqlite3.Row
-    rows=connection.execute("SELECT id,profile,state,frames,total,attempts,created,updated,error,bytes,digest,board FROM tasks ORDER BY created").fetchall()
+    cols={row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
+    extra="".join(","+name for name in ("phase","processed_frames","planned_frames","started","finished") if name in cols)
+    rows=connection.execute("SELECT id,profile,state,frames,total,attempts,created,updated,error,bytes,digest,board"+extra+" FROM tasks ORDER BY created").fetchall()
     records=[]
     for row in rows:
         records.append({k:row[k] for k in row.keys() if k!="board"})
