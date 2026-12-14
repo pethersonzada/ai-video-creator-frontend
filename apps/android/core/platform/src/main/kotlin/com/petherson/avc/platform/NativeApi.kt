@@ -183,8 +183,16 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
         val token=requireNotNull(sessionToken())
         val account=scopedAccount(token)
         return journalMutex.withLock {
-            val record=withContext(Dispatchers.IO){store.get(account,key)} ?: return@withLock null
-            lookup(record.key,token)?.let{rememberConfirmation(account,record.key,it,token)}
+            val record=withContext(Dispatchers.IO){store.list(account).find{it.key==identifier(key)}} ?: return@withLock null
+            val found=lookup(record.key,token) ?: return@withLock null
+            if(record.unreadable){
+                if(token!=sessionToken())throw ApiFailure(401)
+                // A verified server job is the only safe reason to clear an unreadable slot.
+                withContext(Dispatchers.IO){store.removeRecoveredUnreadable(account,record.key)}
+                changed()
+                if(token!=sessionToken())throw ApiFailure(401)
+                found
+            }else rememberConfirmation(account,record.key,found,token)
         }
     }
     /** Explicit user action only; reuse the exact encrypted request and original key. */
@@ -196,9 +204,24 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
             val record=requireNotNull(withContext(Dispatchers.IO){store.get(account,key)})
             val existing=lookup(record.key,token)
             if(existing!=null)return@withLock rememberConfirmation(account,record.key,existing,token)
+            check(!record.archived)
+            val original=json.decodeFromString<ProductionRequest>(record.body)
+            val caps=json.decodeFromString<ProductionCapabilities>(request("/api/production/capabilities",expectedToken=token))
+            if(caps.taskRecovery?.idempotencyLookup!=true)throw RecoveryUnavailable()
+            check(caps.budgetUsd==0 && original.target in caps.targets && original.parts<=caps.maxParts)
             try{rememberConfirmation(account,record.key,postProduction(record.body,record.key,token),token)}
             catch(e:CancellationException){throw e}
             catch(e:Exception){throw PendingConfirmation()}
+        }
+    }
+    suspend fun archivePending(key:String){
+        val store=requireNotNull(pending)
+        val token=requireNotNull(sessionToken())
+        val account=scopedAccount(token)
+        journalMutex.withLock {
+            if(token!=sessionToken())throw ApiFailure(401)
+            withContext(Dispatchers.IO){store.archive(account,key)}
+            changed()
         }
     }
     suspend fun acknowledgePending(jobId:String){
