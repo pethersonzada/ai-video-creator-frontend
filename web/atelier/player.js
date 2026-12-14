@@ -5,6 +5,13 @@ import {createStage,createProp,groundShadow} from './stages.js';
 import {loadVolume} from './volume.js';
 import sample from './sample.json';
 
+const defaultLight={sky:'#efd4c5',floor:'#4c4260',key:'#ffd9ab',rim:'#a6b9f3',fog:'#343454',depth:17};
+const lighting={
+  woods:{sky:'#cfddda',floor:'#344f45',key:'#f4d9aa',rim:'#a8c8c7',fog:'#536d64',depth:14},
+  press:{sky:'#edc5ab',floor:'#554045',key:'#ffe0b1',rim:'#919ebf',fog:'#504855',depth:16},
+  observatory:{sky:'#d4ceea',floor:'#3d435d',key:'#ffe0b2',rim:'#9fbdff',fog:'#424867',depth:16}
+};
+
 export async function createAtelier(plan=sample,options={}){
   const {architecture='hybrid',width=432,height=768,economy=false,backend='webgl'}=options;
   if(!['cutout','volume','hybrid'].includes(architecture))throw Error('Arquitetura inválida');
@@ -21,7 +28,8 @@ export async function createAtelier(plan=sample,options={}){
   // Cards have their own moving contact shadow. Cache the architecture shadow map per cut.
   if(backend==='webgl'&&architecture!=='volume')renderer.shadowMap.autoUpdate=false;
   const scene=new T.Scene();
-  scene.background=new T.Color('#343454');
+  scene.background=new T.Color(defaultLight.fog);
+  scene.fog=new T.Fog(defaultLight.fog,5,defaultLight.depth);
   const camera=new T.PerspectiveCamera(35,width/height,.055,55);
   const ambient=new T.HemisphereLight('#f1c5aa','#57476d',2.05);scene.add(ambient);
   const key=new T.DirectionalLight('#ffdcad',1.47);key.position.set(-3.5,6,3.1);
@@ -73,10 +81,16 @@ export async function createAtelier(plan=sample,options={}){
       if(!economy)renderer.shadowMap.needsUpdate=true;
       digest.lastShot=index;
     }
-    ambient.color.set(shot.stage==='woods'?'#d5dcd3':shot.stage==='press'?'#ffdbc3':'#f8ceb6');
-    ambient.intensity=architecture==='hybrid'?1.66:1.60;
-    key.color.set(shot.stage==='woods'?'#f4d9aa':'#ffdba7');
-    key.intensity=architecture==='hybrid'?1.25:1.44;
+    const light=lighting[shot.stage]??defaultLight;
+    ambient.color.set(light.sky);
+    ambient.groundColor.set(light.floor);
+    ambient.intensity=architecture==='hybrid'?1.40:1.45;
+    key.color.set(light.key);
+    key.intensity=architecture==='hybrid'?1.45:1.50;
+    rim.color.set(light.rim);
+    scene.fog.color.set(light.fog);
+    scene.fog.far=light.depth;
+    scene.background.set(light.fog);
     const positions=new Map();
     for(const [id,object] of props){
       const item=shot.props.find(p=>p.id===id);
