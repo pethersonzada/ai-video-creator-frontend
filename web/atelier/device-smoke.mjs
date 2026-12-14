@@ -3,6 +3,7 @@
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile,stat,mkdir} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const dir=path.resolve('device-dist'),assets=process.env.AVC_DEVICE_TEST_ASSETS;
@@ -19,6 +20,7 @@ cast:[{id:'joana',name:'Joana',profile:'operator',suit:'#315661',skin:'#b97758',
 scenes:[{label:'Estação',stage:'relay-yard',shots:text.slice(0,2).map((line,i)=>({intent:'Joana investiga.',line,light:'work',speaker:'narrator',camera:{format:i?'medium':'wide',subject:'joana'},actors:[{id:'joana',pose:'listen',mood:'focus',at:[0,0,1]}]}))},
 {label:'Painel',stage:'relay-control',shots:text.slice(2).map((line,i)=>({intent:'Joana reage.',line,light:'work',speaker:'joana',camera:{format:i?'close':'medium',subject:'joana'},actors:[{id:'joana',pose:'listen',mood:'relief',at:[0,0,1]}]}))}]};
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.data':'application/octet-stream'};
+const modelFiles=['onnx/model_quantized.onnx','tokenizer.json','voices/pf_dora.bin','voices/pm_santa.bin','voices/pm_alex.bin'];
 const server=createServer(async(req,res)=>{
  try{
    if(req.url==='/api/device-render/redeem'&&req.method==='POST'){
@@ -26,6 +28,13 @@ const server=createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({board,jobId:id}));return;
    }
    const u=new URL(req.url,'http://127.0.0.1');
+   if(u.pathname.startsWith('/test-models/')){
+     const suffix=u.pathname.slice('/test-models/'.length);
+     if(!modelFiles.includes(suffix))throw Error();
+     const file=path.join(assets,suffix),info=await stat(file);
+     res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':info.size,'Access-Control-Allow-Origin':'*'});
+     createReadStream(file).pipe(res);return;
+   }
    if(!u.pathname.startsWith('/avc-render/')){res.writeHead(404);res.end();return;}
    const file=path.resolve(dir,u.pathname.slice('/avc-render/'.length));
    if(!file.startsWith(dir+path.sep)||!(await stat(file)).isFile())throw Error();
@@ -33,15 +42,20 @@ const server=createServer(async(req,res)=>{
  }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+browser.on('disconnected',()=>console.log('Chrome disconnected'));
 try{
  const page=await browser.newPage({acceptDownloads:true});
  page.on('pageerror',e=>console.log('browser error',e.message));
+ page.on('crash',()=>console.log('Chrome renderer crashed'));
+ page.on('console',m=>{if(m.text().startsWith('AVC_DEVICE_STAGE'))console.log(m.text());});
+ page.on('requestfailed',r=>console.log('Request failed',new URL(r.url()).pathname,r.failure()?.errorText));
  await page.route('https://huggingface.co/**',async route=>{
    const pathname=new URL(route.request().url()).pathname;
    const suffix=pathname.split('/1939ad2a8e416c0acfeecc08a694d14ef25f2231/')[1];
-   if(!suffix||!['onnx/model_quantized.onnx','tokenizer.json','voices/pf_dora.bin','voices/pm_santa.bin','voices/pm_alex.bin'].includes(suffix))return route.abort();
-   await route.fulfill({path:path.join(assets,suffix),headers:{'access-control-allow-origin':'*','content-type':'application/octet-stream'}});
+   if(!suffix||!modelFiles.includes(suffix))return route.abort();
+   // Do not base64-copy the large ONNX model through the DevTools connection.
+   await route.fulfill({status:302,headers:{'access-control-allow-origin':'*',location:'http://127.0.0.1:'+server.address().port+'/test-models/'+suffix}});
  });
  await page.goto('http://127.0.0.1:'+server.address().port+'/avc-render/atelier/device.html#ticket='+'a'.repeat(43));
  await page.locator('#start').waitFor();

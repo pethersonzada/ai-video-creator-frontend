@@ -16,7 +16,7 @@ start.onclick=async()=>{
   if(!board||controller)return;
   start.disabled=true;cancel.hidden=false;controller=new AbortController();
   try{
-    result=await exportDevice(board,m=>status.textContent=m,controller.signal);
+    result=await exportDevice(board,m=>{status.textContent=m;console.info('AVC_DEVICE_STAGE',m);},controller.signal);
     objectUrl=URL.createObjectURL(result.file);video.src=objectUrl;video.hidden=false;save.href=objectUrl;
     save.download='avc-'+jobId+'.mp4';save.hidden=false;
     subtitleUrl=URL.createObjectURL(new Blob([result.srt],{type:'text/plain;charset=utf-8'}));

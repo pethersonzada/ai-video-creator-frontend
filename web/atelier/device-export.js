@@ -15,6 +15,7 @@ export async function exportDevice(board,progress,signal){
   if(!await canEncodeAudio('aac',{sampleRate:RATE,numberOfChannels:1})){
     const {registerAacEncoder}=await import('@mediabunny/aac-encoder');registerAacEncoder();
   }
+  progress('Preparando síntese Kokoro');
   const plan=atelierFromProduction(board),worker=startKokoro(),clips=[],articulation=[];
   const decoder=new OfflineAudioContext(1,1,RATE);
   const original=board.scenes.flatMap(s=>s.shots);
@@ -30,7 +31,8 @@ export async function exportDevice(board,progress,signal){
     }
   }finally{worker.close();}
   const timed=timeDevicePlan(plan,clips.map(c=>c.duration),board.duration);
-  const engine=await createAtelier(timed,{width:540,height:960,architecture:'hybrid'});
+  progress('Preparando cenário e codificador');
+  const engine=await createAtelier(timed,{width:540,height:960,architecture:'hybrid',economy:true});
   const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
   const ctx=canvas.getContext('2d',{alpha:false});
   const timeline=engine.author.shots.map((shot,i)=>({first:shot.first,end:shot.end,stage:shot.stage,direction:{sound:'calm'},
