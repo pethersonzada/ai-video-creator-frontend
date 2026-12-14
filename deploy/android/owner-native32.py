@@ -63,6 +63,7 @@ def unzip(src,dest):
                 with archive.open(item) as a,out.open("xb") as b: shutil.copyfileobj(a,b)
 def untar(src,dest,limit):
     dest.mkdir(mode=0o755)
+    dest.chmod(0o755) # umask 077 must not block the Caddy user
     size=count=0
     with tarfile.open(src,"r:*") as archive:
         for item in archive:
@@ -274,9 +275,12 @@ def install(work):
         require((static/"atelier/device.html").is_file(),"Renderizador estático ausente")
         # Keep existing API running while preparing binary-only dependencies.
         run("chown","-R","ai-video:ai-video",stage)
-        run("runuser","-u","ai-video","--","python3","-m","venv",stage/".venv")
-        run("runuser","-u","ai-video","--",stage/".venv/bin/python","-m","pip","install","--no-cache-dir","--only-binary=:all:","-r",stage/"requirements.txt")
-        run("runuser","-u","ai-video","--",stage/".venv/bin/python","-m","compileall","-q",stage)
+        oldmask=os.umask(0o022)
+        try:
+            run("runuser","-u","ai-video","--","python3","-m","venv",stage/".venv",cwd=stage)
+            run("runuser","-u","ai-video","--",stage/".venv/bin/python","-m","pip","install","--no-cache-dir","--only-binary=:all:","-r",stage/"requirements.txt",cwd=stage)
+            run("runuser","-u","ai-video","--",stage/".venv/bin/python","-m","compileall","-q",stage,cwd=stage)
+        finally:os.umask(oldmask)
         run("chown","-R","root:root",stage);stage.chmod(0o755)
         run("runuser","-u","ai-video","--",stage/".venv/bin/python","-c","import fastapi,psycopg,jwt,cryptography,argon2,device_render,render_api",cwd=stage)
         with tempfile.TemporaryDirectory(prefix="avc32-",dir="/var/tmp") as td:
@@ -336,12 +340,14 @@ def install(work):
             print("Falha: restaurando estado anterior; migrações aditivas ficam preservadas.",flush=True)
             if published: atomic(manifest,oldmanifest,0o644)
             if stopped: subprocess.run(["systemctl","stop","ai-video-creator"])
-            if switched:
+            if switched or previous.exists() or previous.is_symlink():
                 if current.is_symlink() and current.resolve()==stage:current.unlink()
                 if not current.exists() and not current.is_symlink():os.rename(previous,current)
             if envchanged:atomic(envfile,oldenv,0o600)
             if caddychanged:atomic(caddy,oldcaddy,0o644);subprocess.run(["systemctl","reload","caddy"])
-            if stopped:run("systemctl","start","ai-video-creator");ready()
+            if stopped:
+                run("systemctl","start","ai-video-creator");ready()
+                require(curl("/android-updates/experimental/manifest.json")==oldmanifest,"Rollback do manifesto não confirmado")
         else:
             print("Revisão anterior preservada: "+str(previous))
             print("Backup: "+str(backup))
@@ -359,7 +365,7 @@ def self_test():
         t=d/"safe.tar"
         with tarfile.open(t,"w") as a:
             item=tarfile.TarInfo("folder/test");item.size=2;a.addfile(item,io.BytesIO(b"OK"))
-        untar(t,d/"tarout",1024);require((d/"tarout/folder/test").read_text()=="OK","TAR test")
+        untar(t,d/"tarout",1024);require((d/"tarout/folder/test").read_text()=="OK" and stat.S_IMODE((d/"tarout").stat().st_mode)==0o755 and stat.S_IMODE((d/"tarout/folder").stat().st_mode)==0o755,"TAR permissions test")
         bad=d/"bad.tar"
         with tarfile.open(bad,"w") as a:
             item=tarfile.TarInfo("bad");item.type=tarfile.SYMTYPE;item.linkname="/etc/passwd";a.addfile(item)
