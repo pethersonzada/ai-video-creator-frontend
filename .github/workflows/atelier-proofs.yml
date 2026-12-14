@@ -82,7 +82,7 @@ jobs:
 
   device-release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -95,6 +95,17 @@ jobs:
           node --test atelier/plan.test.mjs
           npx vite build --config atelier/device-vite.config.js
           test -s device-dist/atelier/device.html
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          assets=/tmp/device-models
+          mkdir -p "$assets/onnx" "$assets/voices"
+          base=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231
+          for name in onnx/model_quantized.onnx tokenizer.json voices/pf_dora.bin voices/pm_alex.bin voices/pm_santa.bin; do
+            curl -fLsS --retry 2 --max-time 180 "$base/$name" -o "$assets/$name"
+          done
+          AVC_DEVICE_TEST_ASSETS="$assets" node atelier/device-smoke.mjs
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of json ../device-artifact/browser-fixture.mp4 > ../device-artifact/browser-media.json
+          python3 -c 'import json; s=json.load(open("../device-artifact/browser-media.json"))["streams"]; v=next(x for x in s if x["codec_name"]=="h264"); assert v["width"]==720 and v["height"]==1280 and int(v["nb_frames"])>=900 and float(v["duration"])>=30; assert any(x["codec_name"]=="aac" for x in s)'
+          ffmpeg -nostdin -v error -xerror -i ../device-artifact/browser-fixture.mp4 -f null -
           mkdir -p ../device-artifact
           tar -C device-dist -czf ../device-artifact/device-render.tar.gz .
           cd ../device-artifact

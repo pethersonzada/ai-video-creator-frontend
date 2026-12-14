@@ -33,8 +33,9 @@ export async function exportDevice(board,progress,signal){
   const engine=await createAtelier(timed,{width:540,height:960,architecture:'hybrid'});
   const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
   const ctx=canvas.getContext('2d',{alpha:false});
-  const timeline=engine.author.shots.map((shot,i)=>({first:shot.first,end:shot.end,stage:shot.stage,
-    cues:[{index:i,text:shot.caption,first:shot.first,end:shot.end,voiceStart:shot.first/FPS+(shot.caption?.11:0),voiceEnd:shot.first/FPS+(shot.caption?.11:0)+clips[i].duration}]}));
+  const timeline=engine.author.shots.map((shot,i)=>({first:shot.first,end:shot.end,stage:shot.stage,direction:{sound:'calm'},
+    cues:[{index:i,text:shot.caption,first:shot.first,end:shot.end,voiceStart:shot.first/FPS+(shot.caption?.11:0),voiceEnd:shot.first/FPS+(shot.caption?.11:0)+clips[i].duration,
+      blocking:{events:original[i].events??[],voice:original[i].voice}}]}));
   const root=await navigator.storage.getDirectory(),name='avc-device-'+crypto.randomUUID()+'.mp4';
   let output,handle;
   try{
@@ -70,7 +71,12 @@ export async function exportDevice(board,progress,signal){
     signal.throwIfAborted();video.close();await output.finalize();
     const file=await handle.getFile();
     if(!file.size||file.size>MAX)throw Error('MP4 fora do limite de armazenamento.');
-    return {file,frames:engine.length,release:()=>root.removeEntry(name)};
+    const stamp=seconds=>{
+      const ms=Math.round(seconds*1000),pad=(n,l=2)=>String(n).padStart(l,'0');
+      return pad(Math.floor(ms/3600000))+':'+pad(Math.floor(ms/60000)%60)+':'+pad(Math.floor(ms/1000)%60)+','+pad(ms%1000,3);
+    };
+    const srt=timeline.flatMap(s=>s.cues).filter(c=>c.text).map((c,i)=>(i+1)+'\n'+stamp(c.voiceStart)+' --> '+stamp(c.voiceEnd)+'\n'+c.text+'\n').join('\n');
+    return {file,srt,frames:engine.length,release:()=>root.removeEntry(name)};
   }catch(e){await output?.cancel().catch(()=>{});await root.removeEntry(name).catch(()=>{});throw e;}
   finally{engine.dispose();}
 }
