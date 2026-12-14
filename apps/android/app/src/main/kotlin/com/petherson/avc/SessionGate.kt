@@ -95,6 +95,8 @@ internal fun LoginScreen(error: String?, onLogin: (String, String, Boolean) -> U
     var password by remember { mutableStateOf("") }
     var rememberSession by remember { mutableStateOf(false) }
     Page("Entrar") {
+        Text("AI Video Creator", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Seu estúdio audiovisual. Entre para recuperar seus projetos e integrações.", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
             label = { Text("Usuário") }, singleLine = true)
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
@@ -117,5 +119,7 @@ internal fun LoginScreen(error: String?, onLogin: (String, String, Boolean) -> U
             enabled = username.isNotBlank() && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text("Entrar") }
+        HorizontalDivider()
+        PrivacySettings()
     }
 }

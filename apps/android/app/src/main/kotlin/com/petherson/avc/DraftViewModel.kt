@@ -18,7 +18,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
 
     fun changePrompt(value: String) { state["prompt"] = value }
     fun changeDuration(value: Int) { state["duration"] = value }
-    fun changeParts(value: Int) { state["parts"] = value.coerceIn(1, 5) }
+    fun changeParts(value: Int) { state["parts"] = value.coerceIn(1, 8) }
     fun changeStyle(value: String) { state["style"] = value }
 
     private var submission: kotlinx.coroutines.Job? = null

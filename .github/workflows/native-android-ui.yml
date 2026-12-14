@@ -14,6 +14,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
+    # No additional private-runner consumption. Public repository standard runners only.
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
@@ -79,7 +81,7 @@ jobs:
           adb install "$app"
           adb install "$tests"
           timeout 90 adb shell am instrument -w -r com.petherson.avc.nativepreview.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/instrumentation.txt
-          grep -F "OK (6 tests)" native-evidence/instrumentation.txt
+          grep -F "OK (11 tests)" native-evidence/instrumentation.txt
           ! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=" native-evidence/instrumentation.txt
           mkdir -p native-evidence/screenshots
           for image in 01-entrar 02-criar 03-estudio 04-projetos 05-conta 06-perfil; do

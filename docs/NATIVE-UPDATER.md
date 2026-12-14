@@ -1,0 +1,7 @@
+# Native updater contract — candidate, no production use
+
+NativeUpdateClient (core/platform) replaces Capacitor AvcUpdate with a Kotlin service. NativeUpdateProtocol.java retains APK31 signature-envelope validation and range-transfer code. Permanent certificate fingerprint and package ID are checked before every production network operation; preview package cannot call the update service. No secret signing material is present.
+
+The Work UI integrates settings/configure/check/download/install/cancelInstallation through a ViewModel, respecting IO callbacks and showing installer permission intent only on explicit user action. The client reads and writes existing avc_updates_v1, keeps channel/high-water/history/wifi/auto and checks existing verified-updates partial files. PackageInstaller requires user confirmation; callback is non-exported and legacy explicit activity alias remains registered. Download is resumable; no background silent installation claimed.
+
+CI tests use an ephemeral Android Keystore RSA fixture and controlled HTTP connection, not the owner certificate/key. Full N→N+1 with fixture-signed legacy and native packages, actual Google/OAuth and server project/BYOK recovery, permission prompt behavior on a physical Android device, media/export and production certificate verification still gate any release. The first release must use an integer versionCode greater than 31 and the existing server's signed manifest/approval protocol. The running Oracle publisher has not been modified. Do not publish debug/preview builds.

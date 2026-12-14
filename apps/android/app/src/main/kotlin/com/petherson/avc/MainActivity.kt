@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavController
+import com.petherson.avc.platform.CaptureWindow
+import com.petherson.avc.platform.LocalPreferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
@@ -28,11 +32,20 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.petherson.avc.contracts.ProductionRepository
 
 class MainActivity : ComponentActivity() {
+    internal lateinit var capture: CaptureWindow
+    override fun onResume() { super.onResume(); capture.setForeground(true) }
+    override fun onPause() { capture.setForeground(false); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        capture = CaptureWindow(window)
         enableEdgeToEdge()
-        setContent { AtelierTheme { SessionGate() } }
+        setContent { AtelierTheme {
+            val preferences = remember { LocalPreferences(applicationContext) }
+            val allowed by preferences.allowCapture.collectAsStateWithLifecycle(initialValue = false)
+            SideEffect { capture.setPreference(allowed) }
+            SessionGate()
+        } }
     }
 }
 
@@ -51,10 +64,18 @@ private val sections = listOf(
 @Composable
 internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null) {
     val nav = rememberNavController()
+    val activity = LocalContext.current as? MainActivity
+    DisposableEffect(nav, activity) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            // Only non-credential destinations permit the owner's explicit opt-in.
+            activity?.capture?.setSensitive(destination.route !in setOf("create", "studio", "projects", "account/5", "account/6"))
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { activity?.capture?.setSensitive(true); nav.removeOnDestinationChangedListener(listener) }
+    }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
     Scaffold(
-        modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar(
@@ -97,13 +118,12 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             }
             composable(Tab.Account.route) {
                 Page("Minha conta") {
-                    onLogout?.let { action -> TextButton(onClick = action) { Text("Sair") } }
+                    Text("Gerencie sua sessão, integrações e privacidade.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    onLogout?.let { action -> OutlinedButton(onClick = { activity?.capture?.setSensitive(true); action() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") } }
                     sections.forEachIndexed { index, title ->
-                        TextButton(
-                            onClick = { nav.navigate("account/$index") },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text(title, modifier = Modifier.fillMaxWidth()) }
-                        HorizontalDivider()
+                        OutlinedCard(onClick = { activity?.capture?.setSensitive(true); nav.navigate("account/$index") }, modifier = Modifier.fillMaxWidth()) {
+                            ListItem(headlineContent = { Text(title) }, trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) })
+                        }
                     }
                 }
             }
@@ -111,8 +131,13 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 composable("account/$index") {
                     Page(title) {
                         TextButton(onClick = { nav.popBackStack() }) { Text("Voltar para Minha conta") }
-                        if (index == 2 && api != null) ProviderList(api)
-                        else Text("Requer a integração com o módulo de produção.")
+                        when {
+                            index == 2 && api != null -> ProviderList(api)
+                            index == 5 -> PrivacySettings()
+                            index == 6 -> UpdateSettingsScreen()
+                            index == 7 -> Text("AI Video Creator · Android nativo")
+                            else -> Text("Ainda não integrado nesta versão de desenvolvimento.")
+                        }
                     }
                 }
             }
@@ -123,13 +148,14 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
 @Composable
 internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier.widthIn(max = LayoutTokens.maxWidth).fillMaxSize()
-                .verticalScroll(rememberScrollState()).padding(LayoutTokens.section),
-            verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap)
-        ) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-            content()
+        Column(Modifier.widthIn(max = LayoutTokens.maxWidth).fillMaxSize()) {
+            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                Text(title, Modifier.padding(horizontal = LayoutTokens.section, vertical = 16.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(LayoutTokens.section),
+                verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap), content = content)
         }
     }
 }
@@ -141,6 +167,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
     val parts by draft.parts.collectAsStateWithLifecycle()
     val style by draft.style.collectAsStateWithLifecycle()
     Page("Criar vídeo") {
+        Text("Da ideia ao roteiro", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Defina a narrativa e envie o planejamento para o estúdio. A renderização será uma etapa separada.", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(
             value = prompt,
             onValueChange = draft::changePrompt,
@@ -167,7 +195,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { draft.changeParts(parts - 1) }, enabled = parts > 1) { Text("Reduzir") }
                     Text(parts.toString())
-                    TextButton(onClick = { draft.changeParts(parts + 1) }, enabled = parts < 5) { Text("Aumentar") }
+                    TextButton(onClick = { draft.changeParts(parts + 1) }, enabled = parts < 8) { Text("Aumentar") }
                 }
                 Text("Estilo", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 listOf("Documentário", "Suspense", "Aventura").forEach { option ->

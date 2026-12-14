@@ -1,1 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <activity android:name="com.petherson.avc.platform.NativeUpdateStatusActivity"
+            android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
+        <activity-alias android:name="com.petherson.avc.UpdateStatusActivity"
+            android:targetActivity="com.petherson.avc.platform.NativeUpdateStatusActivity" android:exported="false" />
+    </application>
+</manifest>
