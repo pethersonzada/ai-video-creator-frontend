@@ -17,6 +17,8 @@ class PreviewIsolationTest {
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context=instrumentation.targetContext
     private fun capture(name:String){
+        compose.waitForIdle()
+        instrumentation.waitForIdleSync()
         val image=instrumentation.uiAutomation.takeScreenshot()
         try{File(context.filesDir,"demo-$name.png").outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}finally{image.recycle()}
     }
@@ -24,8 +26,8 @@ class PreviewIsolationTest {
         compose.waitUntil(timeoutMillis=ms){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}
     }
     @Test fun autonomousWorkspaceWithoutFixture(){
-        assertTrue(context.packageName in setOf("com.petherson.avc.nativepreview","com.petherson.avc.nativepreview.offline"))
-        if(context.packageName.endsWith(".offline")){
+        assertTrue(context.packageName in setOf("com.petherson.avc.nativepreview","com.petherson.avc.nativepreview.offline.p1"))
+        if(context.packageName.endsWith(".offline.p1")){
             assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,context.packageManager.checkPermission(android.Manifest.permission.INTERNET,context.packageName))
         }
         assertFalse(File(context.filesDir,"ci-ca.pem").exists())
@@ -54,6 +56,8 @@ class PreviewIsolationTest {
             compose.onNodeWithText("A luz voltou.").assertExists()
             compose.onNodeWithText("Produzir vídeo no servidor").assertDoesNotExist()
             compose.onNodeWithText("MP4 de exemplo · produzido anteriormente").assertDoesNotExist()
+            compose.onNodeWithText("Cena 1").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("A luz voltou.").assertIsDisplayed()
             capture("storyboard")
             compose.onNodeWithText("Salvar na biblioteca").performScrollTo().performClick()
             waitText("Projeto salvo na biblioteca.")

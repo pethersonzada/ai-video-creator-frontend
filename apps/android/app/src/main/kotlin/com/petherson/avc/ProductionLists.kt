@@ -127,7 +127,7 @@ internal fun ProjectList(api: ProductionRepository,onOpenJob:((String)->Unit)?=n
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {},onOpen:((String)->Unit)?=null,onBack:(()->Unit)?=null) {
+internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {},onOpen:((String)->Unit)?=null,onBack:(()->Unit)?=null,demoPoster:androidx.compose.ui.graphics.ImageBitmap?=null) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val media=LocalStudioMedia.current
     val latestOpen by rememberUpdatedState(onOpen)
@@ -140,7 +140,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             val name=job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
             if(job==featured) {
                 val cached=media?.get(job.id)
-                ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},if(cached!=null)"Vídeo disponível" else statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),if(cached!=null)"render" else job.stage,onClick={open(job.id)},poster=cached?.frame,actionLabel=if(cached!=null)"Reproduzir vídeo" else "Continuar produção")
+                ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},if(cached!=null)"Vídeo disponível" else statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),if(cached!=null)"render" else job.stage,onClick={open(job.id)},poster=cached?.frame?:demoPoster.takeIf{(api as? LocalDemonstrationRepository)?.isExample(job.id)==true},actionLabel=if(cached!=null)"Reproduzir vídeo" else "Continuar produção")
             } else StudioRow(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status),onClick={open(job.id)})
         }
     } else {
@@ -230,7 +230,9 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             val production = result?.get("production") as? JsonObject
             val reviewRequester=remember{BringIntoViewRequester()}
             val hasScenes=(production?.get("scenes") as? JsonArray)?.isNotEmpty()==true
-            if (job.status == "succeeded" && (job.stage == "episode" || job.stage=="scene"&&job.directionContext!=null) && api is RenderRepository) {
+            val demo=api as? LocalDemonstrationRepository
+            val simulatedBoard=demo!=null&&!demo.isExample(job.id)&&hasScenes
+            if (job.status == "succeeded" && (job.stage == "episode" || job.stage=="scene"&&job.directionContext!=null) && api is RenderRepository && !simulatedBoard) {
                 RenderPanel(api, api, job.id,onReview=if(hasScenes){{scope.launch{reviewRequester.bringIntoView()}}}else null)
                 HorizontalDivider()
             }
@@ -288,8 +290,8 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     val editedOutline=if(changed)JsonObject(production+("episodes" to JsonArray(episodes.mapIndexed{j,v->if(j==i)JsonObject(ep+("script" to JsonPrimitive(edited.trim())))else v})))else production
                                     val request = episodeRequest(requestContext, editedOutline, i, episodes.size)
                                     if (request != null) {
-                                        Text(if(api is LocalDemonstrationRepository)"Cria cenas simuladas a partir do texto, sem chamadas de IA. O roteiro original fica salvo." else "Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                        PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
+                                        Text(if(api is LocalDemonstrationRepository)"Roteiro original preservado." else "Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, modifier=if(api is LocalDemonstrationRepository)Modifier.fillMaxWidth() else Modifier, onClick = {
                                             android.util.Log.w("AVC-stage","episode_submit_clicked")
                                             busy = true
                                             message = null
@@ -323,8 +325,9 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                 val scenes = production["scenes"] as? JsonArray
                 if(!scenes.isNullOrEmpty()) {
                     Row(Modifier.fillMaxWidth().bringIntoViewRequester(reviewRequester),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        SectionTitle("Storyboard · "+scenes.size+" cenas",Modifier.weight(1f))
+                        SectionTitle("Storyboard · "+scenes.size+if(scenes.size==1)" cena" else " cenas",Modifier.weight(1f))
                     }
+                    if(simulatedBoard)Text("Cenas simuladas. Abra o filme de exemplo para conhecer a reprodução e a exportação.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if(library!=null&&job.status=="succeeded"&&job.stage in setOf("episode","scene")){
                         TertiaryButton(onClick={
                             busy=true;message=null
@@ -341,11 +344,12 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     val obj=scene as? JsonObject
                     val shots=obj?.get("shots") as? JsonArray
                     var expanded by rememberSaveable(index){mutableStateOf(index==0)}
-                    StudioRow("Cena ${index+1}",obj?.string("label")?.takeIf{it.isNotBlank()}?:("${shots?.size?:0} planos"),onClick={expanded=!expanded})
+                    if(demo!=null)DemoSceneHeader(index,obj?.string("label").orEmpty(),shots?.size?:0,expanded){expanded=!expanded}
+                    else StudioRow("Cena ${index+1}",obj?.string("label")?.takeIf{it.isNotBlank()}?:("${shots?.size?:0} planos"),onClick={expanded=!expanded})
                     if(expanded){
                         shots?.forEachIndexed { shotIndex,shot ->
                             (shot as? JsonObject)?.string("line")?.takeIf{it.isNotBlank()}?.let{line->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                if(demo!=null)DemoShotCard(shotIndex,line,(shot as? JsonObject)?.string("camera").orEmpty()) else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                     Text((shotIndex+1).toString().padStart(2,'0'),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
                                     Text(line,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                                 }
@@ -369,7 +373,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     finally{busy=false}
                                 }
                             }
-                        }else if(job.status=="succeeded"&&job.stage in setOf("episode","scene"))Text("A edição de direção depende do contexto original desta produção.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }else if(demo==null&&job.status=="succeeded"&&job.stage in setOf("episode","scene"))Text("A edição de direção depende do contexto original desta produção.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

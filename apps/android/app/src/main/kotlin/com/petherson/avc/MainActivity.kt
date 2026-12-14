@@ -99,7 +99,7 @@ private val sections = listOf(
 )
 
 @Composable
-internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null, googleAccount: (@Composable () -> Unit)? = null, demonstration:Boolean=false) {
+internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionRepository? = null, onLogout: (() -> Unit)? = null, account: Account? = null, googleAccount: (@Composable () -> Unit)? = null, demonstration:Boolean=false,demoPoster:androidx.compose.ui.graphics.ImageBitmap?=null,demoExampleId:String?=null) {
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
@@ -173,12 +173,12 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             enterTransition = { fadeIn(tween(motionMillis(LayoutTokens.routeTransitionMillis))) },
             exitTransition = { fadeOut(tween(motionMillis(LayoutTokens.routeTransitionMillis))) }
         ) {
-            composable(Tab.Create.route) { CreateScreen(draft, api, ::openJob, demonstration) }
+            composable(Tab.Create.route) { CreateScreen(draft, api, ::openJob, demonstration,demoPoster,demoExampleId) }
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
                     if(api is NativeApi)PendingRecoveryPanel(api,::openJob)
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
-                    else JobList(api,onOpen=::openJob)
+                    else JobList(api,onOpen=::openJob,demoPoster=demoPoster)
                     HorizontalDivider()
                     LocalVideoPanel()
                 }
@@ -293,7 +293,7 @@ internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOpen:(String)->Unit, demonstration:Boolean=false) {
+private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOpen:(String)->Unit, demonstration:Boolean=false,demoPoster:androidx.compose.ui.graphics.ImageBitmap?=null,demoExampleId:String?=null) {
     val prompt by draft.prompt.collectAsStateWithLifecycle()
     val duration by draft.duration.collectAsStateWithLifecycle()
     val parts by draft.parts.collectAsStateWithLifecycle()
@@ -316,7 +316,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text(if(demonstration)"Simulação local" else "Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(!demonstration)Text("Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else if(demonstration)"Simular roteiro" else "Gerar roteiro")
                 }
@@ -326,8 +326,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val focusManager=LocalFocusManager.current
     Page("Criar vídeo",footer=footer,compactHeader=true) {
         if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
-        if(demonstration)Text("Experimente editar um roteiro e revisar cenas simuladas. O MP4 de exemplo está no Estúdio; não é gerado pelo roteiro novo.",style=MaterialTheme.typography.bodyMedium)
-        Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
+        Text(if(demonstration)"Da ideia à cena" else "Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
+        if(demonstration)Text("Crie um roteiro, revise e organize os planos.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         StudioTimeline("outline")
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
             Column {
@@ -342,7 +342,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(demonstration)"Edite antes de simular as cenas." else "Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -377,6 +377,11 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                 }
                 Text(if(demonstration)"Somente simulação local, sem provedor." else "Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
             }
+        }
+        if(demonstration&&demoExampleId!=null){
+            SectionTitle("Filme de exemplo")
+            ProductionCover("Sinal no farol","MP4 real · 34 s · 720p","render",onClick={onOpen(demoExampleId)},poster=demoPoster,actionLabel="Assistir exemplo")
+            Text("Produzido anteriormente. Não corresponde ao roteiro simulado.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

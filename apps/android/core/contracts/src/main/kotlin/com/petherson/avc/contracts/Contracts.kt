@@ -115,4 +115,4 @@ interface MediaEngine {
 }
 
 /** Marker for offline demonstration repositories; no remote execution. */
-interface LocalDemonstrationRepository
+interface LocalDemonstrationRepository { fun isExample(jobId:String):Boolean }

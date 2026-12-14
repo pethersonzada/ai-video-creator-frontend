@@ -2,6 +2,9 @@ package com.petherson.avc
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.petherson.avc.contracts.*
@@ -21,10 +24,14 @@ internal class DemoWorkspace(application:Application):AndroidViewModel(applicati
 }
 @Composable internal fun AutonomousDemo(){
     val workspace:DemoWorkspace=viewModel()
-    NativeUi(api=workspace.repository,account=Account("local-demo","demo",displayName="Demonstração local"),demonstration=true)
+    val app=LocalContext.current.applicationContext
+    val poster=remember(app){app.assets.open("demo/sample-cover.jpg").use{android.graphics.BitmapFactory.decodeStream(it)?.asImageBitmap()}}
+    NativeUi(api=workspace.repository,account=Account("local-demo","demo",displayName="Demonstração local"),demonstration=true,demoPoster=poster,demoExampleId=workspace.repository.exampleId)
 }
 internal class DemoRepository(private val app:Application):ProductionRepository,RenderRepository,ProjectLibraryRepository,LocalDemonstrationRepository{
     private val sampleId="550e8400-e29b-41d4-a716-446655440000"
+    val exampleId get()=sampleId
+    override fun isExample(jobId:String)=jobId==sampleId
     private val sampleDigest="bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422"
     private val sampleBytes=6233860L
     private val prefs=app.getSharedPreferences("autonomous_demo_v1",0)
