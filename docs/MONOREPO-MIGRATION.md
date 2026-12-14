@@ -1,0 +1,10 @@
+# Migração segura de repositórios
+
+O novo repositório ainda não existe. Não renomear o frontend e não mover serviços em execução. Criar destino vazio privado pethersonzada/ai-video-creator pelo GitHub/Work autorizado; não ativar workflows de produção nem adicionar segredos. O importador local abaixo precisa de Git autenticado para os dois repos, git-filter-repo e gitleaks. Não extrair tokens da sessão do agente nem imprimir credenciais. Não é um script para Oracle/Termius.
+
+Use apenas depois de congelar revisões de arquitetura e Work e aceitar merge revisado. A auditoria remove .env, chaves privadas, credenciais e bundles Git rastreados do histórico importado. O diretório de quarentena é separado e protegido; gitleaks é uma camada adicional, não garantia absoluta. Auditoria humana dos achados e histórico é obrigatória. Se houver vazamento, parar, revogar credencial e revisar filtragem. SHA original preservado onde possível; histórico afetado pela remoção tem SHA novo, map registrado. Os repos originais permanecem intocados. Branches de archive retêm autoria e commits sanitizados. A criação local não publica nada. Desabilitar Actions no repo destino antes de importar refs de archive com workflows legados; só reativar CI revisada.
+
+Comandos no ambiente Work:
+    bash infra/migration/prepare-monorepo.sh /caminho/novo/ai-video-creator <commit-final-arquitetura> <commit-final-work>
+
+Inspecione o resultado e confirme testes. Vincule as 17 issues pelo docs/BACKLOG.md, sem criar cópias. Para push, validar visibilidade privada e ausência de segredos do destino; usar remote autenticado por credencial local do Work. Não dar push --mirror, não modificar refs dos repos originais, não publicar APK. CI nova precisa ter um único workflow de candidato que execute todos os checks da mesma revisão e produza artefato com manifesto/digests. Verificador antigo da Oracle permanece em uso para APK 31; adaptação para monorepo será uma migração de release única, revisada, não mudanças repetidas por seletor de teste.

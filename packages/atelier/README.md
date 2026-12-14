@@ -1,0 +1,2 @@
+# Ateliê
+Fonte preservada em feat/cinema-art-proof @8b88b45f4f33692ef96e4755d6112cab0ddf5a2f, incluindo web/atelier, atelier-tools, ATELIER.md, ATELIER-INTEGRATION.md e testes/provas de rig. Não misturar automaticamente as alterações do experimento com Cinema V2 de produção; manter adaptador e testes de equivalência. O importador preservará código e documentação do experimento em diretório isolado.
