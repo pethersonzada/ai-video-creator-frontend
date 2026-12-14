@@ -5,13 +5,20 @@ repo="$RUNNER_TEMP/avc-backend"
 atelier="$RUNNER_TEMP/avc-atelier"
 git init -q "$repo"
 git -C "$repo" remote add origin https://github.com/pethersonzada/ai-video-creator-backend.git
-git -C "$repo" fetch --quiet --depth=1 origin 20e5d9c1969bca3dc364d7f52b236c9af1194624
+git -C "$repo" fetch --quiet --depth=1 origin 412831ac2dda5c0780529a3f8885fc1b1c5d1845
 git -C "$repo" checkout --quiet --detach FETCH_HEAD
-test "$(git -C "$repo" rev-parse HEAD)" = 20e5d9c1969bca3dc364d7f52b236c9af1194624
+test "$(git -C "$repo" rev-parse HEAD)" = 412831ac2dda5c0780529a3f8885fc1b1c5d1845
 git init -q "$atelier"
 git -C "$atelier" remote add origin https://github.com/pethersonzada/ai-video-creator-frontend.git
-git -C "$atelier" fetch --quiet --depth=1 origin 2e7eb9ff1d48641cb2ffce74532dac33c13f9f46
+git -C "$atelier" fetch --quiet --depth=1 origin b590d7acece0bf7ced3fade55a6dfd7c7e5b3935
 git -C "$atelier" checkout --quiet --detach FETCH_HEAD
+ test "$(git -C "$atelier" rev-parse HEAD)" = b590d7acece0bf7ced3fade55a6dfd7c7e5b3935
+ mkdir -p native-evidence
+ {
+ printf "frontend=%s\n" "$(git rev-parse HEAD)"
+ printf "backend=%s\n" "$(git -C "$repo" rev-parse HEAD)"
+ printf "atelier=%s\n" "$(git -C "$atelier" rev-parse HEAD)"
+ } > native-evidence/revisions.txt
 python3 -m venv "$RUNNER_TEMP/avc-api-env"
 "$RUNNER_TEMP/avc-api-env/bin/pip" install --only-binary=:all: -r "$repo/requirements.txt"
 python3 -m venv "$RUNNER_TEMP/avc-voice-env"
