@@ -174,7 +174,10 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 }
             }
             composable("production/{jobId}") { entry ->
-                val id=entry.arguments?.getString("jobId")
+                val originalId=entry.arguments?.getString("jobId")
+                // One production workspace per navigation entry; following a child stage is local state,
+                // not a second navigation operation. The selected stage survives recreation.
+                var id by rememberSaveable(originalId){mutableStateOf(originalId)}
                 val actions=remember(id){mutableStateOf<ExportFooter?>(null)}
                 val footer=actions.value
                 val productionFooter: (@Composable () -> Unit)? = if(footer==null)null else {
@@ -185,11 +188,14 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         }
                     }
                 }
-                CompositionLocalProvider(LocalProductionFooter provides actions){
-                    Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
-                        footer=productionFooter) {
-                        if(api!=null&&id!=null)JobList(api,requestedJob=id,onOpen=::openJob,onBack={nav.popBackStack()})
-                        else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
+                key(id){
+                    CompositionLocalProvider(LocalProductionFooter provides actions){
+                        Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
+                            footer=productionFooter) {
+                            val current=id
+                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->id=next},onBack={nav.popBackStack()})
+                            else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
+                        }
                     }
                 }
             }

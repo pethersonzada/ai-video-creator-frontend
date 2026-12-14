@@ -21,14 +21,14 @@ class LiveBackendTest {
     @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
     private val context get()=InstrumentationRegistry.getInstrumentation().targetContext
     private fun capture(name:String){
-        compose.waitForIdle()
+        // Capture even if Compose is not idle (e.g. stalled or failed route).
         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let{bmp->
             try{File(context.filesDir,"live-$name.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}finally{bmp.recycle()}
         }
     }
     private fun waitText(text:String,timeout:Long=30000){
         try{compose.waitUntil(timeoutMillis=timeout){compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()}}
-        catch(e:Exception){capture("failure");throw AssertionError("Missing expected UI: "+text,e)}
+        catch(e:Throwable){runCatching{capture("failure")};throw AssertionError("Missing expected UI: "+text,e)}
     }
     private fun fill(label:String,value:String){
         compose.onNodeWithText(label).performScrollTo().performTextInput(value)

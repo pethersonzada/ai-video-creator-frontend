@@ -252,10 +252,13 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     check(capability.budgetUsd == 0 && request.target in capability.targets)
                                                     val key=if(changed)SubmissionKeys.editedEpisode(job.id,i,edited.trim())else SubmissionKeys.episode(job.id,i)
                                                     val next = api.submit(request,key)
+                                                    message = "Storyboard enviado. Abra a etapa no Estúdio se necessário."
                                                     open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
+                                                    // Never log request text, keys, exception messages, or response bodies.
+                                                    android.util.Log.w("AVC-stage","episode transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
                                                     message = safeError(e)
                                                 } finally {
                                                     busy = false
@@ -310,7 +313,10 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                         val next=api.submit(request.copy(brief=brief),SubmissionKeys.scene(job.id,index,brief))
                                         open(next.id)
                                     }catch(e:CancellationException){throw e}
-                                    catch(e:Exception){message=safeError(e)}
+                                    catch(e:Exception){
+                                        android.util.Log.w("AVC-stage","scene transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
+                                        message=safeError(e)
+                                    }
                                     finally{busy=false}
                                 }
                             }

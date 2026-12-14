@@ -179,6 +179,7 @@ jobs:
           set -e
           adb shell pkill -2 screenrecord || true
           wait "$recorder" || true
+          adb logcat -d -s AVC-stage:W > native-evidence/stage-diagnostics.log
           adb pull /sdcard/avc-demo.mp4 native-evidence/live-demo.mp4 || true
           for name in workspace outline edited-script storyboard render-complete player export failure; do
             if adb shell run-as com.petherson.avc.nativepreview test -f "files/live-$name.png"; then adb exec-out run-as com.petherson.avc.nativepreview cat "files/live-$name.png" > "native-evidence/live-$name.png"; fi
