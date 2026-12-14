@@ -36,12 +36,14 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     var refresh by remember(jobId) { mutableIntStateOf(0) }
     var confirm by remember(jobId) { mutableStateOf(false) }
     var message by remember(jobId) { mutableStateOf<String?>(null) }
-    var movie by remember(jobId) { mutableStateOf<File?>(null) }
+    val media=LocalStudioMedia.current
+    var movie by remember(jobId) { mutableStateOf(media?.get(jobId)?.file) }
 
     DisposableEffect(jobId, movie) {
         val file = movie
-        onDispose { file?.delete() }
+        onDispose { if(media?.get(jobId)?.file!=file)file?.delete() }
     }
+    LaunchedEffect(movie){movie?.let{file->videoFrames(context,Uri.fromFile(file),1).firstOrNull()?.let{media?.frame(jobId,file,it.bitmap)}}}
     LaunchedEffect(owner, jobId, refresh) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
@@ -160,12 +162,13 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             else -> "Estado desconhecido"
         })
         if (current.active) {
-            if (current.total > 0) LinearProgressIndicator(
-                progress = { (current.frames.toFloat()/current.total).coerceIn(0f,1f) },
-                modifier = Modifier.fillMaxWidth())
+            if (current.total > 0) {
+                Text("${((current.frames.toFloat()/current.total).coerceIn(0f,1f)*100).toInt()}% concluído",style=MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(progress = { (current.frames.toFloat()/current.total).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+            }
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             if (current.state != "cancel_requested")
-                SecondaryButton(enabled = !busy, onClick = { confirm = true },
+                DestructiveButton(enabled = !busy, onClick = { confirm = true },
                     modifier = Modifier.fillMaxWidth()) { Text("Cancelar produção") }
         }
         if (current.state in setOf("failed","interrupted") && current.attempts < 2) {
@@ -181,6 +184,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
                     var accepted = false
                     try {
                         renderer.downloadRender(current, temporary)
+                        media?.retain(jobId,temporary)
                         movie = temporary
                         accepted = true
                     } catch (e: CancellationException) { throw e }
@@ -191,8 +195,10 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         }
         movie?.let { file ->
             key(file) { LocalVideoPlayer(Uri.fromFile(file)) { message = "Falha na reprodução do MP4." } }
-            PrimaryButton(enabled = !busy, onClick = { export.launch("video.mp4") },
-                modifier = Modifier.fillMaxWidth()) { Text("Exportar MP4") }
+            ActionBar {
+                SecondaryButton(enabled=!busy,onClick={refresh++}){Text("Atualizar")}
+                PrimaryButton(enabled = !busy, onClick = { export.launch("video.mp4") },modifier=Modifier.weight(1f)) { Text("Exportar MP4") }
+            }
         }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
             title = { Text("Cancelar produção?") },

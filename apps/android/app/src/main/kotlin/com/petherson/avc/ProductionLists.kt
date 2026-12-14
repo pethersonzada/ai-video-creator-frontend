@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +53,7 @@ internal fun ProjectList(api: ProductionRepository) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val id=selected
     if(id==null) {
-        RemoteList(emptyMessage="Nenhum projeto salvo.",load=api::projects) { project,_ ->
+        RemoteList(emptyMessage="Nenhum projeto salvo.",title="Biblioteca",load=api::projects) { project,_ ->
             ProjectTile(project,onOpen={selected=project.id})
         }
     } else {
@@ -83,8 +84,10 @@ internal fun ProjectList(api: ProductionRepository) {
 }
 
 @Composable
-internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {}) {
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun JobList(api: ProductionRepository, requestedJob: String? = null, onRequestConsumed: () -> Unit = {},onOpen:((String)->Unit)?=null,onBack:(()->Unit)?=null) {
+    var selected by rememberSaveable(requestedJob) { mutableStateOf(requestedJob) }
+    val media=LocalStudioMedia.current
+    fun open(id:String){if(onOpen!=null)onOpen(id) else selected=id}
     LaunchedEffect(requestedJob) {
         if (requestedJob != null) {
             selected = requestedJob
@@ -93,15 +96,16 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
     }
     val id=selected
     if(id==null) {
-        SectionTitle("Continue produzindo")
         var featured by remember{mutableStateOf<JobSnapshot?>(null)}
-        RemoteList(emptyMessage="Nenhuma tarefa de produção.",load={api.jobs().sortedWith(compareBy<JobSnapshot>{it.terminal}.thenByDescending{it.updatedAt?:it.createdAt.orEmpty()}).also{featured=it.firstOrNull()}}, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
+        RemoteList(emptyMessage="Nenhuma tarefa de produção.",title="Continue produzindo",load={api.jobs().sortedWith(compareBy<JobSnapshot>{it.terminal}.thenByDescending{it.updatedAt?:it.createdAt.orEmpty()}).also{featured=it.firstOrNull()}}, follow={ jobs -> jobs.any { !it.terminal } }) { job,_ ->
             val name=(job.result?.get("production") as? JsonObject)?.string("title").orEmpty()
-            if(job==featured) ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),job.stage,onClick={selected=job.id})
-            else StudioRow(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status),onClick={selected=job.id})
+            if(job==featured) {
+                val cached=media?.get(job.id)
+                ProductionCover(name.ifBlank{stageLabel(job.stage)?:"Produção"},if(cached!=null)"Vídeo disponível" else statusLabel(job.status)+" · "+(stageLabel(job.stage)?:"Etapa"),if(cached!=null)"render" else job.stage,onClick={open(job.id)},poster=cached?.frame,actionLabel=if(cached!=null)"Reproduzir vídeo" else "Continuar produção")
+            } else StudioRow(name.ifBlank{stageLabel(job.stage)?:"Produção"},statusLabel(job.status),onClick={open(job.id)})
         }
     } else {
-        TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
+        if(onBack==null)TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
         key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } }) { job,refresh ->
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
@@ -186,7 +190,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     val capability = api.capabilities()
                                                     check(capability.budgetUsd == 0 && request.target in capability.targets)
                                                     val next = api.submit(request, com.petherson.avc.contracts.SubmissionKeys.episode(job.id, i))
-                                                    selected = next.id
+                                                    open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
@@ -257,7 +261,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
                 provider.rpd?.let{Text("Uso: ${provider.calls24h?:0} de $it chamadas locais/dia")}
-            } else if(provider.models.isNotEmpty()) Text("${provider.models.size} modelo(s) selecionado(s)",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if(provider.models.isNotEmpty()) Text(provider.models.joinToString(", "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(expanded) {
                 OutlinedTextField(keyValue,{keyValue=it},Modifier.fillMaxWidth(),
                     label={Text(if(provider.configured)"Nova chave (opcional)" else "Chave de API")},
@@ -358,6 +362,7 @@ private fun <T> RemoteList(
     emptyMessage: String,
     load: suspend () -> List<T>,
     follow: ((List<T>) -> Boolean)? = null,
+    title:String?=null,
     row: @Composable (T, () -> Unit) -> Unit
 ) {
     val owner = LocalLifecycleOwner.current
@@ -387,8 +392,9 @@ private fun <T> RemoteList(
         }
     }
     val current = items
-    if (current != null || failed) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+    if (current != null || failed || title!=null) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+            title?.let{SectionTitle(it,Modifier.weight(1f))}
             if(failed) SecondaryButton(onClick={attempt++},enabled=!loading){Text("Tentar novamente")}
             else IconButton(onClick={attempt++},enabled=!loading){Icon(androidx.compose.material.icons.Icons.Default.Refresh,"Atualizar lista")}
         }
@@ -418,7 +424,7 @@ private fun <T> RemoteList(
     var menu by remember{mutableStateOf(false)}
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(74.dp).height(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){FilmMark()}
-        Column(Modifier.weight(1f)){Text(project.title,style=MaterialTheme.typography.titleMedium);Text("Storyboard salvo",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);project.createdAt?.take(10)?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+        Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=onOpen),verticalArrangement=Arrangement.Center){Text(project.title,style=MaterialTheme.typography.titleMedium);Text("Storyboard salvo",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);project.createdAt?.take(10)?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Opções do projeto")}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Abrir storyboard")},onClick={menu=false;onOpen()})}}
     }

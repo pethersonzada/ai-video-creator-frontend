@@ -90,13 +90,13 @@ private val ActionShape=RoundedCornerShape(10.dp)
     val source=remember{MutableInteractionSource()}
     val focused by source.collectIsFocusedAsState()
     val view=LocalView.current
-    val color by animateColorAsState(if(selected)c.primaryContainer else c.surface,
+    val color by animateColorAsState(if(!enabled)c.surfaceContainerHigh else if(selected)c.primaryContainer else c.surface,
         if(motionMillis(120)==0)snap() else tween(120),label="chip-selection")
     Box(modifier.heightIn(min=48.dp).clip(RoundedCornerShape(7.dp)).background(color)
         .border(if(focused)2.dp else 1.dp,if(focused||selected)c.primary else c.outlineVariant,RoundedCornerShape(7.dp))
         .selectable(selected,enabled,role=Role.RadioButton,interactionSource=source,indication=null,onClick={view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);onClick()})
         .padding(horizontal=11.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-        CompositionLocalProvider(LocalContentColor provides if(selected)c.onPrimaryContainer else c.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides if(!enabled)c.onSurfaceVariant else if(selected)c.onPrimaryContainer else c.onSurface) {
             ProvideTextStyle(MaterialTheme.typography.labelMedium){label()}
         }
     }

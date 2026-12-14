@@ -15,6 +15,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -94,13 +98,11 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val sending by draft.busy.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val activity = LocalActivity.current as? MainActivity
-    var requestedJob by rememberSaveable(account?.accountId) { mutableStateOf<String?>(null) }
-    fun openJob(id: String) {
-        requestedJob = id
-        nav.navigate(Tab.Studio.route) {
-            popUpTo(nav.graph.findStartDestination().id)
-            launchSingleTop = true
-        }
+    val media=remember(account?.accountId){StudioMediaCache()}
+    DisposableEffect(media){onDispose{media.clear()}}
+    fun openJob(id:String) {
+        nav.navigate(Tab.Studio.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}
+        nav.navigate("production/"+android.net.Uri.encode(id)){launchSingleTop=true}
     }
     val submittedJob by draft.newJob.collectAsStateWithLifecycle()
     LaunchedEffect(submittedJob) {
@@ -114,7 +116,9 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         }
     }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    val selected = Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
+    val productionRoute=route?.startsWith("production/")==true
+    val selected = if(productionRoute)Tab.Studio else Tab.entries.firstOrNull { it.route == route } ?: Tab.Account
+    CompositionLocalProvider(LocalStudioMedia provides media) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val expanded=maxWidth>=840.dp
     val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
@@ -122,7 +126,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if(!expanded && !keyboardVisible) Surface(color=MaterialTheme.colorScheme.background) {
+            if(!expanded && !keyboardVisible && !productionRoute) Surface(color=MaterialTheme.colorScheme.background) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))){
                     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -142,7 +146,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-        if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,windowInsets=WindowInsets(0,0,0,0)) {
+        if(expanded && !productionRoute) NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,windowInsets=WindowInsets(0,0,0,0)) {
             Tab.entries.forEach { tab -> NavigationRailItem(selected=selected==tab,onClick={nav.navigate(tab.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}},icon={Icon(tab.icon,null)},label={Text(tab.label)}) }
         }
         NavHost(
@@ -156,9 +160,16 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
             composable(Tab.Studio.route) {
                 Page("Estúdio") {
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
-                    else JobList(api, requestedJob) { requestedJob = null }
+                    else JobList(api,onOpen=::openJob)
                     HorizontalDivider()
                     LocalVideoPanel()
+                }
+            }
+            composable("production/{jobId}") { entry ->
+                val id=entry.arguments?.getString("jobId")
+                Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true) {
+                    if(api!=null&&id!=null)JobList(api,requestedJob=id,onOpen=::openJob,onBack={nav.popBackStack()})
+                    else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
                 }
             }
             composable(Tab.Projects.route) {
@@ -210,15 +221,16 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
         }
     }
     }
+    }
 }
 
 @Composable
-internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()->Unit)?=null, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String, onBack:(()->Unit)?=null, footer:(@Composable ()->Unit)?=null, backLabel:String="Voltar para Minha conta",compactHeader:Boolean=false, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = LayoutTokens.maxWidth).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=LayoutTokens.section,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                onBack?.let{IconButton(onClick=it){Icon(Icons.Default.ArrowBack,"Voltar para Minha conta")}}
-                Text(title,Modifier.weight(1f).semantics{heading()},style=MaterialTheme.typography.headlineLarge)
+                onBack?.let{IconButton(onClick=it){Icon(Icons.Default.ArrowBack,backLabel)}}
+                Text(title,Modifier.weight(1f).semantics{heading()},style=if(compactHeader)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge)
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=LayoutTokens.section).padding(top=4.dp,bottom=24.dp),
                 verticalArrangement = Arrangement.spacedBy(LayoutTokens.gap), content = content)
@@ -259,7 +271,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
             }
         }
     }
-    Page("Criar vídeo",footer=footer) {
+    val focusManager=LocalFocusManager.current
+    Page("Criar vídeo",footer=footer,compactHeader=true) {
         Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
         StudioTimeline("outline")
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
@@ -270,7 +283,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?) {
                     BasicTextField(value=prompt,onValueChange=draft::changePrompt,
                         modifier=Modifier.fillMaxWidth().heightIn(min=76.dp).semantics{contentDescription="Ideia do vídeo"},
                         textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=17.sp),
-                        cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),maxLines=5,decorationBox={inner->
+                        cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),maxLines=5,
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={focusManager.clearFocus()}),decorationBox={inner->
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){

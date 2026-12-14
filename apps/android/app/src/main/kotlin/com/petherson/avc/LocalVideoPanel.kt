@@ -1,11 +1,28 @@
 package com.petherson.avc
 
 import android.net.Uri
-import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import kotlinx.coroutines.delay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,29 +107,104 @@ internal fun LocalVideoPanel() {
 
 @Composable
 internal fun LocalVideoPlayer(uri: Uri, onError: () -> Unit) {
-    val owner = LocalLifecycleOwner.current
-    val errorHandler by rememberUpdatedState(onError)
-    var player by remember { mutableStateOf<VideoView?>(null) }
-    DisposableEffect(owner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player?.pause()
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
-    }
-    AndroidView(
-        factory = { context ->
-            VideoView(context).apply {
-                val controller = MediaController(context)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setOnErrorListener { _, _, _ -> errorHandler(); true }
-                setVideoURI(uri)
-                player = this
+    val context=LocalContext.current
+    var frames by remember(uri){mutableStateOf<List<VideoFrame>>(emptyList())}
+    var position by rememberSaveable(uri.toString()){mutableIntStateOf(0)}
+    var fullscreen by rememberSaveable(uri.toString()){mutableStateOf(false)}
+    LaunchedEffect(uri){frames=videoFrames(context,uri)}
+    if(fullscreen)Dialog(onDismissRequest={fullscreen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(color=Color(0xFF10131A),modifier=Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.Center){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){IconButton(onClick={fullscreen=false}){Icon(Icons.Default.Close,"Fechar tela cheia",tint=Color.White)}}
+                PlayerMonitor(uri,position,{position=it},true,{},onError)
             }
-        },
-        onReset = null,
-        onRelease = { view -> view.stopPlayback() },
-        modifier = Modifier.fillMaxWidth().heightIn(min=220.dp,max=420.dp).aspectRatio(16f/9f)
-    )
+        }
+    }else{
+        PlayerMonitor(uri,position,{position=it},false,{fullscreen=true},onError)
+        if(frames.isNotEmpty()){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                SectionTitle("Sequência")
+                Text("Frames do vídeo",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                frames.forEachIndexed{index,frame->
+                    val selected=position>=frame.timeMs&&(index==frames.lastIndex||position<frames[index+1].timeMs)
+                    Box(Modifier.weight(1f).height(64.dp).clip(MaterialTheme.shapes.small)
+                        .border(if(selected)2.dp else 0.dp,if(selected)MaterialTheme.colorScheme.primary else Color.Transparent,MaterialTheme.shapes.small)
+                        .clickable(role=Role.Button,onClick={position=frame.timeMs})
+                        .semantics{contentDescription="Ir para "+formatVideoTime(frame.timeMs)},contentAlignment=Alignment.BottomStart){
+                        Image(frame.bitmap,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                        Text(formatVideoTime(frame.timeMs),Modifier.padding(4.dp).background(Color(0xDD10131A)).padding(horizontal=4.dp,vertical=2.dp),
+                            style=MaterialTheme.typography.labelSmall,color=Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+private fun formatVideoTime(ms:Int):String {
+    val seconds=ms.coerceAtLeast(0)/1000
+    return "${seconds/60}".padStart(2,'0')+":"+"${seconds%60}".padStart(2,'0')
+}
+@Composable private fun PlayerMonitor(uri:Uri,position:Int,onPosition:(Int)->Unit,fullscreen:Boolean,onFullscreen:()->Unit,onError:()->Unit){
+    val owner=LocalLifecycleOwner.current
+    val latestError by rememberUpdatedState(onError)
+    val latestPosition by rememberUpdatedState(onPosition)
+    var player by remember{mutableStateOf<VideoView?>(null)}
+    var duration by remember{mutableIntStateOf(0)}
+    var playing by remember{mutableStateOf(false)}
+    var prepared by remember{mutableStateOf(false)}
+    var scrubbing by remember{mutableStateOf(false)}
+    var seekPosition by remember{mutableIntStateOf(0)}
+    DisposableEffect(owner,player){
+        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP){player?.pause();playing=false}}
+        owner.lifecycle.addObserver(observer)
+        onDispose{owner.lifecycle.removeObserver(observer)}
+    }
+    LaunchedEffect(player,playing){
+        while(playing){
+            player?.let{view->if(!scrubbing)latestPosition(view.currentPosition.coerceAtLeast(0));if(!view.isPlaying)playing=false}
+            delay(100)
+        }
+    }
+    LaunchedEffect(position,prepared,playing){
+        val view=player
+        if(prepared&&view!=null&&!scrubbing&&kotlin.math.abs(view.currentPosition-position)>350)view.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
+    }
+    Box(Modifier.fillMaxWidth().height(if(fullscreen)430.dp else 238.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF10131A)),contentAlignment=Alignment.Center){
+        AndroidView(factory={context->VideoView(context).apply{
+            setOnPreparedListener{mp->
+                duration=mp.duration.coerceAtLeast(1);prepared=true
+                seekTo(position.coerceIn(1,duration));playing=false
+            }
+            setOnCompletionListener{playing=false;latestPosition(duration)}
+            setOnErrorListener{_,_,_->playing=false;prepared=false;latestError();true}
+            setVideoURI(uri);player=this
+        }},onReset=null,onRelease={it.stopPlayback()},modifier=Modifier.fillMaxSize())
+        if(!prepared)CircularProgressIndicator(Modifier.size(30.dp),color=MaterialTheme.colorScheme.primary)
+    }
+    val shown=if(scrubbing)seekPosition else position
+    val textColor=if(fullscreen)Color.White else MaterialTheme.colorScheme.onSurface
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        SecondaryButton(onClick={
+            val view=player?:return@SecondaryButton
+            if(playing){view.pause();playing=false}else{if(position>=duration)view.seekTo(0);view.start();playing=true}
+        },enabled=prepared,modifier=Modifier.width(48.dp),contentPadding=PaddingValues(0.dp)){
+            if(playing)Text("Ⅱ",style=MaterialTheme.typography.titleLarge) else Icon(Icons.Default.PlayArrow,"Reproduzir")
+        }
+        Text(formatVideoTime(shown),style=MaterialTheme.typography.labelSmall,color=textColor)
+        Slider(value=shown.toFloat().coerceIn(0f,duration.coerceAtLeast(1).toFloat()),onValueChange={scrubbing=true;seekPosition=it.toInt()},
+            onValueChangeFinished={player?.seekTo(seekPosition);latestPosition(seekPosition);scrubbing=false},
+            valueRange=0f..duration.coerceAtLeast(1).toFloat(),enabled=prepared,modifier=Modifier.weight(1f).semantics{contentDescription="Posição do vídeo"})
+        Text(formatVideoTime(duration),style=MaterialTheme.typography.labelSmall,color=textColor)
+        if(!fullscreen)IconButton(onClick=onFullscreen,enabled=prepared){
+            androidx.compose.foundation.Canvas(Modifier.size(20.dp).semantics{contentDescription="Tela cheia"}){
+                val stroke=2.dp.toPx();val w=size.width;val h=size.height;val a=w*.28f
+                for((x,y,dx,dy) in listOf(listOf(0f,0f,a,a),listOf(w,0f,-a,a),listOf(0f,h,a,-a),listOf(w,h,-a,-a))){
+                    drawLine(textColor,androidx.compose.ui.geometry.Offset(x,y),androidx.compose.ui.geometry.Offset(x+dx,y),stroke)
+                    drawLine(textColor,androidx.compose.ui.geometry.Offset(x,y),androidx.compose.ui.geometry.Offset(x,y+dy),stroke)
+                }
+            }
+        }
+    }
 }
