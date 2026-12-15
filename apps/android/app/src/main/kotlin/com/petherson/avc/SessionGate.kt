@@ -138,6 +138,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
     val error by session.error.collectAsStateWithLifecycle()
     val googleBusy by session.googleWorking.collectAsStateWithLifecycle()
     val context=LocalContext.current
+    val remoteOwner=context.packageName=="com.petherson.avc.nativepreview.remoteowner"
     when (val current = state) {
         is SessionState.SignedIn -> key(current.account.accountId) {
             LaunchedEffect(current.account.accountId) {
@@ -147,7 +148,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
             }
             val draft: DraftViewModel = viewModel(key = "draft:${current.account.accountId}")
             val productionApi=remember(session,current.account.accountId){session.productionApi(current.account.accountId)}
-            NativeUi(draft = draft, api = productionApi, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = { GoogleAccountPanel(session, error, googleBusy) })
+            NativeUi(draft = draft, api = productionApi, account = current.account, onLogout = { draft.stopSubmission(); session.logout() }, googleAccount = if(remoteOwner)null else { { GoogleAccountPanel(session, error, googleBusy) } })
         }
         else -> Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -161,7 +162,7 @@ internal fun SessionGate(session: SessionViewModel = viewModel()) {
                         Text("A sessão salva não pôde ser verificada.")
                         PrimaryButton(onClick = { session.restore() }) { Text("Tentar novamente") }
                     }
-                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle={remember -> session.googleStart(remember){intent->context.startActivity(intent)}}, onLogin=session::login,onRegister=session::register, onReturn={session.googleReturn(Uri.parse(it))})
+                    else -> LoginScreen(error, googleBusy=googleBusy, onGoogle=if(remoteOwner)null else { remember -> session.googleStart(remember){intent->context.startActivity(intent)} }, onLogin=session::login,onRegister=if(remoteOwner)null else session::register, onReturn=if(remoteOwner)null else { value:String -> session.googleReturn(Uri.parse(value)) })
                 }
             }
         }

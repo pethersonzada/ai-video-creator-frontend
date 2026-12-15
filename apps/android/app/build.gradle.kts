@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val remoteOwner = providers.gradleProperty("avcRemoteOwner").orNull == "true"
 android {
     namespace = "com.petherson.avc"
     compileSdk = 35
@@ -16,9 +17,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview"; resValue("string", "app_name", "AVC Native Preview") }
+        debug { applicationIdSuffix = if(remoteOwner) ".nativepreview.remoteowner" else ".nativepreview"; versionNameSuffix = if(remoteOwner) "-remote-owner" else "-preview"; resValue("string", "app_name", if(remoteOwner) "AVC Remoto Experimental" else "AVC Native Preview") }
         release { isMinifyEnabled = false }
     }
+    if(remoteOwner) sourceSets.getByName("main").manifest.srcFile("src/remoteOwner/AndroidManifest.xml")
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

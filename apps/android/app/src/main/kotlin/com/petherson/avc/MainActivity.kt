@@ -55,7 +55,9 @@ class MainActivity : ComponentActivity() {
         private set
     internal fun consumeNotificationTarget() { notificationTarget = null }
     private val session:SessionViewModel by viewModels()
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);handleReturn(intent)}
+    private val remoteOwner get()=packageName=="com.petherson.avc.nativepreview.remoteowner"
+    private var remoteReady=false
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);if(!remoteOwner||remoteReady)handleReturn(intent)}
     private fun handleReturn(intent:Intent?){
         if (intent?.action == JobNotifications.ACTION_OPEN_JOB) {
             notificationTarget = JobNotifications.target(intent)
@@ -76,9 +78,50 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         setContent { AtelierTheme {
-            SessionGate(session)
+            if(remoteOwner) RemoteOwnerGate {
+                remoteReady=true
+                handleReturn(intent)
+            } else SessionGate(session)
         } }
-        handleReturn(intent)
+        if(!remoteOwner)handleReturn(intent)
+    }
+    @Composable
+    private fun RemoteOwnerGate(onReady:()->Unit) {
+        var attempt by remember { mutableIntStateOf(0) }
+        var ready by remember { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(attempt) {
+            ready=null
+            val accepted=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val conn=(java.net.URL("https://137-131-243-114.sslip.io/api/remote-owner/readiness").openConnection() as javax.net.ssl.HttpsURLConnection)
+                    try {
+                        conn.connectTimeout=8000;conn.readTimeout=8000
+                        conn.instanceFollowRedirects=false
+                        conn.useCaches=false
+                        if(conn.responseCode!=200) false else {
+                            val payload=org.json.JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
+                            payload.optBoolean("enabled") && payload.optString("contract")=="avc-remote-owner-v1"
+                        }
+                    } finally {conn.disconnect()}
+                }.getOrDefault(false)
+            }
+            ready=accepted
+            if(accepted)onReady()
+        }
+        if(ready==true) SessionGate(session)
+        else Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+                verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                Text("AVC Remoto Experimental",style=MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(12.dp))
+                if(ready==null) CircularProgressIndicator()
+                else {
+                    Text("O executor remoto ainda não foi autorizado. Nenhum dado da conta foi enviado.")
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick={attempt++}){Text("Verificar disponibilidade")}
+                }
+            }
+        }
     }
 }
 
