@@ -1,7 +1,7 @@
 name: P2 Mesa de Montagem, visual evidence in both themes
 on:
   push:
-    branches: [feat/offline-p2-mesa]
+    branches: [test/p2-evidence-content]
     paths: ['apps/android/**','infra/ci/**','.github/workflows/preview-isolated.yml','.github/workflows/mainactivity-recreation.yml']
   workflow_dispatch:
 permissions:

@@ -20,17 +20,25 @@ class PreviewIsolationTest {
     @get:Rule val compose=createEmptyComposeRule()
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context=instrumentation.targetContext
-    private fun capture(name:String){
+    private fun capture(name:String,anchor:String?=null){
         compose.waitForIdle()
         instrumentation.waitForIdleSync()
         // UIAutomator waits for accessibility idle; the Compose clock alone does not ensure
         // the native compositor or VideoView surface has presented a frame.
         instrumentation.uiAutomation.waitForIdle(200,5000)
+        // Semantics can advance before the surface compositor presents the destination.
+        // Wait real time, then recheck the named destination before and after the screenshot.
+        anchor?.let{compose.onNodeWithText(it).assertIsDisplayed()}
+        android.os.SystemClock.sleep(1000)
+        instrumentation.waitForIdleSync()
+        instrumentation.uiAutomation.waitForIdle(250,5000)
+        anchor?.let{compose.onNodeWithText(it).assertIsDisplayed()}
         val image=checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         try{
             val colors=HashSet<Int>()
             for(y in 0 until image.height step 16)for(x in 0 until image.width step 16)colors.add(image.getPixel(x,y) and 0xFFFFFF)
             assertTrue("Blank screenshot: "+name,colors.size>30)
+            anchor?.let{compose.onNodeWithText(it).assertIsDisplayed()}
             File(context.filesDir,"demo-$name.png").outputStream().use{assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,it))}
         }finally{image.recycle()}
     }
@@ -63,7 +71,7 @@ class PreviewIsolationTest {
             compose.onNodeWithText("Revisar").assertIsDisplayed().performTouchInput{click()}
             compose.onNodeWithText("Roteiro do episódio").assertDoesNotExist()
             compose.onNodeWithText(script).assertExists()
-            capture("reviewed")
+            capture("reviewed",script)
             scenario.recreate()
             waitText("Roteiro pronto para revisão")
             compose.onNodeWithText(script).assertExists()
@@ -75,13 +83,13 @@ class PreviewIsolationTest {
             compose.onNodeWithText("Cena 1").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("A luz voltou.").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Plano geral").assertIsDisplayed()
-            capture("storyboard")
+            capture("storyboard","Plano geral")
             compose.onNodeWithText("Salvar na biblioteca").performScrollTo().performClick()
             waitText("Projeto salvo na biblioteca.")
             compose.onNodeWithContentDescription("Voltar ao Estúdio").performClick()
             waitText("Continue produzindo")
             compose.onNodeWithText("Continue produzindo").assertIsDisplayed()
-            capture("studio")
+            capture("studio","Continue produzindo")
             compose.onNodeWithText("Conta").performClick()
             waitText("Minha conta")
             compose.onNodeWithText("Minha conta").assertIsDisplayed()
@@ -95,7 +103,7 @@ class PreviewIsolationTest {
             compose.onNodeWithText("Abrir produção").performScrollTo().performClick()
             waitText("MP4 de exemplo · produzido anteriormente")
             compose.onNodeWithText("Abrir e reproduzir exemplo").performScrollTo().assertIsDisplayed()
-            capture("sample-ready")
+            capture("sample-ready","Abrir e reproduzir exemplo")
             compose.onNodeWithText("Abrir e reproduzir exemplo").performScrollTo().performTouchInput{click()}
             compose.waitUntil(timeoutMillis=20000){compose.onAllNodes(hasContentDescription("Reproduzir")).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithContentDescription("Reproduzir").performScrollTo().performTouchInput{click()}
