@@ -97,7 +97,7 @@ class Voices:
         return wav.flatten(),24000,mouth
 
     def load_kokoro(self,root):
-            graph=onnx.load(root/"onnx/model_quantized.onnx")
+            graph=onnx.load(root/"onnx/model.onnx")
             name="/encoder/Gather_output_0"
             graph.graph.output.append(onnx.helper.make_tensor_value_info(name,onnx.TensorProto.INT64,["tokens"]))
             self.kokoro=session(graph.SerializeToString(),intra_threads=self.intra_threads)

@@ -24,7 +24,7 @@ if(!captions.length)throw Error('No narration');
 const dir=await fs.mkdtemp(path.join(path.dirname(output),'.atelier-'));
 const mark=(phase,started)=>console.log(`AVC_RENDER ${phase} elapsed_ms=${Math.round(performance.now()-started)}`);
 const audioCodes=new Set(["voice_setup","voice_phonemes","voice_tokens","voice_inference","voice_alignment","voice_infer","voice_resample","voice_normalize","normalize_input","normalize_filter","normalize_energy","normalize_gain","normalize_output","normalize_peak","master_mix","master_normalize","wave_write","wave_peak","voice_timeline","audio_frame_count","audio_source_format","audio_source_peak","audio_encode","audio_probe","audio_decode","audio_encoded_format","audio_encoded_duration","audio_decoded_length","audio_encoded_metrics","audio_peak","audio_fidelity","audio_report","audio_child","audio_timeout","audio_contract","voice_child","voice_timeout","voice_output","voice_assets","render_child","render_output","audio_mux"]);
-const kinds=new Set(["ValueError","TypeError","IndexError","KeyError","RuntimeError","OSError","TimeoutExpired","CalledProcessError","FloatingPointError","OverflowError","InvalidArgument","Fail","RuntimeException","AssertionError","AudioFailure","Unknown"]);
+const kinds=new Set(["ValueError","TypeError","IndexError","KeyError","RuntimeError","OSError","FileNotFoundError","TimeoutExpired","CalledProcessError","FloatingPointError","OverflowError","InvalidArgument","Fail","RuntimeException","AssertionError","AudioFailure","Unknown"]);
 const emit=(code,kind='Unknown',shot=-1,attempt=0)=>console.log(`AVC_AUDIO_ERROR code=${audioCodes.has(code)?code:'audio_contract'} kind=${kinds.has(kind)?kind:'Unknown'} shot=${shot} attempt=${attempt}`);
 let stage='voice_assets',reported=false;
 const run=(exe,args,options={})=>{
@@ -49,7 +49,7 @@ try{
   // Weights must have been installed and checked out of band; never fetch per-user URLs.
   const {createHash}=await import('node:crypto');
   const hashes={
-    'onnx/model_quantized.onnx':'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478',
+    'onnx/model.onnx':'8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb',
     'tokenizer.json':'77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34',
     'voices/pf_dora.bin':'3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee',
     'voices/pm_alex.bin':'0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a',

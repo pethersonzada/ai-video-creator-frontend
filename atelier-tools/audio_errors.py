@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 import subprocess
 CODES=frozenset(["voice_setup","voice_phonemes","voice_tokens","voice_inference","voice_alignment","voice_infer","voice_resample","voice_normalize","normalize_input","normalize_filter","normalize_energy","normalize_gain","normalize_output","normalize_peak","master_mix","master_normalize","wave_write","wave_peak","voice_timeline","audio_frame_count","audio_source_format","audio_source_peak","audio_encode","audio_probe","audio_decode","audio_encoded_format","audio_encoded_duration","audio_decoded_length","audio_encoded_metrics","audio_peak","audio_fidelity","audio_report","audio_child","audio_timeout","audio_contract","voice_child","voice_timeout","voice_output","voice_assets","render_child","render_output","audio_mux"])
-KINDS=frozenset(("ValueError","TypeError","IndexError","KeyError","RuntimeError","OSError","TimeoutExpired","CalledProcessError","FloatingPointError","OverflowError","InvalidArgument","Fail","RuntimeException","AssertionError","AudioFailure","Unknown"))
+KINDS=frozenset(("ValueError","TypeError","IndexError","KeyError","RuntimeError","OSError","FileNotFoundError","TimeoutExpired","CalledProcessError","FloatingPointError","OverflowError","InvalidArgument","Fail","RuntimeException","AssertionError","AudioFailure","Unknown"))
 class AudioFailure(ValueError):
     def __init__(self,code,kind="AudioFailure",shot=-1,attempt=0):
         self.code=code if code in CODES else "audio_contract"
