@@ -7,6 +7,7 @@ report={"cpu":platform.processor(),"ort":ort.__version__,"limit_float32_exp":flo
 def describe(a):
     a=np.asarray(a);valid=a[np.isfinite(a)]
     r=stats(a)
+    r['sha256']=hashlib.sha256(a.tobytes()).hexdigest()
     if valid.size:
         r.update(min=float(valid.min()),max=float(valid.max()),above_exp_limit=int((valid.astype(np.float64)>np.log(float(np.finfo(np.float32).max))).sum()),p99=float(np.percentile(valid,99)))
     return r
@@ -22,13 +23,13 @@ for name in ("quantized","fp32"):
     exp=next(n for n in g.graph.node if n.name=="/decoder/decoder/generator/Exp")
     wanted=[exp.input[0],exp.output[0]]
     queue=deque([(exp.input[0],0)]);seen=set();ancestry=[]
-    while queue and len(ancestry)<100:
+    while queue and len(ancestry)<180:
         value,depth=queue.popleft()
         if value in seen or value not in nodes:continue
         seen.add(value);n=nodes[value]
         ancestry.append({"name":n.name,"op":n.op_type,"depth":depth,"output":value,"domain":n.domain})
-        if depth<5 or any(s in n.op_type.lower() for s in ("quant","matmulinteger","convinteger")):
-            if value in types and types[value].type.tensor_type.elem_type in (onnx.TensorProto.FLOAT,onnx.TensorProto.DOUBLE,onnx.TensorProto.FLOAT16):wanted.append(value)
+        if depth<7 or any(s in n.op_type.lower() for s in ("quant","matmulinteger","convinteger")):
+            if value in types and types[value].type.tensor_type.elem_type in (onnx.TensorProto.FLOAT,onnx.TensorProto.DOUBLE,onnx.TensorProto.FLOAT16,onnx.TensorProto.INT32,onnx.TensorProto.INT8,onnx.TensorProto.UINT8):wanted.append(value)
         if depth<15:queue.extend((x,depth+1) for x in n.input if x in nodes)
     original_names=[v.name for v in g.graph.output]
     for x in dict.fromkeys(wanted):

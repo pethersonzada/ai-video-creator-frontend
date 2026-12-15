@@ -9,6 +9,10 @@ permissions:
 jobs:
   comparison:
     if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [a,b,c]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: kokoro-exp-frontier
+          name: kokoro-exp-frontier-${{ matrix.host }}
           path: precision/
           retention-days: 7
