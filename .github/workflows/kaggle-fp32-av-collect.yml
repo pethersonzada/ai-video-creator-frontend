@@ -1,0 +1,59 @@
+name: Read existing private Kaggle notebook 49540408883
+on:
+  push:
+    branches: [lab/kaggle-fp32-av-collect]
+    paths: ['.github/workflows/kaggle-fp32-av-collect.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kaggle-fp32-av-collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'pethersonzada/ai-video-creator-frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install pinned official CLI
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kaggle-venv"
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0'
+          echo "$RUNNER_TEMP/kaggle-venv/bin" >> "$GITHUB_PATH"
+      - name: Read status and available outputs (never submit, cancel or restart)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_CONFIG_DIR: ${{ runner.temp }}/kaggle-config
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          mkdir -p "$KAGGLE_CONFIG_DIR" collected
+          test -n "${KAGGLE_API_TOKEN:-}"
+          ref=pethersonzada/avc-private-fp32-alignment-49540408883
+          date -u +%FT%TZ > collected/checked-at.txt
+          kaggle kernels status "$ref" | tee collected/status.txt
+          # Collect only the existing notebook's synthetic research evidence, even if not terminal.
+          # No retry of the notebook, no uploads to Kaggle, no new compute allocation.
+          set +e
+          timeout 90 kaggle kernels output "$ref" -p collected --file-pattern '(^|/)avc-fp32-research/(research\.json|experimental\.mp4|experimental\.srt|cuda-consistency\.json|media-validation\.json|audio-report\.json|production\.voice\.json|production\.json|contact-sheet\.png|[^/]+\.log)$' > collected/collection.log 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > collected/collection-exit.txt
+          kaggle kernels status "$ref" | tee collected/status-after.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          root=Path("collected")
+          files=[p for p in root.rglob("*") if p.is_file()]
+          manifest=[{"path":str(p.relative_to(root)),"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]
+          (root/"manifest.json").write_text(json.dumps(manifest,indent=2))
+          print(json.dumps([{"path":v["path"],"bytes":v["bytes"]} for v in manifest]))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: existing-kaggle-49540408883-collection
+          path: collected/
+          if-no-files-found: error
+          retention-days: 7
