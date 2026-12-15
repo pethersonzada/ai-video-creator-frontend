@@ -53,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: existing-kaggle-49540408883-collection
+          name: existing-kaggle-49540408883-collection-attempt-${{ github.run_attempt }}
           path: collected/
           if-no-files-found: error
           retention-days: 7
