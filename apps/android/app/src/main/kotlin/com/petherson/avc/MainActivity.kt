@@ -30,6 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.activity.compose.BackHandler
+import com.petherson.avc.contracts.IdeaPrompt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
@@ -185,7 +188,18 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                 val originalId=entry.arguments?.getString("jobId")
                 // One production workspace per navigation entry; following a child stage is local state,
                 // not a second navigation operation. The selected stage survives recreation.
-                var id by rememberSaveable(originalId){mutableStateOf(originalId)}
+                var history by rememberSaveable(originalId){mutableStateOf(arrayListOf<String>().apply{originalId?.let{add(it)}})}
+                var position by rememberSaveable(originalId){mutableIntStateOf(0)}
+                val id=history.getOrNull(position)
+                val retained=rememberSaveableStateHolder()
+                fun follow(next:String){
+                    if(next==id)return
+                    val existing=history.indexOf(next)
+                    if(existing>=0)position=existing
+                    else { history=ArrayList(history.take(position+1)+next);position=history.lastIndex }
+                }
+                fun previous(){if(position>0)position-- else nav.popBackStack()}
+                BackHandler(enabled=position>0){previous()}
                 val actions=remember(id){mutableStateOf<ExportFooter?>(null)}
                 val scriptActions=remember(id){mutableStateOf<ScriptReviewFooter?>(null)}
                 val scriptFooter=scriptActions.value
@@ -206,13 +220,14 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                     }
                 }
                 LaunchedEffect(id){android.util.Log.w("AVC-stage","workspace_active_recomposed")}
-                key(id){
+                retained.SaveableStateProvider(id ?: "empty"){
                     CompositionLocalProvider(LocalProductionFooter provides actions,LocalScriptReviewFooter provides scriptActions){
-                        Page("Produção",onBack={nav.popBackStack()},backLabel="Voltar ao Estúdio",compactHeader=true,
+                        Page("Produção",onBack={previous()},backLabel=if(position>0)"Voltar à etapa anterior" else "Voltar ao Estúdio",compactHeader=true,
                             footer=productionFooter) {
                             val current=id
-                            if(api is NativeApi)PendingRecoveryPanel(api){next->id=next}
-                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->android.util.Log.w("AVC-stage","stage_callback_invoked");id=next;android.util.Log.w("AVC-stage","workspace_active_updated")},onBack={nav.popBackStack()})
+                            if(position<history.lastIndex) SecondaryButton(onClick={position++},modifier=Modifier.fillMaxWidth()){Text("Voltar à etapa seguinte")}
+                            if(api is NativeApi)PendingRecoveryPanel(api){next->follow(next)}
+                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->android.util.Log.w("AVC-stage","stage_callback_invoked");follow(next);android.util.Log.w("AVC-stage","workspace_active_updated")},onBack={previous()})
                             else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
                         }
                     }
@@ -310,7 +325,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
+                PrimaryButton(onClick={draft.submit(api)},enabled=IdeaPrompt.valid(prompt)&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
                 }
             }
@@ -320,7 +335,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     Page("Criar vídeo",footer=footer,compactHeader=true) {
         if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
         Text("Conte a ideia do seu vídeo",style=MaterialTheme.typography.titleLarge)
-        Text("Primeiro criamos o roteiro. Depois você revisa e gera as cenas.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Ideia, roteiro, cenas e vídeo. Revise cada etapa quando quiser.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
             Column {
                 Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary))
@@ -334,8 +349,8 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("Resumo da história",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Inclua detalhes e instruções",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${IdeaPrompt.length(prompt)}/${IdeaPrompt.MAX}",style=MaterialTheme.typography.bodySmall,color=if(IdeaPrompt.length(prompt)>IdeaPrompt.MAX)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -370,6 +385,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                 Text("Automático usa os serviços gratuitos configurados na sua conta. A disponibilidade pode variar.",style=MaterialTheme.typography.bodySmall)
             }
         }
+        if(IdeaPrompt.length(prompt)>IdeaPrompt.MAX) Text("Reduza a ideia para até 3.000 caracteres. Seu texto não foi cortado.",color=MaterialTheme.colorScheme.error)
         if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         feedback?.let{Text(it,color=MaterialTheme.colorScheme.onSurfaceVariant)}

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.petherson.avc.contracts.ProductionRepository
+import com.petherson.avc.contracts.IdeaPrompt
 import com.petherson.avc.contracts.ProductionRequest
 import com.petherson.avc.contracts.SubmissionKeys
 import com.petherson.avc.platform.PendingJournalFull
@@ -44,8 +45,8 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
     val message = feedback.asStateFlow()
 
     fun submit(api: ProductionRepository) {
-        val theme = prompt.value.trim()
-        if (theme.length !in 1..90 || !sending.compareAndSet(false, true)) return
+        val theme = prompt.value
+        if (!IdeaPrompt.valid(theme) || !sending.compareAndSet(false, true)) return
         val (category, genre) = when (style.value) {
             "Suspense" -> "suspense" to "suspense"
             "Aventura" -> "fantasy" to "adventure"
@@ -79,7 +80,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
                         state.remove<String>("outlineKey")
                         state.remove<String>("outlineFingerprint")
                         submittedJob.value = job.id
-                        "Roteiro enviado. Acompanhe em Estúdio."
+                        "Roteiro enviado. Acompanhe a produção."
                     }
                 }
             } catch (e: CancellationException) {

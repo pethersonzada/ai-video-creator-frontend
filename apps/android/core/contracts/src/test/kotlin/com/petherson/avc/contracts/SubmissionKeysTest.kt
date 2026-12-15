@@ -23,6 +23,22 @@ class SubmissionKeysTest {
         assertNotEquals(SubmissionKeys.scene(id,0,""),SubmissionKeys.episode(id,0))
     }
 
+    @Test fun promptBoundaryPreservesUnicodeAndWhitespace() {
+        val idea="  Instruções\n"+"🎬".repeat(2987)
+        assertTrue(IdeaPrompt.valid(idea))
+        assertEquals(3000,IdeaPrompt.length(idea))
+        assertFalse(IdeaPrompt.valid(idea+"x"))
+        assertFalse(IdeaPrompt.valid("  "))
+    }
+
+    @Test fun regenerationDoesNotOverwriteCompletedOrActiveWork() {
+        assertTrue(SubmissionKeys.canRegenerate("failed","episode"))
+        assertTrue(SubmissionKeys.canRegenerate("interrupted","outline"))
+        assertFalse(SubmissionKeys.canRegenerate("succeeded","episode"))
+        assertFalse(SubmissionKeys.canRegenerate("running","episode"))
+        assertFalse(SubmissionKeys.canRegenerate("failed","storyboard"))
+    }
+
     @Test fun onlyExplicitRetryableTerminalStatesCanResume() {
         assertTrue(SubmissionKeys.canResume("interrupted", null, 1))
         assertTrue(SubmissionKeys.canResume("failed", "provider_timeout", 1))

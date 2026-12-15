@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProjectDetail(val id: Long, val title: String, val storyboard: JsonObject)
 @Serializable data class ProductionCapabilities(val contract: String, val maxParts: Int,
     val targets: List<String>, val budgetUsd: Int, val taskRecovery: RenderCapabilities? = null,val projectLibrary:Boolean=false)
-@Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false, val deviceRender: Boolean = false, val idempotencyLookup: Boolean = false, val renderPhases: Boolean = false)
+@Serializable data class RenderCapabilities(val voice: Boolean = false, val render: Boolean = false, val deviceRender: Boolean = false, val idempotencyLookup: Boolean = false, val renderPhases: Boolean = false, val regenerate: Boolean = false)
 @Serializable data class RenderTask(val id: String, val profile: String, val state: String,
     val frames: Int = 0, val total: Int = 0, val attempts: Int = 0, val error: String? = null,
     val bytes: Long? = null, val digest: String? = null,
@@ -82,6 +82,7 @@ interface ProductionRepository {
     suspend fun job(id: String): JobSnapshot
     suspend fun cancel(id: String): JobSnapshot
     suspend fun resume(id: String, idempotencyKey: String): JobSnapshot
+    suspend fun regenerate(id: String): JobSnapshot = throw UnsupportedOperationException("regeneration unavailable")
     suspend fun projects(): List<ProjectSummary>
     suspend fun project(id: Long): ProjectDetail
     suspend fun providers(): ProviderCatalog

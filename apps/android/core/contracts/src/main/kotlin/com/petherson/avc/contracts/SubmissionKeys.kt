@@ -27,9 +27,12 @@ object SubmissionKeys {
 
     fun newOutline(): String = UUID.randomUUID().toString()
 
+    fun canRegenerate(status:String,stage:String?):Boolean =
+        status in setOf("failed","interrupted","cancelled") && stage in setOf("idea","outline","episode","scene")
+
     fun canResume(status: String, errorCode: String?, attempt: Int): Boolean =
         attempt < 2 && (status == "interrupted" || (status == "failed" && errorCode in setOf(
             "provider_timeout", "network", "upstream", "upstream_deadline", "incomplete_output",
-            "invalid_provider_response", "production_contract_invalid", "invalid_storyboard"
+            "invalid_provider_response", "production_contract_invalid", "invalid_storyboard", "job_deadline", "queue_deadline"
         )))
 }

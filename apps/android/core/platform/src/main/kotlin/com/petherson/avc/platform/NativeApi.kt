@@ -238,6 +238,8 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/cancel", "{}"))
     override suspend fun resume(id: String, idempotencyKey: String): JobSnapshot =
         json.decodeFromString(request("/api/jobs/" + identifier(id) + "/resume", "{}", idempotencyKey = idempotencyKey))
+    override suspend fun regenerate(id:String):JobSnapshot =
+        json.decodeFromString(request("/api/jobs/" + identifier(id) + "/regenerate", "{}"))
     override suspend fun deviceRenderGrant(jobId: String): DeviceRenderGrant =
         json.decodeFromString(request("/api/jobs/" + identifier(jobId) + "/device-render", "{}"))
     override suspend fun renderFor(jobId: String): RenderTask? =

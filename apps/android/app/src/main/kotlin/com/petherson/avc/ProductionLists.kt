@@ -163,14 +163,21 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             }
             val available=media?.get(job.id)!=null
             val complete=job.status=="succeeded"
-            val resumable=com.petherson.avc.contracts.SubmissionKeys.canResume(job.status,job.errorCode,job.attempt)
+            val resumable=SubmissionKeys.canResume(job.status,job.errorCode,job.attempt)
+            var canRegenerate by remember(api,job.id,job.status){mutableStateOf(false)}
+            LaunchedEffect(api,job.id,job.status){
+                if(SubmissionKeys.canRegenerate(job.status,job.stage)){
+                    try{canRegenerate=api.capabilities().taskRecovery?.regenerate==true}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){canRegenerate=false}
+                }
+            }
             val label=when { available->"Vídeo disponível";complete&&job.stage=="outline"->"Roteiro pronto para revisão";complete&&job.stage in setOf("episode","scene")->"Storyboard pronto";else->statusLabel(job.status) }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Icon(if(job.errorCode!=null)Icons.Default.Warning else if(complete)Icons.Default.CheckCircle else Icons.Default.Info,null,modifier=Modifier.size(16.dp),tint=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 Text(label,style=MaterialTheme.typography.labelLarge,color=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
             StudioTimeline(if(available)"render" else job.stage)
-            Text(when(job.stage){"outline"->"Etapa 1 de 3 · Roteiro";"episode","scene"->"Etapa 2 de 3 · Cenas";else->"Produção"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
             job.errorCode?.let{code->
                 Text(when(code){
@@ -178,11 +185,12 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     "rate_limit","local_quota"->"O limite de uso do provedor foi atingido. Aguarde a renovação da cota."
                     "billing_blocked","price_not_zero"->"A operação foi bloqueada para evitar cobrança."
                     "selected_model_unavailable","provider_disabled"->"Nenhum modelo gratuito habilitado para esta etapa."
-                    "production_contract_invalid","invalid_storyboard","invalid_provider_response"->"A IA não conseguiu produzir cenas válidas."
+                    "production_contract_invalid","invalid_storyboard","invalid_provider_response","invalid_json","incomplete_output"->"A IA não conseguiu concluir esta etapa no formato esperado. Seu roteiro foi preservado."
                     "circuit_open"->"O serviço de IA foi pausado após falhas consecutivas."
                     "model_unavailable","structured_output_unavailable"->"O modelo selecionado não está disponível para esta etapa."
                     "restart"->"O servidor reiniciou durante a produção."
-                    "provider_timeout","upstream_deadline","network"->"O serviço de IA não respondeu a tempo."
+                    "provider_timeout","upstream_deadline","network","job_deadline"->"O serviço de IA não respondeu a tempo. Tente novamente nesta etapa."
+                    "queue_deadline"->"A tarefa aguardou tempo demais na fila. Tente novamente nesta etapa."
                     else->"Não foi possível concluir esta etapa."
                 },color=MaterialTheme.colorScheme.error)
             }
@@ -219,8 +227,19 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }) { Text("Retomar tarefa") }
             }
+            if(canRegenerate&&!resumable){
+                PrimaryButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={
+                    busy=true;message=null
+                    scope.launch{
+                        try{val next=api.regenerate(job.id);open(next.id)}
+                        catch(e:CancellationException){throw e}
+                        catch(e:Exception){message=safeError(e)}
+                        finally{busy=false}
+                    }
+                }){Text("Gerar esta etapa novamente")}
+            }
             if(job.status in setOf("failed","interrupted","cancelled")) {
-                Text(if(resumable)"Você pode continuar esta etapa sem criar outro roteiro." else "Esta tarefa não pode ser retomada. As etapas anteriores concluídas continuam no Estúdio.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if(resumable||canRegenerate)"Continue esta etapa sem editar o roteiro. As etapas anteriores estão salvas." else "As etapas anteriores continuam salvas no Estúdio.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(onBack!=null)SecondaryButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("Voltar ao Estúdio")}
             }
             val result = job.result
@@ -298,7 +317,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     val editedOutline=if(changed)JsonObject(production+("episodes" to JsonArray(episodes.mapIndexed{j,v->if(j==i)JsonObject(ep+("script" to JsonPrimitive(edited.trim())))else v})))else production
                                     val request = episodeRequest(requestContext, editedOutline, i, episodes.size)
                                     if (request != null) {
-                                        Text("Gera as cenas com a cota do provedor. Estimativa de consumo indisponível. O roteiro original fica salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("O roteiro fica salvo. As cenas serão geradas com os serviços gratuitos configurados.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
                                             android.util.Log.w("AVC-stage","episode_submit_clicked")
                                             busy = true
@@ -312,7 +331,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     message = "Storyboard enviado. Abra a etapa no Estúdio se necessário."
                                                     android.util.Log.w("AVC-stage","episode_submit_returned")
                                                     android.util.Log.w("AVC-stage","stage_open_requested")
-                                        open(next.id)
+                                                    open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
@@ -323,7 +342,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     busy = false
                                                 }
                                             }
-                                        }) { Text("Gerar storyboard") }
+                                        }) { Text("Gerar cenas") }
                                     }
                                 }
                             }
@@ -487,7 +506,7 @@ private fun episodeRequest(
     context: JsonObject, outline: JsonObject, episode: Int, parts: Int
 ): ProductionRequest? {
     val duration = context.string("duration").toIntOrNull()?.takeIf { it in 15..90 } ?: return null
-    val theme = context.string("theme").takeIf { it.isNotBlank() && it.length <= 90 } ?: return null
+    val theme = context.string("theme").takeIf { IdeaPrompt.valid(it) } ?: return null
     val category = context.string("category").takeIf { it.isNotBlank() } ?: return null
     val narrator = outline.string("narratorVoice").takeIf { it.isNotBlank() } ?: return null
     val world = outline.string("world").takeIf { it.isNotBlank() } ?: return null
