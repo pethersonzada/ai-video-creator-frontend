@@ -65,14 +65,21 @@ jobs:
       - name: Require repeated clean results and affected Intel plus another representative CPU
         run: |
           python - <<'PY'
-          import pathlib,json,re
+          import pathlib,json
           files=list(pathlib.Path('voices').rglob('voice-gate.json'))
           assert len(files)==3
           cpus=[]
           for f in files:
               r=json.loads(f.read_text());assert r['all_pass'] and len(r['runs'])==3
               assert all(x['voice_timeline']=='PASS' and x['audio_preflight']=='PASS' and x['true_peak_db']<=0 for x in r['runs'])
-              cpu=re.search(r'^Model name:\\s*(.+)    if: github.event.repository.private == false
+              cpu=next(line.split(':',1)[1].strip().lower() for line in (f.parent/'cpu.txt').read_text().splitlines() if line.startswith('Model name:'))
+              cpus.append(cpu)
+          print('Representative CPUs:',cpus)
+          assert any('6975p-c' in c or '8573c' in c for c in cpus), 'Affected Intel CPU not covered'
+          assert len(set(cpus))>=2, 'Only one CPU model covered; no integrated run'
+          PY
+  emulator:
+    if: github.event.repository.private == false
     needs: representative-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
