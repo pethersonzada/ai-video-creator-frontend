@@ -144,9 +144,9 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
     if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     else if (current == null) {
         if (!ready && !deviceReady && !queryError) Text("Geração de vídeo temporariamente indisponível. Você pode criar, editar e salvar seus projetos, revisar cenas e abrir um MP4 existente.")
-            SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
-                modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
-            if(localVideo!=null)TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
+        SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
+            modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
+        if(localVideo!=null)TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
         if (deviceReady && renderer is DeviceRenderRepository) {
             Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
             Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
