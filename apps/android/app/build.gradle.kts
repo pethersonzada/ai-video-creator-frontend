@@ -10,8 +10,8 @@ android {
         applicationId = "com.petherson.avc"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "0.1.1-native"
+        versionCode = 34
+        versionName = "0.1.2-native"
         resValue("string", "app_name", "AI Video Creator")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
