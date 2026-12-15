@@ -1,0 +1,58 @@
+name: One private FP32 CUDA alignment research film (noncommercial)
+on:
+  push:
+    branches: [lab/kaggle-fp32-av-research]
+    paths: ['.github/workflows/kaggle-fp32-av-research.yml','lab/kaggle/fp32-av-research.py','lab/kaggle/run-fp32-av-research.sh']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: private-kaggle-gpu-probe
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.repository == 'pethersonzada/ai-video-creator-frontend' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49451535276
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Prepare official CLI
+        run: |
+          bash -n lab/kaggle/run-fp32-av-research.sh
+          python3 -m py_compile lab/kaggle/fp32-av-research.py
+          python3 -m venv "$RUNNER_TEMP/kaggle-venv"
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" install --disable-pip-version-check 'kaggle==2.2.5' 'six==1.17.0'
+          "$RUNNER_TEMP/kaggle-venv/bin/pip" check
+          echo "$RUNNER_TEMP/kaggle-venv/bin" >> "$GITHUB_PATH"
+      - name: Private synthetic ML experiment only (no app access)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_CONFIG_DIR: ${{ runner.temp }}/kaggle-config
+        run: bash lab/kaggle/run-fp32-av-research.sh
+      - name: Retain only synthetic research evidence, not owner's content
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kaggle-fp32-av-research-evidence
+          path: |
+            kaggle-research-output/**/experimental.mp4
+            kaggle-research-output/**/experimental.srt
+            kaggle-research-output/**/research.json
+            kaggle-research-output/**/cuda-consistency.json
+            kaggle-research-output/**/media-validation.json
+            kaggle-research-output/**/audio-report.json
+            kaggle-research-output/**/production.voice.json
+            kaggle-research-output/**/production.json
+            kaggle-research-output/**/contact-sheet.png
+            kaggle-research-output/**/*.log
+            kaggle-research-output/status.txt
+            kaggle-research-output/submitted-at.txt
+          retention-days: 7
