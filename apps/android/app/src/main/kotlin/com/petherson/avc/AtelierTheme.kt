@@ -49,7 +49,7 @@ private fun type(size:Int,line:Int,weight:FontWeight=FontWeight.Normal,tracking:
     fontFamily=FontFamily.SansSerif,fontSize=size.sp,lineHeight=line.sp,fontWeight=weight,letterSpacing=tracking.sp)
 private val StudioType=Typography(
     displayLarge=type(40,44,FontWeight.Bold,-1.5f),displayMedium=type(34,39,FontWeight.Bold,-1f),
-    displaySmall=type(30,32,FontWeight.ExtraBold,-1f),headlineLarge=type(30,34,FontWeight.ExtraBold,-.8f),
+    displaySmall=type(26,32,FontWeight.SemiBold,-.4f),headlineLarge=type(25,31,FontWeight.SemiBold,-.4f),
     headlineMedium=type(24,30,FontWeight.SemiBold,-.4f),headlineSmall=type(22,28,FontWeight.SemiBold,-.3f),
     titleLarge=type(20,26,FontWeight.SemiBold),titleMedium=type(16,22,FontWeight.SemiBold),titleSmall=type(14,20,FontWeight.SemiBold),
     bodyLarge=type(16,24),bodyMedium=type(14,21),bodySmall=type(12,18),

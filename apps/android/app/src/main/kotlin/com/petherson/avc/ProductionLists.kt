@@ -158,17 +158,19 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
             var busy by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf<String?>(null) }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+                Text(job.title?.takeIf{it.isNotBlank()}?:(job.result?.get("production") as? JsonObject)?.string("title")?.takeIf{it.isNotBlank()}?:statusLabel(job.status),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 IconButton(onClick=refresh,enabled=!busy){Icon(Icons.Default.Refresh,"Atualizar etapa")}
             }
             val available=media?.get(job.id)!=null
             val complete=job.status=="succeeded"
+            val resumable=com.petherson.avc.contracts.SubmissionKeys.canResume(job.status,job.errorCode,job.attempt)
             val label=when { available->"Vídeo disponível";complete&&job.stage=="outline"->"Roteiro pronto para revisão";complete&&job.stage in setOf("episode","scene")->"Storyboard pronto";else->statusLabel(job.status) }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Icon(if(job.errorCode!=null)Icons.Default.Warning else if(complete)Icons.Default.CheckCircle else Icons.Default.Info,null,modifier=Modifier.size(16.dp),tint=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 Text(label,style=MaterialTheme.typography.labelLarge,color=if(job.errorCode!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
             StudioTimeline(if(available)"render" else job.stage)
+            Text(when(job.stage){"outline"->"Etapa 1 de 3 · Roteiro";"episode","scene"->"Etapa 2 de 3 · Cenas";else->"Produção"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(!job.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
             job.errorCode?.let{code->
                 Text(when(code){
@@ -176,8 +178,12 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     "rate_limit","local_quota"->"O limite de uso do provedor foi atingido. Aguarde a renovação da cota."
                     "billing_blocked","price_not_zero"->"A operação foi bloqueada para evitar cobrança."
                     "selected_model_unavailable","provider_disabled"->"Nenhum modelo gratuito habilitado para esta etapa."
-                    "production_contract_invalid","invalid_storyboard","invalid_provider_response"->"A resposta não preservou o roteiro ou a direção. Revise ou retome a etapa."
-                    else->"A etapa foi interrompida. Verifique a conexão ou retome a tarefa."
+                    "production_contract_invalid","invalid_storyboard","invalid_provider_response"->"A IA não conseguiu produzir cenas válidas."
+                    "circuit_open"->"O serviço de IA foi pausado após falhas consecutivas."
+                    "model_unavailable","structured_output_unavailable"->"O modelo selecionado não está disponível para esta etapa."
+                    "restart"->"O servidor reiniciou durante a produção."
+                    "provider_timeout","upstream_deadline","network"->"O serviço de IA não respondeu a tempo."
+                    else->"Não foi possível concluir esta etapa."
                 },color=MaterialTheme.colorScheme.error)
             }
             if(job.status in setOf("queued","running")) {
@@ -195,7 +201,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }){Text("Cancelar tarefa")}},
                 dismissButton={TertiaryButton(onClick={confirm=false}){Text("Manter")}})
-            if (com.petherson.avc.contracts.SubmissionKeys.canResume(job.status, job.errorCode, job.attempt)) {
+            if (resumable) {
                 SecondaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     message = null
@@ -212,6 +218,10 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                         }
                     }
                 }) { Text("Retomar tarefa") }
+            }
+            if(job.status in setOf("failed","interrupted","cancelled")) {
+                Text(if(resumable)"Você pode continuar esta etapa sem criar outro roteiro." else "Esta tarefa não pode ser retomada. As etapas anteriores concluídas continuam no Estúdio.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(onBack!=null)SecondaryButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("Voltar ao Estúdio")}
             }
             val result = job.result
             if (result?.string("mode") == "test") {
@@ -381,8 +391,8 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
 
 @Composable
 internal fun ProviderList(api: ProductionRepository) {
-    Text("Conecte os modelos de IA da sua conta. Use apenas planos gratuitos.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    RemoteList(emptyMessage="Nenhum provedor disponível.",load={api.providers().providers}) { provider,refresh ->
+    Text("Configure os serviços que criam seus roteiros e cenas. Somente uso gratuito.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    RemoteList(emptyMessage="Nenhum provedor disponível.",load={api.providers().providers.filter{it.allowed_models.isNotEmpty()}}) { provider,refresh ->
         key(provider) { ProviderEditor(api,provider,refresh) }
     }
 
@@ -405,8 +415,8 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                 Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.small,modifier=Modifier.size(44.dp)) {
                     Box(contentAlignment=Alignment.Center){Icon(Icons.Default.Settings,contentDescription="Serviço de IA",tint=MaterialTheme.colorScheme.onPrimaryContainer)}
                 }
-                Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Ativo";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);if(!expanded&&provider.models.isNotEmpty())Text(provider.models.joinToString(", "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                TertiaryButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else "Configurar")}
+                Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(when{provider.enabled&&provider.configured->"Configurado e ativado";provider.configured->"Configurado, desativado";else->"Sem credencial"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);if(!expanded&&provider.models.isNotEmpty())Text("${provider.models.size} modelo(s) selecionado(s)",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                TertiaryButton(onClick={expanded=!expanded;if(!expanded)keyValue=""},enabled=!busy&&provider.allowed_models.isNotEmpty()){Text(if(expanded)"Fechar" else if(provider.configured)"Gerenciar" else "Conectar")}
             }
             if(expanded) {
                 provider.reason?.let{Text(it.take(200),style=MaterialTheme.typography.bodySmall)}
@@ -453,7 +463,7 @@ private fun ProviderEditor(api: ProductionRepository,provider: ProviderState,ref
                 if(provider.configured)DestructiveButton(onClick={remove=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Remover credencial")}
             }
             var testOpen by rememberSaveable{mutableStateOf(false)}
-            if (!expanded && api is ProviderTestRepository && provider.configured && provider.enabled && provider.free_attested) {
+            if (expanded && api is ProviderTestRepository && provider.configured && provider.enabled && provider.free_attested) {
                 TertiaryButton(onClick={testOpen=!testOpen}){Text(if(testOpen)"Fechar teste" else "Validar modelo")}
                 if(testOpen)ProviderTestPanel(api,provider)
             }

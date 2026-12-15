@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel() {
     val prompt = state.getStateFlow("prompt", "")
-    val duration = state.getStateFlow("duration", 60)
+    val duration = state.getStateFlow("duration", 30)
     val parts = state.getStateFlow("parts", 1)
     val style = state.getStateFlow("style", "Documentário")
     val target = state.getStateFlow("target", "auto")
@@ -79,7 +79,7 @@ internal class DraftViewModel(private val state: SavedStateHandle) : ViewModel()
                         state.remove<String>("outlineKey")
                         state.remove<String>("outlineFingerprint")
                         submittedJob.value = job.id
-                        "Roteiro enviado. Acompanhe a tarefa ${job.id.take(8)} no Estúdio."
+                        "Roteiro enviado. Acompanhe em Estúdio."
                     }
                 }
             } catch (e: CancellationException) {

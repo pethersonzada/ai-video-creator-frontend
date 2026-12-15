@@ -15,13 +15,19 @@ import com.petherson.avc.platform.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal data class AppearanceChoice(val value:String,val change:(String)->Unit)
+internal val LocalAppearance=staticCompositionLocalOf{AppearanceChoice("system") {}}
+
 @Composable internal fun AppearanceSettings() {
-    Text("Aparência", style = MaterialTheme.typography.titleLarge)
-    Text("O aplicativo acompanha o tema claro ou escuro do Android.")
-    val context = LocalContext.current
-    TertiaryButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }) {
-        Text("Abrir configurações de tela")
+    val choice=LocalAppearance.current
+    SectionTitle("Tema do aplicativo")
+    Text("Escolha como o estúdio aparece neste celular.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    listOf("system" to "Seguir o Android","light" to "Claro","dark" to "Escuro").forEach { (id,label) ->
+        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).toggleable(choice.value==id,role=Role.RadioButton,onValueChange={choice.change(id)}),verticalAlignment=Alignment.CenterVertically){
+            RadioButton(selected=choice.value==id,onClick=null);Spacer(Modifier.width(8.dp));Text(label)
+        }
     }
+    Text("A escolha é salva somente neste dispositivo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -56,7 +62,12 @@ import kotlinx.coroutines.launch
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     settings?.let { current ->
-        Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Versão instalada",style=MaterialTheme.typography.labelLarge);Text(current.installedName,style=MaterialTheme.typography.headlineMedium)} }
+        Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Versão instalada",style=MaterialTheme.typography.labelLarge);Text(current.installedName,style=MaterialTheme.typography.titleLarge)} }
+        PrimaryButton(enabled = production && !busy,onClick={ action {
+            offer = client.check(); ready=false; progress=0f
+            if(offer==null) message="Você já tem a versão mais recente deste canal."
+        }},modifier=Modifier.fillMaxWidth()) { Text("Verificar atualizações") }
+        HorizontalDivider()
         SectionTitle("Canal de atualização")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("experimental","stable").forEach { channel ->
@@ -72,10 +83,7 @@ import kotlinx.coroutines.launch
             Text("Baixar somente por Wi-Fi",Modifier.weight(1f))
             Switch(current.wifi,onCheckedChange=null,enabled=!busy)
         }
-        PrimaryButton(enabled = production && !busy,onClick={ action {
-            offer = client.check(); ready=false; progress=0f
-            if(offer==null) message="Nenhuma atualização disponível."
-        }},modifier=Modifier.fillMaxWidth()) { Text("Verificar atualizações") }
+        Text(if(current.channel=="stable")"Estável: versões aprovadas para uso regular." else "Experimental: novidades que ainda estão em teste.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if (!production) Text("O preview não consulta nem instala atualizações de produção.")
         offer?.let { item ->
             Text(item.versionName,style=MaterialTheme.typography.titleMedium)
@@ -99,7 +107,11 @@ import kotlinx.coroutines.launch
                 }},modifier=Modifier.fillMaxWidth()){Text("Instalar atualização")}
         }
         if(current.pendingInstall) Text("Existe uma instalação pendente. Confirme pelo Android.")
-        if(current.history.isNotBlank()) Text(current.history,style=MaterialTheme.typography.bodySmall)
+        if(current.history.isNotBlank()) {
+            var history by remember{mutableStateOf(false)}
+            TextButton(onClick={history=!history}){Text(if(history)"Ocultar histórico" else "Histórico de atualizações")}
+            if(history)Text(current.history,style=MaterialTheme.typography.bodySmall)
+        }
     }
     if(busy) CircularProgressIndicator()
     message?.let { Text(it) }

@@ -75,9 +75,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        setContent { AtelierTheme {
-            SessionGate(session)
-        } }
+        setContent {
+            val prefs=remember{getSharedPreferences("avc-appearance", MODE_PRIVATE)}
+            var appearance by remember{mutableStateOf(prefs.getString("theme","system") ?: "system")}
+            val systemDark=androidx.compose.foundation.isSystemInDarkTheme()
+            CompositionLocalProvider(LocalAppearance provides AppearanceChoice(appearance){next->appearance=next;prefs.edit().putString("theme",next).apply()}) {
+                AtelierTheme(dark=when(appearance){"light"->false;"dark"->true;else->systemDark}) { SessionGate(session) }
+            }
+        }
         handleReturn(intent)
     }
 }
@@ -305,7 +310,6 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val footer: (@Composable ()->Unit)? = if(api==null)null else {
         {
             ActionBar {
-                Text("Cota de IA\nEstimativa indisponível",Modifier.width(104.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 PrimaryButton(onClick={draft.submit(api)},enabled=prompt.trim().length in 1..90&&target in targets,loading=busy,modifier=Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(busy)"Criando roteiro…" else "Gerar roteiro")
                 }
@@ -315,22 +319,22 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
     val focusManager=LocalFocusManager.current
     Page("Criar vídeo",footer=footer,compactHeader=true) {
         if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
-        Text("Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
-        StudioTimeline("outline")
+        Text("Conte a ideia do seu vídeo",style=MaterialTheme.typography.titleLarge)
+        Text("Primeiro criamos o roteiro. Depois você revisa e gera as cenas.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
             Column {
                 Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary))
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("Ideia do vídeo",style=MaterialTheme.typography.titleSmall)
                     BasicTextField(value=prompt,onValueChange=draft::changePrompt,
-                        modifier=Modifier.fillMaxWidth().heightIn(min=76.dp).semantics{contentDescription="Ideia do vídeo"},
+                        modifier=Modifier.fillMaxWidth().heightIn(min=112.dp).semantics{contentDescription="Ideia do vídeo"},
                         textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=17.sp),
                         cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),maxLines=5,
                         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={focusManager.clearFocus()}),decorationBox={inner->
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Resumo da história",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -340,14 +344,14 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
             SectionTitle("Duração")
             SegmentedControl(listOf(30,60,90),duration,draft::changeDuration,{"$it s"},Modifier.weight(1f))
         }
-        SectionTitle("Estilo da história")
+        SectionTitle("Gênero da história")
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf("Documentário","Suspense","Aventura").forEach { option ->
                 SelectionChip(selected=style==option,onClick={draft.changeStyle(option)},label={Text(option)})
             }
         }
         TertiaryButton(onClick={advanced=!advanced},modifier=Modifier.fillMaxWidth()){
-            Text(if(advanced)"Ocultar opções avançadas" else "Opções avançadas",Modifier.weight(1f))
+            Text(if(advanced)"Ocultar opções avançadas" else "Mais opções",Modifier.weight(1f))
             Icon(if(advanced)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,null)
         }
         androidx.compose.animation.AnimatedVisibility(advanced) {
@@ -358,12 +362,12 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                     Text(parts.toString(),style=MaterialTheme.typography.titleLarge)
                     SecondaryButton(onClick={draft.changeParts(parts+1)},enabled=parts<8){Text("+")}
                 }
-                SectionTitle("Provedor de roteiro")
+                SectionTitle("Serviço de IA")
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     targets.forEach { id -> SelectionChip(selected=target==id,onClick={draft.changeTarget(id)},enabled=!busy,
                         label={Text(when(id){"auto"->"Automático";"groq"->"Groq";"openrouter"->"OpenRouter";"cerebras"->"Cerebras";else->id})}) }
                 }
-                Text("Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
+                Text("Automático usa os serviços gratuitos configurados na sua conta. A disponibilidade pode variar.",style=MaterialTheme.typography.bodySmall)
             }
         }
         if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)

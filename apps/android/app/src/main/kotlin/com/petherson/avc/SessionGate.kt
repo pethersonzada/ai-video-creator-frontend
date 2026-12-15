@@ -177,16 +177,14 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
     if(registering&&onRegister!=null){RegistrationScreen(error,onBack={registering=false},onRegister=onRegister);return}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-    Page("Entrar") {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge)}
-        Text("Seu estúdio. Suas histórias.",style=MaterialTheme.typography.displaySmall)
-        Text("Acesse seu estúdio e continue de onde parou.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Page("AI Video Creator",compactHeader=true) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){FilmMark();Column{Text("Entre na sua conta",style=MaterialTheme.typography.headlineSmall);Text("Seus vídeos e projetos ficam aqui.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         onGoogle?.let { action ->
             GoogleSignInButton(onClick={password="";action(rememberSession)},busy=googleBusy)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){HorizontalDivider(Modifier.weight(1f));Text("ou use sua conta",style=MaterialTheme.typography.bodySmall);HorizontalDivider(Modifier.weight(1f))}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){HorizontalDivider(Modifier.weight(1f));Text("ou entre com senha",style=MaterialTheme.typography.bodySmall);HorizontalDivider(Modifier.weight(1f))}
         }
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
-            label = { Text("Usuário") }, singleLine = true)
+            label = { Text("E-mail ou usuário") }, singleLine = true, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
             label = { Text("Senha") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -199,24 +197,22 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
         ) {
             Checkbox(rememberSession, onCheckedChange = null)
             Spacer(Modifier.width(LayoutTokens.gap))
-            Text("Manter sessão conectada")
+            Text("Continuar conectado neste celular")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        SecondaryButton(
+        PrimaryButton(
             onClick = { onLogin(username, password, rememberSession); password = "" },
             enabled = !googleBusy && username.isNotBlank() && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text("Entrar") }
-        if(onRegister!=null)TertiaryButton(onClick={password="";registering=true},enabled=!googleBusy,modifier=Modifier.fillMaxWidth()){Text("Criar conta com convite")}
+        if(onRegister!=null)TextButton(onClick={password="";registering=true},enabled=!googleBusy,modifier=Modifier.fillMaxWidth()){Text("Criar conta com convite")}
         HorizontalDivider()
-        onReturn?.let { action ->
-            GoogleReturnRecovery(action)
+        var support by remember { mutableStateOf(false) }
+        TextButton(onClick={support=!support},modifier=Modifier.fillMaxWidth()){Text(if(support)"Fechar ajuda" else "Ajuda e atualizações")}
+        if(support){
+            onReturn?.let { GoogleReturnRecovery(it) }
+            UpdateSettingsScreen()
         }
-        var showUpdates by remember { mutableStateOf(false) }
-        TertiaryButton(onClick={showUpdates=!showUpdates}) {
-            Text(if(showUpdates) "Fechar atualizações" else "Verificar atualização do aplicativo")
-        }
-        if(showUpdates)UpdateSettingsScreen()
     }
     }
     }
