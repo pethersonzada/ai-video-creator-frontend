@@ -3,7 +3,7 @@
 No backend deploy, DB mutation, infrastructure or executor activation.
 Default is read-only check; explicit local owner approval required for --publish.
 """
-import argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl
+import argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl, getpass, urllib.request, urllib.error
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent.parent
 spec=importlib.util.spec_from_file_location("owner_native33",HERE/"owner-native33.py")
@@ -13,6 +13,8 @@ SHA="e238bbdfa72fd8a81931761876d548470cb57cc0"
 RUN=49560562810
 WORKFLOW=".github/workflows/apk33-independent.yml"
 ARTIFACT="native-apk33-independent-unsigned"
+ARTIFACT_ID=16889271953
+ZIP_SHA="d2c58bf6cffb1ac84283af885b54e25f1ea990b620befbd44d268770f42e7a8f"
 ORIGIN=o.ORIGIN
 FP=o.FP
 require=o.require
@@ -25,7 +27,7 @@ def verify_artifact():
     selected=[a for a in artifacts if a["name"]==ARTIFACT and not a["expired"]]
     require(len(selected)==1,"Artefato ausente ou ambíguo")
     a=selected[0]
-    require(re.fullmatch("sha256:[0-9a-f]{64}",a.get("digest","")) and 0<a["size_in_bytes"]<=128*1024*1024,"Digest ZIP ausente")
+    require(a["id"]==ARTIFACT_ID and a.get("digest")=="sha256:"+ZIP_SHA and 0<a["size_in_bytes"]<=128*1024*1024,"Artefato aprovado divergente")
     return a
 def file_digest(path):return o.digest(path)
 def get(path,*args):return o.curl(path,*args)
@@ -39,18 +41,68 @@ def verify_old(docroot,cert):
     require(old.is_file() and file_digest(old)==meta["sha256"],"APK32 imutável não confirmado")
     require(get("/android-updates/experimental/manifest.json")==raw,"Manifesto HTTPS divergente")
     return m,raw
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def authenticated_preflight():
+    # Temporary session only, no password/token in argv, logs or files.
+    opener=urllib.request.build_opener(NoRedirect())
+    def request(path,body=None,token=None):
+        headers={"Accept":"application/json"}
+        if token:headers["Authorization"]="Bearer "+token
+        if body is not None:headers["Content-Type"]="application/json"
+        req=urllib.request.Request(ORIGIN+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+        try:
+            with opener.open(req,timeout=20) as response:
+                raw=response.read(16*1024*1024+1)
+                require(len(raw)<=16*1024*1024,"Resposta excede limite")
+                return json.loads(raw)
+        except (urllib.error.URLError,ValueError) as exc:
+            raise RuntimeError("API autenticada: falha em "+path.split("?")[0]+" ("+type(exc).__name__+")") from None
+    username=input("Usuário/e-mail da conta existente no aplicativo: ").strip()
+    password=getpass.getpass("Senha existente da conta AVC (não é a senha do certificado): ")
+    try: login=request("/api/auth/login",{"username":username,"password":password})
+    finally: password=""
+    token=login.get("token")
+    require(isinstance(token,str) and 20<=len(token)<=143,"Sessão não confirmada")
+    try:
+        account=request("/api/auth/status",token=token)
+        require(isinstance(account.get("accountId"),str) and account.get("username")==login.get("username"),"Identidade de conta divergente")
+        projects=request("/api/projects",token=token)
+        require(isinstance(projects,list) and all(type(x.get("id")) is int and isinstance(x.get("title"),str) for x in projects),"Contrato biblioteca incompatível")
+        if projects:
+            detail=request("/api/projects/"+str(projects[0]["id"]),token=token)
+            require(detail.get("id")==projects[0]["id"] and isinstance(detail.get("title"),str) and isinstance(detail.get("storyboard"),dict),"Contrato projeto incompatível")
+        jobs=request("/api/jobs",token=token)
+        require(isinstance(jobs,list) and all(all(isinstance(x.get(k),str) for k in ("id","provider","status")) for x in jobs),"Contrato tarefas incompatível")
+        caps=request("/api/production/capabilities",token=token)
+        require(caps.get("contract")=="cinema-production-v1" and type(caps.get("maxParts")) is int and isinstance(caps.get("targets"),list) and caps.get("budgetUsd")==0 and caps.get("projectLibrary") is True,"Contrato produção incompatível")
+        recovery=caps.get("taskRecovery")
+        require(isinstance(recovery,dict) and recovery.get("idempotencyLookup") is True and all(type(recovery.get(k)) is bool for k in ("render","voice")),"Contrato recuperação incompatível")
+        events=request("/api/jobs/events?after=0",token=token)
+        require(isinstance(events.get("events"),list) and type(events.get("nextCursor")) is int,"Contrato eventos incompatível")
+        print("PASS: conta, biblioteca, tarefas, produção e eventos; render remoto="+str(recovery["render"]).lower())
+    finally:
+        require(request("/api/auth/logout",{},token).get("ok") is True,"Encerramento da sessão temporária não confirmado")
+        token=""
+    return True
+
 def main():
     os.umask(0o077)
-    p=argparse.ArgumentParser();p.add_argument("--publish",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser()
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--prepare",action="store_true",help="Verifica API autenticada e assina localmente, sem publicar")
+    mode.add_argument("--publish",action="store_true",help="Verifica e assina; publica somente após confirmação explícita")
+    a=p.parse_args()
     art=verify_artifact()
     require(json.loads(get("/ready"))=={"status":"ready","release":"cinema-production-v1"},"Contrato atual da API não confirmado")
     require(json.loads(get("/api/auth/capabilities")).get("emailRegistration") is True,"Autenticação não confirmada")
     print("Build aprovado:",RUN,"artefato",art["id"],art["digest"])
-    if not a.publish:
-        print("Somente consulta. Nenhuma publicação; assinatura e compatibilidade física ainda pendentes.");return
+    if not (a.prepare or a.publish):
+        print("Somente consulta. Nenhuma publicação; use --prepare para API autenticada e assinatura privada.");return
     require(os.geteuid()==0 and bool(os.environ.get("SUDO_USER")) and sys.stdin.isatty(),"Publicação exige terminal administrativo autorizado na Oracle")
     require(o.api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
-    require(input("Após revisar o APK33, digite PUBLICAR-APK33-EXPERIMENTAL: ")=="PUBLICAR-APK33-EXPERIMENTAL","Sem autorização")
+    authenticated_preflight()
     u=pwd.getpwnam(os.environ["SUDO_USER"])
     # Existing private signing files only. Never generate or replace a key.
     home=pathlib.Path(u.pw_dir)
@@ -90,6 +142,11 @@ def main():
             new=(out/"manifest.json").read_bytes()
             meta=o.signed_manifest(new,cert,FP)
             require(meta["versionCode"]==33 and meta["channel"]=="experimental","Manifesto candidato inválido")
+            print("PASS: assinatura permanente do APK33 e manifesto conferidas; SHA256="+meta["sha256"])
+            if a.prepare:
+                print("Preparação concluída. Nenhuma publicação; candidato temporário removido ao sair.")
+                return
+            require(input("Digite PUBLICAR-APK33-EXPERIMENTAL para liberar a atualização: ")=="PUBLICAR-APK33-EXPERIMENTAL","Sem autorização")
             backup=pathlib.Path("/var/backups/ai-video-creator/apk33-app-only")
             backup.mkdir(mode=0o700,parents=True,exist_ok=False)
             o.atomic(backup/"manifest32.json",old,0o600)
