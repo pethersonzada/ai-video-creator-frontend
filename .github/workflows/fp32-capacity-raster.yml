@@ -1,0 +1,41 @@
+name: FP32 capacity and software raster diagnostic
+on:
+  push:
+    branches: [test/fp32-capacity-raster]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matched:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49443515508
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Pinned FP32 environment (no service startup)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri
+          bash infra/ci/setup-isolated-backend.sh
+      - name: Matched memory and raster diagnostics
+        run: |
+          mkdir -p capacity-evidence
+          lscpu > capacity-evidence/cpu.txt
+          python3 infra/ci/fp32-capacity-raster.py prior/native-evidence/render-benchmark-board.json capacity-evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fp32-capacity-raster-evidence
+          path: |
+            capacity-evidence/
+            native-evidence/revisions.txt
+          retention-days: 7
