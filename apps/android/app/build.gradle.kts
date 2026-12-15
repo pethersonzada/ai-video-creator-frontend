@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 val offlinePreview = providers.gradleProperty("avcOfflinePreview").orNull == "true"
+val localOwner = providers.gradleProperty("avcLocalOwner").orNull == "true"
+require(!(localOwner && offlinePreview))
 android {
     namespace = "com.petherson.avc"
     compileSdk = 35
@@ -17,7 +19,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = if(offlinePreview) ".nativepreview.offline.p2" else ".nativepreview"; versionNameSuffix = if(offlinePreview) "-offline-p2" else "-preview"; resValue("string", "app_name", if(offlinePreview) "AVC Mesa de Montagem P2" else "AVC Native Preview") }
+        debug { applicationIdSuffix = if(localOwner) ".nativepreview.localowner" else if(offlinePreview) ".nativepreview.offline.p2" else ".nativepreview"; versionNameSuffix = if(localOwner) "-local-owner" else if(offlinePreview) "-offline-p2" else "-preview"; resValue("string", "app_name", if(localOwner) "AVC Primeiro Vídeo" else if(offlinePreview) "AVC Mesa de Montagem P2" else "AVC Native Preview") }
         release { isMinifyEnabled = false }
     }
     if(offlinePreview) sourceSets.getByName("debug").manifest.srcFile("src/offlinePreview/AndroidManifest.xml")
