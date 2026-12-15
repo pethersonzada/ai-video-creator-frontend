@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: SDK 35
-        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: |

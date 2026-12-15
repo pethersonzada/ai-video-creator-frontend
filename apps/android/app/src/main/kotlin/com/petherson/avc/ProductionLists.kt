@@ -209,7 +209,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }){Text("Cancelar tarefa")}},
                 dismissButton={TertiaryButton(onClick={confirm=false}){Text("Manter")}})
-            if (resumable) {
+            if (resumable&&!canRegenerate) {
                 SecondaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     message = null
@@ -227,7 +227,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     }
                 }) { Text("Retomar tarefa") }
             }
-            if(canRegenerate&&!resumable){
+            if(canRegenerate){
                 PrimaryButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={
                     busy=true;message=null
                     scope.launch{
