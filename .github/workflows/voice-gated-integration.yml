@@ -1,4 +1,4 @@
-name: AVC FP32 voice gate
+name: AVC FP32 gated Android integration
 on:
   push:
     branches: [test/avc-fp32-integration]
@@ -6,48 +6,131 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: avc-fp32-integration
+  cancel-in-progress: false
 jobs:
   voice-gate:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        host: [a,b,c]
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
+          pattern: fp32-voice-contract-*
+          run-id: 49441394589
+          github-token: ${{ github.token }}
+          path: approved-voices
+      - name: Verify nine approved voice trials and exact revisions
+        run: python3 infra/ci/verify-fp32-gate.py approved-voices
+  backend-suite:
+    needs: voice-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ai_video_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      APP_ORIGINS: https://ai-video-creator-pearl.vercel.app https://localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned candidate and test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg postgresql-client
+          bash infra/ci/setup-isolated-backend.sh
+      - name: Full backend suite on isolated databases
+        run: bash infra/ci/full-fp32-backend-suite.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fp32-backend-suite-evidence
+          path: |
+            backend-evidence/
+            native-evidence/revisions.txt
+          retention-days: 7
+  emulator:
+    needs: [voice-gate, backend-suite]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ai_video_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      APP_ORIGINS: https://localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Host preflight
+        run: bash infra/ci/emulator-preflight.sh
+      - name: SDK 35
+        run: bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+      - name: SDK verification
+        run: bash infra/ci/check-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-debug-only
+          run-id: 49408724399
+          github-token: ${{ github.token }}
+          path: native-apks
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: atelier-production-contract-fixture
+          run-id: 49289732972
+          github-token: ${{ github.token }}
+          path: atelier-review-media
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
           name: native-ui-api35-evidence-attempt-1
           run-id: 49415410206
           github-token: ${{ github.token }}
           path: prior
-      - name: Host preflight
-        run: bash infra/ci/emulator-preflight.sh
-      - name: Exact production dependencies and executable preflight
+      - name: Prepare isolated backend and verify synthetic fixture
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffmpeg -version | head -1
-          ffprobe -version | head -1
           bash infra/ci/setup-isolated-backend.sh
-      - name: Verify backend diagnostic contract
+          sed -i 's/^frontend=.*/frontend=7f5652dad3054b01b388c595b97533625d907cfd/' native-evidence/revisions.txt
+          printf 'harness=%s\n' "$GITHUB_SHA" >> native-evidence/revisions.txt
+          printf '%s  %s\n' 86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf atelier-review-media/candidate.mp4 | sha256sum -c -
+      - name: Fresh full synthesis on actual host before rasterization
         run: |
-          cd "$AVC_BACKEND_CHECKOUT"
-          "$RUNNER_TEMP/avc-api-env/bin/python" -m unittest -v test_voice_diagnostics test_render_observability test_render_phase_progress test_atelier_renderer
-      - name: Three independent full voice and AAC trials (no raster)
+          mkdir -p native-evidence/host-voice
+          lscpu > native-evidence/host-voice/cpu.txt
+          "$AVC_TEST_RENDER_PYTHON" infra/ci/repeat-voice-gate.py prior/native-evidence/render-benchmark-board.json native-evidence/host-voice
+      - name: Mandatory actual Android integration
+        run: bash infra/ci/fp32-emulator.sh
+      - name: Preserve ledger if early termination
+        if: always()
         run: |
-          mkdir -p voice-evidence
-          lscpu > voice-evidence/cpu.txt
-          "$AVC_TEST_RENDER_PYTHON" infra/ci/repeat-voice-gate.py prior/native-evidence/render-benchmark-board.json voice-evidence
+          if [ -n "${AVC_RENDER_ROOT:-}" ] && [ ! -f native-evidence/render-ledger.json ]; then
+            "$RUNNER_TEMP/avc-api-env/bin/python" infra/ci/collect-render-evidence.py
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: fp32-voice-contract-${{ matrix.host }}
+          name: native-ui-api35-evidence-attempt-${{ github.run_attempt }}
           path: |
-            voice-evidence/
-            native-evidence/revisions.txt
+            native-evidence/
+            emulator-evidence/
           retention-days: 7
