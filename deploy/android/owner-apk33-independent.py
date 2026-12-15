@@ -60,6 +60,16 @@ def authenticated_preflight():
         except (urllib.error.URLError,ValueError) as exc:
             raise RuntimeError("API autenticada: falha em "+path.split("?")[0]+" ("+type(exc).__name__+")") from None
     username=input("Usuário/e-mail da conta existente no aplicativo: ").strip()
+    # The reviewed session issuer retains the four most recent sessions
+    # before issuing a token. Fail closed to avoid evicting any active session.
+    # Query only the matching account's count; no identity, password or token output.
+    import base64
+    value=base64.b64encode(username.lower().encode()).decode()
+    sql=("SELECT count(*) FROM account_sessions s JOIN accounts a ON a.id=s.account_id "
+         "WHERE s.expires_at>now() AND (lower(a.username)=convert_from(decode('"+value+"','base64'),'UTF8') "
+         "OR lower(a.email)=convert_from(decode('"+value+"','base64'),'UTF8'));")
+    count=o.capture("runuser","-u","postgres","--","psql","-XAt","-v","ON_ERROR_STOP=1","-d","ai_video",input=sql.encode()).decode().strip()
+    require(count.isdecimal() and int(count)<=4,"Limite de sessões ativas: não criar outra sessão; preservar acesso existente")
     password=getpass.getpass("Senha existente da conta AVC (não é a senha do certificado): ")
     try: login=request("/api/auth/login",{"username":username,"password":password})
     finally: password=""
@@ -94,6 +104,15 @@ def main():
     mode.add_argument("--prepare",action="store_true",help="Verifica API autenticada e assina localmente, sem publicar")
     mode.add_argument("--publish",action="store_true",help="Verifica e assina; publica somente após confirmação explícita")
     a=p.parse_args()
+    if a.prepare or a.publish:
+        require(os.geteuid()==0 and bool(os.environ.get("SUDO_USER")) and sys.stdin.isatty(),"Etapa exige terminal administrativo autorizado na Oracle")
+        owner=pwd.getpwnam(os.environ["SUDO_USER"])
+        # Reuse the existing non-root administrator's GitHub login, not root's.
+        # Do not export or print the authentication token.
+        def owner_gh(*args):
+            return o.capture("runuser","-u",owner.pw_name,"--","env","-u","GH_TOKEN","-u","GITHUB_TOKEN","-u","GH_CONFIG_DIR","HOME="+owner.pw_dir,"gh","api",*args)
+        o.gh=owner_gh
+        require(o.api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
     art=verify_artifact()
     require(json.loads(get("/ready"))=={"status":"ready","release":"cinema-production-v1"},"Contrato atual da API não confirmado")
     require(json.loads(get("/api/auth/capabilities")).get("emailRegistration") is True,"Autenticação não confirmada")
@@ -120,7 +139,7 @@ def main():
         stable_hash=file_digest(stable) if stable.is_file() else None
         with tempfile.TemporaryDirectory(prefix="avc33-apponly-",dir="/var/tmp") as d:
             work=pathlib.Path(d);zip_=work/"candidate.zip"
-            with zip_.open("xb") as f:o.run("gh","api",f"repos/{REPO}/actions/artifacts/{art['id']}/zip",stdout=f)
+            with zip_.open("xb") as f:f.write(o.gh(f"repos/{REPO}/actions/artifacts/{art['id']}/zip"))
             require(file_digest(zip_)==art["digest"][7:],"ZIP divergente")
             src=work/"src";o.unzip(zip_,src)
             apk=src/"ai-video-creator-unsigned.apk"
