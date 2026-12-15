@@ -117,7 +117,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
 
     val hasVideo=movie!=null || localVideo!=null
     Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-        SectionTitle("Prévia e exportação",Modifier.weight(1f))
+        SectionTitle(if(demonstration)"Monitor" else "Prévia e exportação",Modifier.weight(1f))
         if(!hasVideo||queryError)IconButton(onClick={refresh++},enabled=!busy){Icon(Icons.Default.Refresh,"Atualizar produção")}
     }
     val footer=LocalProductionFooter.current
@@ -126,7 +126,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         footer?.value=if(hasVideo)ExportFooter(!busy,{export.launch(if(demonstration)"exemplo-avc.mp4" else "video.mp4")},if(review!=null){{review?.invoke()}}else null)else null
     }
     DisposableEffect(footer){onDispose{footer?.value=null}}
-    if(!hasVideo) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
+    if(!hasVideo && !(demonstration&&task?.exportable==true)) Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f)) {
         Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             FilmMark();Text(if(task?.exportable==true)"Vídeo pronto para abrir" else "Prévia do vídeo",style=MaterialTheme.typography.titleMedium)
             Text(if(task?.exportable==true)"Abra o arquivo para assistir" else "A prévia aparece após a renderização",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,7 +139,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         onReview?.let{reviewAction->SecondaryButton(onClick=reviewAction,enabled=!busy){Text("Revisar cenas")}}
         PrimaryButton(onClick={export.launch("video.mp4")},enabled=!busy,modifier=Modifier.weight(1f)){Text("Exportar MP4")}
     }
-    if(hasVideo)SecondaryButton(enabled=!busy,onClick={try{shareMp4(context,checkNotNull(visibleUri))}catch(_:Exception){messageIsError=true;message="Não foi possível compartilhar o vídeo."}}){Text("Compartilhar MP4")}
+    if(hasVideo)SecondaryButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={try{shareMp4(context,checkNotNull(visibleUri))}catch(_:Exception){messageIsError=true;message="Não foi possível compartilhar o vídeo."}}){Text("Compartilhar MP4")}
     val current = task
     if(queryError)Text("Não foi possível consultar o servidor. Atualize a produção; os dados exibidos podem estar desatualizados.",color=MaterialTheme.colorScheme.error)
     if (!loaded) { Text("Consultando produção…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -216,6 +216,7 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             SecondaryButton(enabled = ready && !busy, onClick = { act { renderer.retryRender(current.id) } },
                 modifier = Modifier.fillMaxWidth()) { Text("Retomar produção") }
         }
+        if(demonstration&&current.exportable&&movie==null)Text("Filme de referência já produzido e validado. Não corresponde aos roteiros simulados.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if (current.exportable && movie == null) {
             PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true

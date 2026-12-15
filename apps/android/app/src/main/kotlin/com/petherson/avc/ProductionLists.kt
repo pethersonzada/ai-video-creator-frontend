@@ -327,7 +327,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     Row(Modifier.fillMaxWidth().bringIntoViewRequester(reviewRequester),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         SectionTitle("Storyboard · "+scenes.size+if(scenes.size==1)" cena" else " cenas",Modifier.weight(1f))
                     }
-                    if(simulatedBoard)Text("Cenas simuladas. Abra o filme de exemplo para conhecer a reprodução e a exportação.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(simulatedBoard)Text("Enquadramentos sugeridos · esquemas, não frames renderizados.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if(library!=null&&job.status=="succeeded"&&job.stage in setOf("episode","scene")){
                         TertiaryButton(onClick={
                             busy=true;message=null
@@ -349,7 +349,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                     if(expanded){
                         shots?.forEachIndexed { shotIndex,shot ->
                             (shot as? JsonObject)?.string("line")?.takeIf{it.isNotBlank()}?.let{line->
-                                if(demo!=null)DemoShotCard(shotIndex,line,(shot as? JsonObject)?.string("camera").orEmpty()) else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                if(demo!=null)DemoShotCard(shotIndex,line,((shot as? JsonObject)?.get("camera") as? JsonObject)?.string("format").orEmpty(),((shot as? JsonObject)?.get("camera") as? JsonObject)?.string("subject").orEmpty(),(shot as? JsonObject)?.string("framingSource")=="suggested-demo") else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                     Text((shotIndex+1).toString().padStart(2,'0'),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
                                     Text(line,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                                 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
@@ -177,7 +179,7 @@ private fun formatVideoTime(ms:Int):String {
     LaunchedEffect(seekRequest,prepared){
         if(prepared&&seekRequest>0)player?.seekTo(position.coerceIn(0,duration.coerceAtLeast(1)))
     }
-    Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 192.dp).clip(MaterialTheme.shapes.small).background(StudioMediaTokens.monitor),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().height(if(fullscreen)(LocalConfiguration.current.screenHeightDp-120).coerceIn(120,620).dp else 300.dp).testTag("player-monitor").clip(MaterialTheme.shapes.small).background(StudioMediaTokens.monitor),contentAlignment=Alignment.Center){
         key(retry){ AndroidView(factory={context->VideoView(context).apply{
             setOnPreparedListener{mp->
                 duration=mp.duration.coerceAtLeast(1);prepared=true;failed=false
@@ -210,7 +212,7 @@ private fun formatVideoTime(ms:Int):String {
         Text(formatVideoTime(shown),style=MaterialTheme.typography.labelSmall,color=textColor)
         Slider(value=shown.toFloat().coerceIn(0f,duration.coerceAtLeast(1).toFloat()),onValueChange={scrubbing=true;seekPosition=it.toInt()},
             onValueChangeFinished={player?.seekTo(seekPosition);latestPosition(seekPosition);scrubbing=false},
-            valueRange=0f..duration.coerceAtLeast(1).toFloat(),enabled=prepared,modifier=Modifier.weight(1f).semantics{contentDescription="Posição do vídeo"})
+            valueRange=0f..duration.coerceAtLeast(1).toFloat(),enabled=prepared,modifier=Modifier.weight(1f).semantics{contentDescription="Posição do vídeo";stateDescription=formatVideoTime(shown)})
         Text(formatVideoTime(duration),style=MaterialTheme.typography.labelSmall,color=textColor)
         if(!fullscreen)IconButton(onClick=onFullscreen,enabled=prepared){
             androidx.compose.foundation.Canvas(Modifier.size(20.dp).semantics{contentDescription="Tela cheia"}){

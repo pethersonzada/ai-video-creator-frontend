@@ -180,6 +180,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                     if (api == null) Text("Abra um projeto existente para revisar cenas e produções.")
                     else JobList(api,onOpen=::openJob,demoPoster=demoPoster)
                     HorizontalDivider()
+                    if(demonstration)Text("Revise seus filmes locais ou abra um MP4 salvo.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     LocalVideoPanel()
                 }
             }
@@ -324,11 +325,11 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
         }
     }
     val focusManager=LocalFocusManager.current
-    Page("Criar vídeo",footer=footer,compactHeader=true) {
+    Page(if(demonstration)"Mesa de Montagem" else "Criar vídeo",footer=footer,compactHeader=true) {
         if(api is NativeApi)PendingRecoveryPanel(api,onOpen)
-        Text(if(demonstration)"Da ideia à cena" else "Qual é a próxima história?",style=MaterialTheme.typography.displaySmall)
-        if(demonstration)Text("Crie um roteiro, revise e organize os planos.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        StudioTimeline("outline")
+        if(demonstration&&demoExampleId!=null)DemoFilmHero(demoPoster){onOpen(demoExampleId)}
+        Text(if(demonstration)"Nova história" else "Qual é a próxima história?",style=MaterialTheme.typography.headlineMedium)
+        if(!demonstration)StudioTimeline("outline")
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
             Column {
                 Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary))
@@ -342,7 +343,7 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                             Box{if(prompt.isEmpty())Text("Uma estação isolada recebe um sinal misterioso…",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Text(if(demonstration)"Edite antes de simular as cenas." else "Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(demonstration)"Roteiro editável" else "Você poderá revisar o roteiro",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${prompt.length}/90",style=MaterialTheme.typography.bodySmall,color=if(prompt.length>90)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -377,11 +378,6 @@ private fun CreateScreen(draft: DraftViewModel, api: ProductionRepository?, onOp
                 }
                 Text(if(demonstration)"Somente simulação local, sem provedor." else "Use os modelos gratuitos habilitados na sua conta.",style=MaterialTheme.typography.bodySmall)
             }
-        }
-        if(demonstration&&demoExampleId!=null){
-            SectionTitle("Filme de exemplo")
-            ProductionCover("Sinal no farol","MP4 real · 34 s · 720p","render",onClick={onOpen(demoExampleId)},poster=demoPoster,actionLabel="Assistir exemplo")
-            Text("Produzido anteriormente. Não corresponde ao roteiro simulado.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if(target !in targets) Text("Selecione um provedor disponível em Opções avançadas.",color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

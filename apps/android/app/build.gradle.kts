@@ -17,7 +17,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = if(offlinePreview) ".nativepreview.offline.p1" else ".nativepreview"; versionNameSuffix = if(offlinePreview) "-offline-p1" else "-preview"; resValue("string", "app_name", if(offlinePreview) "AVC Studio Preview P1" else "AVC Native Preview") }
+        debug { applicationIdSuffix = if(offlinePreview) ".nativepreview.offline.p2" else ".nativepreview"; versionNameSuffix = if(offlinePreview) "-offline-p2" else "-preview"; resValue("string", "app_name", if(offlinePreview) "AVC Mesa de Montagem P2" else "AVC Native Preview") }
         release { isMinifyEnabled = false }
     }
     if(offlinePreview) sourceSets.getByName("debug").manifest.srcFile("src/offlinePreview/AndroidManifest.xml")

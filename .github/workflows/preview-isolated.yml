@@ -1,7 +1,7 @@
-name: P1 visual preview, independent networkless package
+name: P2 Mesa de Montagem, visual evidence in both themes
 on:
   push:
-    branches: [feat/offline-p1-refinement]
+    branches: [feat/offline-p2-mesa]
     paths: ['apps/android/**','infra/ci/**','.github/workflows/preview-isolated.yml','.github/workflows/mainactivity-recreation.yml']
   workflow_dispatch:
 permissions:
@@ -69,7 +69,7 @@ jobs:
           mkdir -p preview-apk
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk preview-apk/avc-offline-preview.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging preview-apk/avc-offline-preview.apk > preview-apk/badging.txt
-          grep -F "package: name='com.petherson.avc.nativepreview.offline.p1' versionCode='33'" preview-apk/badging.txt
+          grep -F "package: name='com.petherson.avc.nativepreview.offline.p2' versionCode='33'" preview-apk/badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions preview-apk/avc-offline-preview.apk > preview-apk/permissions.txt
           ! grep -E 'android.permission.(INTERNET|REQUEST_INSTALL_PACKAGES|POST_NOTIFICATIONS)' preview-apk/permissions.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs preview-apk/avc-offline-preview.apk > preview-apk/signature.txt
@@ -77,7 +77,7 @@ jobs:
           (cd preview-apk; sha256sum avc-offline-preview.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: avc-p1-networkless-preview
+          name: avc-p2-networkless-preview
           path: preview-apk/
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -139,29 +139,36 @@ jobs:
           adb shell svc data disable
           test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
           echo 'airplane_mode=1' >native-evidence/demo-network.txt
-          stop="$RUNNER_TEMP/offline-stop"
-          bash infra/ci/record-segments.sh native-evidence/offline-demo-segments "$stop" >native-evidence/offline-demo-recording.log 2>&1 &
+          for theme in light dark; do
+          adb shell pm clear com.petherson.avc.nativepreview.offline.p2
+          if [ "$theme" = light ]; then adb shell cmd uimode night no; else adb shell cmd uimode night yes; fi
+          mkdir -p "native-evidence/$theme"
+          stop="$RUNNER_TEMP/offline-stop-$theme"
+          bash infra/ci/record-segments.sh native-evidence/$theme/offline-demo-segments "$stop" >native-evidence/$theme/offline-demo-recording.log 2>&1 &
           recorder=$!
           set +e
-          timeout 240 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.offline.p1.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/preview-isolation.txt
+          timeout 240 adb shell am instrument -w -r -e class com.petherson.avc.PreviewIsolationTest com.petherson.avc.nativepreview.offline.p2.test/androidx.test.runner.AndroidJUnitRunner | tee native-evidence/$theme/preview-isolation.txt
           status=${PIPESTATUS[0]}
           set -e
           touch "$stop"
           wait "$recorder" || true
-          adb shell run-as com.petherson.avc.nativepreview.offline.p1 ls files | tr -d '\r' | grep '^demo-' | while read -r name; do
-            adb exec-out run-as com.petherson.avc.nativepreview.offline.p1 cat "files/$name" > "native-evidence/$name"
+          adb shell run-as com.petherson.avc.nativepreview.offline.p2 ls files | tr -d '\r' | grep '^demo-' | while read -r name; do
+            adb exec-out run-as com.petherson.avc.nativepreview.offline.p2 cat "files/$name" > "native-evidence/$theme/$name"
           done || true
           test "$status" = 0
-          grep -F 'OK (1 test)' native-evidence/preview-isolation.txt
-          ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/preview-isolation.txt
-          grep -Fx 'offline_demo=PASS' native-evidence/demo-result.txt
-          grep -Fx 'sample_export=PASS' native-evidence/demo-result.txt
-          grep -Fx 'sample_share_intent=PASS' native-evidence/demo-result.txt
-          echo 'bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  native-evidence/demo-exported.mp4' | sha256sum -c -
+          grep -F 'OK (1 test)' native-evidence/$theme/preview-isolation.txt
+          ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' native-evidence/$theme/preview-isolation.txt
+          grep -Fx 'offline_demo=PASS' native-evidence/$theme/demo-result.txt
+          grep -Fx 'sample_export=PASS' native-evidence/$theme/demo-result.txt
+          grep -Fx 'sample_share_intent=PASS' native-evidence/$theme/demo-result.txt
+          echo "bb14baf547fbee6a3fec348a02e275717354cc04a1c24e36f669764a1ffcc422  native-evidence/$theme/demo-exported.mp4" | sha256sum -c -
+          for image in home editor reviewed storyboard studio projects account sample-ready player-06 player-15 player-25 export share; do test -s "native-evidence/$theme/demo-$image.png"; done
+          grep -Fx 'capture_content=PASS' "native-evidence/$theme/demo-result.txt"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: p1-networkless-preview-evidence
+          name: p2-networkless-preview-evidence
           path: |
             native-evidence/
             emulator-evidence/

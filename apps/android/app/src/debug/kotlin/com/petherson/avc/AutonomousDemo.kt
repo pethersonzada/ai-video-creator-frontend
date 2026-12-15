@@ -73,7 +73,7 @@ internal class DemoRepository(private val app:Application):ProductionRepository,
                 buildJsonObject{
                     put("title",title)
                     put("scenes",buildJsonArray{lines.chunked(2).forEachIndexed{i,group->add(buildJsonObject{
-                        put("label","Cena simulada ${i+1}");put("shots",buildJsonArray{group.forEach{line->add(buildJsonObject{put("line",line)})}})
+                        put("label","Cena simulada ${i+1}");put("shots",buildJsonArray{group.forEachIndexed{j,line->add(buildJsonObject{put("line",line);put("camera",buildJsonObject{put("format",if(j==0)"wide" else "medium");put("subject","personagem");put("side",0.0)});put("framingSource","suggested-demo")})}})
                     })}})
                 }
             }
