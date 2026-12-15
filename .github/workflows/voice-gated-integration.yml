@@ -10,6 +10,50 @@ concurrency:
   group: avc-fp32-integration
   cancel-in-progress: false
 jobs:
+  compile:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: avc-native-gradle-build
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Android SDK 35
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Restore exact Gradle dependency cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/avc-distributions
+          key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+      - name: Compile debug and instrumentation; no release signing
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+      - name: Pin APKs to this exact revision
+        run: |
+          mkdir -p native-apks
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk native-apks/
+          cp apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk native-apks/
+          printf '%s\n' "$GITHUB_SHA" > native-apks/revision.txt
+          (cd native-apks; sha256sum app-debug.apk app-debug-androidTest.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: gradle-build-failure
+          path: ${{ runner.temp }}/avc-build/
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fp32-current-debug-apks
+          path: native-apks/
+          if-no-files-found: error
+          retention-days: 7
   voice-gate:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
@@ -63,7 +107,7 @@ jobs:
             native-evidence/revisions.txt
           retention-days: 7
   emulator:
-    needs: [voice-gate, backend-suite]
+    needs: [compile, voice-gate, backend-suite]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -91,9 +135,7 @@ jobs:
         run: bash infra/ci/check-sdk.sh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: native-ui-debug-only
-          run-id: 49408724399
-          github-token: ${{ github.token }}
+          name: fp32-current-debug-apks
           path: native-apks
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -110,7 +152,7 @@ jobs:
       - name: Prepare isolated backend and verify synthetic fixture
         run: |
           bash infra/ci/setup-isolated-backend.sh
-          sed -i 's/^frontend=.*/frontend=7f5652dad3054b01b388c595b97533625d907cfd/' native-evidence/revisions.txt
+          sed -i "s/^frontend=.*/frontend=$GITHUB_SHA/" native-evidence/revisions.txt
           printf 'harness=%s\n' "$GITHUB_SHA" >> native-evidence/revisions.txt
           printf '%s  %s\n' 86cf14f5ba792848ccecdebed0d57f1be18cd643df40e42b5ec7b571436c42cf atelier-review-media/candidate.mp4 | sha256sum -c -
       - name: Fresh full synthesis on actual host before rasterization

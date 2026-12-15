@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.petherson.avc.contracts.*
@@ -164,7 +166,10 @@ class LiveBackendTest {
         compose.onNodeWithText("Confirmar produção").performClick()
         // Poll the real read-only API at a bounded cadence, not just a success label.
         // The UI must still show real progress and completion; API observation cannot replace it.
-        var progressObserved=false
+        val observedFrames=linkedSetOf<Int>()
+        val progressEvidence=File(files,"live-ui-progress.txt")
+        progressEvidence.writeText("clock=explicit_compose_advance; deadline=real_monotonic\n")
+        val frameText=Regex("""(\d+) de (\d+) frames processados""")
         var performanceMissed=false
         var completed:RenderTask?=null
         var last:RenderTask?=null
@@ -177,6 +182,9 @@ class LiveBackendTest {
                 "state=$state\nerror=$error\nphase=${task.phase}\nprocessed=${task.processedFrames}\nencoded=${task.frames}\nvalidated=${task.validatedFrames}\nelapsed_seconds=${task.elapsedSeconds}\n")
         }
         while(SystemClock.elapsedRealtime()<diagnosticDeadline){
+            // Compose's effect scheduler may use virtual time under instrumentation.
+            // Advance only the UI clock; worker progress and SLO remain real wall time.
+            compose.mainClock.advanceTimeBy(5000L)
             val task=try{runBlocking{sessions.api.renderFor(job.id)}}catch(e:ApiFailure){
                 if(e.status==401||e.status==403)throw e
                 null
@@ -196,8 +204,17 @@ class LiveBackendTest {
                     break
                 }
             }
-            if(!progressObserved&&compose.onAllNodes(hasText("frames processados",substring=true)).fetchSemanticsNodes().isNotEmpty()){
-                progressObserved=true;capture("render-progress")
+            val nodes=compose.onAllNodes(hasText("frames processados",substring=true)).fetchSemanticsNodes()
+            for(node in nodes){
+                for(label in node.config.getOrNull(SemanticsProperties.Text).orEmpty()){
+                    val match=frameText.find(label.text)?:continue
+                    val done=match.groupValues[1].toInt()
+                    val total=match.groupValues[2].toInt()
+                    if(task!=null && done in 1 until total && total==task.plannedFrames && observedFrames.add(done)){
+                        progressEvidence.appendText("ui_processed=$done ui_planned=$total api_processed=${task.processedFrames} elapsed_ms=${SystemClock.elapsedRealtime()-renderStarted}\n")
+                        if(observedFrames.size==1)capture("render-progress")
+                    }
+                }
             }
             if(!performanceMissed&&SystemClock.elapsedRealtime()>=acceptance){
                 performanceMissed=true
@@ -211,8 +228,16 @@ class LiveBackendTest {
             capture("failure")
             throw AssertionError("Render did not complete within diagnostic deadline")
         }
-        assertTrue("Real UI frame progress not observed",progressObserved)
-        waitText("MP4 finalizado",15000)
+        // Preserve terminal, playback and export evidence even when progress observation fails.
+        // The progress assertion remains mandatory at the end of the journey.
+        progressEvidence.appendText("positive_distinct_samples=${observedFrames.size}\n")
+        val uiDeadline=SystemClock.elapsedRealtime()+15000L
+        while(SystemClock.elapsedRealtime()<uiDeadline &&
+            compose.onAllNodes(hasText("MP4 finalizado")).fetchSemanticsNodes().isEmpty()){
+            compose.mainClock.advanceTimeBy(5000L)
+            SystemClock.sleep(250)
+        }
+        waitText("MP4 finalizado",1000)
         val renderElapsed=SystemClock.elapsedRealtime()-renderStarted
         if(renderElapsed>360000L)performanceMissed=true
         File(files,"live-render-performance.txt").writeText("threshold_ms=360000\nrender_to_ui_ms=$renderElapsed\nperformance="+if(performanceMissed)"FAIL\n" else "PASS\n")
@@ -292,6 +317,8 @@ class LiveBackendTest {
         }
         File(files,"live-measurements.txt").writeText("registration_to_workspace_ms=$loginMs\noutline_submit_to_review_ms=$outlineMs\nmp4_bytes=${task.bytes}\nrender_frames=${task.frames}\nregistration/session/edited_outline/storyboard/render/playback/library/isolation=PASS\n")
         File(files,"live-functional.txt").writeText("render/playback/export/share=PASS\n")
+        assertTrue("Real UI frame progress not observed at two increasing intermediate counts; functional evidence retained",
+            observedFrames.zipWithNext().any{(a,b)->b>a})
         assertFalse("MP4 missed the original 360-second performance threshold; functional evidence retained",performanceMissed)
         }
     }

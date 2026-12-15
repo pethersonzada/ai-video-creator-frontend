@@ -17,8 +17,9 @@ timeout 15 adb shell input keyevent 82
 app=$(find native-apks -name app-debug.apk)
 tests=$(find native-apks -name app-debug-androidTest.apk)
 test -f "$app"; test -f "$tests"
-printf '%s  %s\n' 2be84037324dda574b8b0edb2ce382b7514645c17f2a5b884c2766dcd0ebbb0a "$app" | sha256sum -c -
-printf '%s  %s\n' 988a6a62a6a84e75f824851c5577747663d43cd00d141bbb9aa38a2c83672c62 "$tests" | sha256sum -c -
+test "$(cat native-apks/revision.txt)" = "$GITHUB_SHA"
+(cd native-apks; sha256sum -c SHA256SUMS)
+cp native-apks/SHA256SUMS native-evidence/apks.sha256
 adb install "$app"
 adb install "$tests"
 adb shell -T "run-as com.petherson.avc.nativepreview sh -c 'mkdir -p files; cat > files/atelier-fixture.mp4'" < atelier-review-media/candidate.mp4
@@ -83,7 +84,16 @@ touch "$stop"
 wait "$recorder" || true
 touch "$resource_stop"
 wait "$resource_pid"
-adb logcat -d -s AVC-stage:W > native-evidence/stage-diagnostics.log
+# The preceding run lost adb immediately after instrumentation. Recover transport
+# before collecting evidence; never fabricate zero-byte files as successful captures.
+device_ready=false
+for attempt in 1 2 3 4 5; do
+  if [ "$(timeout 5 adb get-state 2>/dev/null || true)" = device ]; then device_ready=true; break; fi
+  timeout 10 adb reconnect offline || true
+  sleep 2
+done
+printf 'device_ready=%s\n' "$device_ready" > native-evidence/adb-collection.txt
+adb logcat -d -s AVC-stage:W > native-evidence/stage-diagnostics.log || true
 adb shell run-as com.petherson.avc.nativepreview ls files | tr -d '\r' | grep '^editor-' | while read -r name; do
   adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
 done || true
@@ -96,7 +106,7 @@ done
 adb exec-out run-as com.petherson.avc.nativepreview cat files/live-stage.txt > native-evidence/live-stage.txt || true
 "$RUNNER_TEMP/avc-api-env/bin/python" -c 'import psycopg,os; c=psycopg.connect(os.environ["CANDIDATE_ADMIN"]); print(c.execute("SELECT request->\x27production\x27->>\x27operation\x27,status,error_code,attempt FROM video_jobs ORDER BY created_at").fetchall())' > native-evidence/db-stages.txt
 # Always preserve evidence, including functional completion after a failed SLO.
-for name in live-production.mp4 live-exported.mp4 live-export.txt live-production.png live-measurements.txt live-render-terminal.txt live-render-performance.txt live-functional.txt; do
+for name in live-production.mp4 live-exported.mp4 live-export.txt live-production.png live-measurements.txt live-render-terminal.txt live-render-performance.txt live-functional.txt live-ui-progress.txt; do
   if adb shell run-as com.petherson.avc.nativepreview test -f "files/$name"; then
     adb exec-out run-as com.petherson.avc.nativepreview cat "files/$name" > "native-evidence/$name"
   fi
