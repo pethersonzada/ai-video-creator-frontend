@@ -1,0 +1,52 @@
+name: APK33 current API read-only release preflight
+on:
+  push:
+    branches: [release/apk33-independent]
+    paths: ['.github/workflows/apk33-current-api-check.yml']
+permissions:
+  contents: read
+jobs:
+  api-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify existing public HTTPS contract without account credentials or writes
+        run: |
+          mkdir -p api-evidence
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json, base64, pathlib
+          origin="https://137-131-243-114.sslip.io"
+          evidence={}
+          def get(path):
+              try:
+                  with urllib.request.urlopen(origin+path,timeout=12) as r:
+                      return r.status,json.loads(r.read(65536))
+              except urllib.error.HTTPError as e:
+                  return e.code,None
+          try:
+              status,body=get("/ready")
+              evidence["ready"]={"http":status,"expected_release":body=={"status":"ready","release":"cinema-production-v1"}}
+              assert status==200 and evidence["ready"]["expected_release"]
+              status,body=get("/api/auth/capabilities")
+              evidence["auth_capabilities"]={"http":status,"emailRegistration":isinstance(body,dict) and body.get("emailRegistration") is True}
+              assert status==200 and evidence["auth_capabilities"]["emailRegistration"]
+              for path in ("/api/auth/status","/api/jobs","/api/projects","/api/production/capabilities"):
+                  status,_=get(path)
+                  evidence[path]={"http":status}
+                  assert status in (401,403),path
+              status,body=get("/android-updates/experimental/manifest.json")
+              assert status==200 and isinstance(body,dict)
+              payload=json.loads(base64.b64decode(body["payload"],validate=True))
+              evidence["experimental"]={"http":status,"versionCode":payload.get("versionCode"),"channel":payload.get("channel"),"packageName":payload.get("packageName")}
+              assert payload["versionCode"]==32 and payload["channel"]=="experimental" and payload["packageName"]=="com.petherson.avc"
+              evidence["result"]="PASS_PUBLIC_PREFLIGHT"
+          finally:
+              pathlib.Path("api-evidence/current-api.json").write_text(json.dumps(evidence,indent=2))
+              print(json.dumps(evidence,indent=2))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: apk33-current-api-preflight
+          path: api-evidence/
+          retention-days: 7
