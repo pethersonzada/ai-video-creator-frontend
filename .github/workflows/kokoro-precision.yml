@@ -1,7 +1,7 @@
-name: Kokoro precision and kernel evidence (no raster)
+name: Kokoro Exp overflow and upstream activation probe
 on:
   push:
-    branches: [test/kokoro-precision-kernels]
+    branches: [test/kokoro-exp-frontier]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,12 +9,8 @@ permissions:
 jobs:
   comparison:
     if: github.event.repository.private == false
-    strategy:
-      fail-fast: false
-      matrix:
-        host: [a,b,c]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -37,21 +33,12 @@ jobs:
           curl -fLsS --retry 2 https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/raw/1939ad2a8e416c0acfeecc08a694d14ef25f2231/README.md -o precision/model-card.md
           grep -E '^license: apache-2.0' precision/model-card.md
           (cd "$AVC_TEST_RENDER_CHECKOUT/web"; node --input-type=module -e 'import fs from "node:fs";import {atelierFromProduction} from "./atelier/production.js";fs.writeFileSync(process.argv[2],JSON.stringify(atelierFromProduction(JSON.parse(fs.readFileSync(process.argv[1],"utf8")))))' "$GITHUB_WORKSPACE/prior/native-evidence/render-benchmark-board.json" "$GITHUB_WORKSPACE/precision/production.json")
-      - name: Exact graph and kernel diagnostics
+      - name: Inspect exact Exp input and upstream quantized activation ranges
         run: |
-          "$AVC_TEST_RENDER_PYTHON" infra/ci/kokoro-precision.py target precision/production.json precision
-      - name: Repeated paired full synthesis independent subprocesses
-        run: |
-          for pair in 'quantized fp32' 'fp32 quantized'; do
-            n=${n:-0}
-            for model in $pair; do
-              n=$((n+1))
-              "$AVC_TEST_RENDER_PYTHON" infra/ci/kokoro-precision.py full precision/production.json "precision/trial-$n-$model" "$model"
-            done
-          done
+          "$AVC_TEST_RENDER_PYTHON" infra/ci/kokoro-exp-frontier.py precision/production.json precision
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: kokoro-precision-${{ matrix.host }}
+          name: kokoro-exp-frontier
           path: precision/
           retention-days: 7
