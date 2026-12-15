@@ -1,0 +1,60 @@
+name: FP32 aggregate capacity recovery (reuse voice gate)
+on:
+  push:
+    branches: [test/fp32-capacity-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-ui-api35-evidence-attempt-1
+          run-id: 49443515508
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: fp32-file-stability-*
+          run-id: 49451632229
+          github-token: ${{ github.token }}
+          path: approved-file
+      - name: Verify the nine existing complete syntheses, no new gate
+        run: |
+          test "$(find approved-file -name stability.json | wc -l)" = 3
+          for evidence in approved-file/*/stability-evidence; do
+            grep -Fx 'atelier=65bb2fa2c3accd7a96c0f4854213847f11c849b5' "$evidence/../native-evidence/revisions.txt"
+            python3 infra/ci/check-file-voice-stability.py "$evidence"
+          done
+      - name: Prepare disposable software stack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg postgresql postgresql-client libpq-dev
+          bash infra/ci/setup-isolated-backend.sh
+          git -C "$RUNNER_TEMP/avc-atelier" fetch --quiet --depth=1 origin 65bb2fa2c3accd7a96c0f4854213847f11c849b5
+          git -C "$RUNNER_TEMP/avc-atelier" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/avc-atelier" rev-parse HEAD)" = 65bb2fa2c3accd7a96c0f4854213847f11c849b5
+          sed -i 's/^atelier=.*/atelier=65bb2fa2c3accd7a96c0f4854213847f11c849b5/' native-evidence/revisions.txt
+      - name: Enforce aggregate 768 MiB hard cap, no swap, reserve 256 MiB for OS
+        run: |
+          mkdir -p capacity-budget
+          # Scope inherits the explicitly allowlisted CI environment and includes all descendants.
+          sudo systemd-run --scope --unit=avc-budget --property=MemoryMax=805306368 --property=MemorySwapMax=0 --property=MemoryAccounting=yes \
+            runuser -u "$(id -un)" -- env PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" \
+            AVC_BACKEND_CHECKOUT="$AVC_BACKEND_CHECKOUT" AVC_TEST_RENDER_CHECKOUT="$AVC_TEST_RENDER_CHECKOUT" AVC_TEST_RENDER_ASSETS="$AVC_TEST_RENDER_ASSETS" AVC_TEST_RENDER_PYTHON="$AVC_TEST_RENDER_PYTHON" AVC_TEST_RENDER_NODE="$AVC_TEST_RENDER_NODE" AVC_RENDER_ROOT="$AVC_RENDER_ROOT" CI_TLS_KEY="$CI_TLS_KEY" CI_TLS_CERT="$CI_TLS_CERT" \
+            bash infra/ci/capacity-budget.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fp32-aggregate-capacity-evidence
+          path: |
+            capacity-budget/
+            native-evidence/revisions.txt
+          retention-days: 7

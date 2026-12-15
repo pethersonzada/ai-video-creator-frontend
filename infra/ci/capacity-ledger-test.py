@@ -16,7 +16,7 @@ started=time.monotonic()
 report={"state":"running","health_checks":0,"elapsed_seconds":0,"capacity_gate":"FAIL"}
 while time.monotonic()-started<1800:
     status=ledger.get(owner,task["id"])
-    report.update(state=status["state"],error=status["error"],frames=status["frames"],elapsed_seconds=time.monotonic()-started)
+    report.update(state=status["state"],error=status["error"],frames=status["frames"],phase=status.get("phase"),processed=status.get("processedFrames"),planned=status.get("plannedFrames"),elapsed_seconds=time.monotonic()-started)
     (out/"result.json").write_text(json.dumps(report,indent=2))
     with urllib.request.urlopen("https://127.0.0.1:8443/ready",context=ctx,timeout=10) as r:assert r.status==200
     with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=5) as db:assert db.execute("SELECT 1").fetchone()==(1,)

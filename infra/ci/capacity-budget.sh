@@ -12,17 +12,25 @@ cp "$cg/memory.events" "$out/memory-events-before.txt"
 pgbin="$(pg_config --bindir)"
 "$pgbin/postgres" --version > "$out/postgres-version.txt"
 pgdata="$RUNNER_TEMP/avc-budget-pg"
-"$pgbin/initdb" -D "$pgdata" -U runner -A trust --no-locale > "$out/postgres-init.log"
-"$pgbin/pg_ctl" -D "$pgdata" -l "$out/postgres.log" -o "-h 127.0.0.1 -p 55432 -c shared_buffers=32MB -c max_connections=12" start
+socket="$RUNNER_TEMP/avc-budget-socket"
 api_pid=
 monitor=
 cleanup(){
-  if [ -n "$monitor" ]; then kill "$monitor" 2>/dev/null || true; wait "$monitor" || true; fi
-  if [ -n "$api_pid" ]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" || true; fi
-  "$pgbin/pg_ctl" -D "$pgdata" -m fast stop >/dev/null || true
-  for f in memory.current memory.peak memory.events memory.stat memory.swap.current; do cat "$cg/$f" > "$out/$f" || true; done
+  rc=$?
+  trap - EXIT
+  set +e
+  if [ -n "$monitor" ]; then kill "$monitor" 2>/dev/null; wait "$monitor" 2>/dev/null; fi
+  if [ -n "$api_pid" ]; then kill "$api_pid" 2>/dev/null; wait "$api_pid" 2>/dev/null; fi
+  for f in memory.current memory.peak memory.events memory.stat memory.swap.current; do cat "$cg/$f" > "$out/$f"; done
+  "$pgbin/pg_ctl" -D "$pgdata" -m fast stop >/dev/null 2>&1
+  printf '%s\n' "$rc" > "$out/exit-status.txt"
+  exit "$rc"
 }
 trap cleanup EXIT
+mkdir -m 700 "$socket"
+"$pgbin/initdb" -D "$pgdata" -U runner -A trust --no-locale --encoding=UTF8 > "$out/postgres-init.log"
+"$pgbin/pg_ctl" -D "$pgdata" -l "$out/postgres.log" -o "-h 127.0.0.1 -p 55432 -k $socket -c shared_buffers=32MB -c max_connections=12" start
+printf 'postgres_ready=PASS\n' > "$out/infra.txt"
 createdb -h 127.0.0.1 -p 55432 -U runner ai_video_test
 export CANDIDATE_ADMIN='postgresql://runner:test-only@127.0.0.1:55432/ai_video_test?sslmode=disable'
 export DATABASE_URL='postgresql://candidate_runtime:test-runtime@127.0.0.1:55432/ai_video_test?sslmode=disable'
@@ -37,6 +45,7 @@ for i in $(seq 1 60); do
   kill -0 "$api_pid";sleep 1
 done
 curl -fsS --cacert "$CI_TLS_CERT" https://127.0.0.1:8443/ready >/dev/null
+printf 'api_ready=PASS\n' >> "$out/infra.txt"
 printf 'seconds,current_bytes,peak_bytes\n' > "$out/memory.csv"
 (
   SECONDS=0
