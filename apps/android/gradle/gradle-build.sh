@@ -8,7 +8,7 @@ mkdir -p "$cache"
 if [ ! -x "$cache/gradle-$version/bin/gradle" ]; then
   work="$(mktemp -d "$cache/.bootstrap.XXXXXX")"
   trap 'rm -rf "$work"' EXIT
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 "https://services.gradle.org/distributions/gradle-$version-bin.zip" -o "$work/gradle.zip"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 15 --max-time 180 "https://services.gradle.org/distributions/gradle-$version-bin.zip" -o "$work/gradle.zip"
   printf '%s  %s\n' "$digest" "$work/gradle.zip" | sha256sum -c -
   unzip -q "$work/gradle.zip" -d "$work"
   mv "$work/gradle-$version" "$cache/"

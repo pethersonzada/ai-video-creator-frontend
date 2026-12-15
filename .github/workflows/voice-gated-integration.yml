@@ -29,12 +29,12 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/avc-distributions
-          key: gradle-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+          key: gradle-mirror-v1-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
       - name: Compile debug and instrumentation; no release signing
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          bash infra/ci/gradle-retry.sh bash apps/android/gradle/gradle-build.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          bash infra/ci/gradle-offline-first.sh :core:contracts:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
       - name: Pin APKs to this exact revision
         run: |
           mkdir -p native-apks

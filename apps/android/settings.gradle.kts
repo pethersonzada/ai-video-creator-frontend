@@ -1,7 +1,11 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+pluginManagement { repositories { google(); if (System.getenv("AVC_CI_CENTRAL_MIRROR") == "1") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        } else { mavenCentral() }; gradlePluginPortal() } }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories { google(); if (System.getenv("AVC_CI_CENTRAL_MIRROR") == "1") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        } else { mavenCentral() } }
 }
 rootProject.name = "AvcNative"
 include(":app", ":core:contracts", ":core:platform")
