@@ -4,6 +4,8 @@ import gc
 import importlib.util
 import json
 import math
+import sys
+import tempfile
 import resource
 import subprocess
 import time
@@ -97,10 +99,12 @@ class Voices:
         return wav.flatten(),24000,mouth
 
     def load_kokoro(self,root):
-            graph=onnx.load(root/"onnx/model.onnx")
-            name="/encoder/Gather_output_0"
-            graph.graph.output.append(onnx.helper.make_tensor_value_info(name,onnx.TensorProto.INT64,["tokens"]))
-            self.kokoro=session(graph.SerializeToString(),intra_threads=self.intra_threads)
+            # Keep alignment output and FP32 weights unchanged. Exit the graph
+            # preparation process before ORT loads the aligned model from disk.
+            with tempfile.TemporaryDirectory(prefix="avc-aligned-") as tmp:
+                model=Path(tmp)/"aligned.onnx"
+                subprocess.run([sys.executable,str(DIR/"prepare-aligned-fp32.py"),str(root/"onnx/model.onnx"),str(model)],check=True)
+                self.kokoro=session(model,intra_threads=self.intra_threads)
             self.vocab=json.loads((root/"tokenizer.json").read_text())["model"]["vocab"]
 
 class InvalidAudio(AudioFailure):
