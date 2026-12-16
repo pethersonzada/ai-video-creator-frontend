@@ -16,3 +16,10 @@
 - [Candidato de direção](https://github.com/pethersonzada/ai-video-creator-backend/commit/321c083d34b46e2c6fda00ee115e16e36eb12045)
 - [Controle de releases e procedimento](https://github.com/pethersonzada/ai-video-creator-backend/blob/abb354b559ab3e62eef0257c21d6cb68509b6412/deploy/auth0-mcp/REVIEWED-RELEASE.md)
 - O procedimento anterior OWNER-APK34.md é histórico: APK34 já instalado; não repetir a publicação.
+
+
+## Deployment remoto — 16/12/2026, 14:14 Recife
+- MCP seleção remota instalado conforme proprietário (8f4c1103, installer 0994d8f7, CI 49793647836); release_status confirmou manifesto 321c083d, digest abfe5497c390ebebb923e57a7afa7259a4d60aa284943ec1c1e82120c4fb248b. Self-update ainda desabilitado.
+- Proprietário confirmou operação exata; execute_operation aceitou. avc-admin-deploy.service iniciou 17:14:44 UTC, encerrou 17:14:48 UTC, Result=exit-code, ExecMainStatus=1, InvocationID ac7b6898acbb450b8ab135c405df0afe. NÃO instalado.
+- git_status posterior confirmou todos os quatro hashes anteriores intactos; health/ready 200, fila inalterada (2 succeeded, 6 failed, 1 cancelled, zero ativas). Backup_status detectou novo arquivo criptografado de 15306 bytes com mtime 1797441288; restauração não testada. Não concluir que backup validado ou rollback executado.
+- read_logs/audit_status não incluem o stderr da unidade de deployment. A causa exata permanece desconhecida. Código release_control.py cria diretório de backup por revisão com exist_ok=False; não repetir cegamente, não remover backup. Obter somente diagnóstico sanitizado da invocação de deployment, distinguir falha no backup/verificação/rollback. Nenhuma nova geração ou autorização emitida.
