@@ -1,0 +1,54 @@
+name: APK35 device recovery validation (unsigned)
+on:
+  push:
+    branches: [fix/apk35-device-recovery]
+    paths: ['apps/android/**','.github/workflows/apk35-device-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: avc-native-gradle-build
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: SDK 35
+        run: bash infra/ci/setup-sdk.sh "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/avc-distributions
+          key: gradle-mirror-v1-8.9-java17-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/gradle-build.sh', 'apps/android/gradle/libs.versions.toml') }}
+      - name: Build production package unsigned, no executor or secrets
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash infra/ci/gradle-offline-first.sh :core:contracts:test :app:testReleaseUnitTest :app:assembleRelease :app:lintRelease
+      - name: Verify production identity and updater contract
+        run: |
+          mkdir -p native-release
+          cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk native-release/ai-video-creator-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging native-release/ai-video-creator-unsigned.apk > native-release/badging.txt
+          grep -F "package: name='com.petherson.avc' versionCode='35'" native-release/badging.txt
+          grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' native-release/badging.txt
+          printf '%s\n' "$GITHUB_SHA" > native-release/revision.txt
+          (cd native-release; sha256sum ai-video-creator-unsigned.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-apk35-device-recovery-unsigned
+          path: native-release/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: apk35-ui-build-failure
+          path: ${{ runner.temp }}/avc-build/
+          retention-days: 7

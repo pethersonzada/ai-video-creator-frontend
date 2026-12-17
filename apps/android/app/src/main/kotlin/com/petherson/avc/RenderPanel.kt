@@ -147,32 +147,8 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
         SecondaryButton(enabled = !busy, onClick = { openLocal.launch(arrayOf("video/mp4")) },
             modifier = Modifier.fillMaxWidth()) { Text("Abrir MP4 salvo no aparelho") }
         if(localVideo!=null)TertiaryButton(onClick = { localVideo = null }) { Text("Fechar reprodução") }
-        if (deviceReady && renderer is DeviceRenderRepository) {
-            Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
-            Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
-            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {startMode="device"}) { Text("Produzir vídeo no aparelho") }
-            Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         if (ready&&!deviceReady) PrimaryButton(enabled = !busy,onClick={startMode="server"},modifier=Modifier.fillMaxWidth()){Text("Produzir vídeo no servidor")}
         if (ready&&deviceReady) SecondaryButton(enabled = !busy,onClick={startMode="server"},modifier=Modifier.fillMaxWidth()){Text("Produzir vídeo no servidor")}
-        val mode=startMode
-        if(mode!=null)AlertDialog(onDismissRequest={startMode=null},title={Text("Produzir storyboard revisado?")},text={Text(if(mode=="device")"A voz e as cenas serão processadas no aparelho, sem nova chamada ao provedor de IA. A estimativa de tempo e bateria está indisponível. Mantenha a tela ligada; se interromper, o storyboard será preservado, mas o vídeo precisará recomeçar." else "O servidor produzirá o MP4 a partir das cenas salvas. Não há nova chamada ao provedor de IA. A estimativa de tempo está indisponível; o roteiro e as cenas permanecem salvos.")},confirmButton={PrimaryButton(onClick={
-            startMode=null
-            if(mode=="server"){if(ready)act{renderer.submitRender(jobId)}}else if(deviceReady&&renderer is DeviceRenderRepository){
-                busy = true
-                message = null
-                scope.launch {
-                    try {
-                        val grant = renderer.deviceRenderGrant(jobId)
-                        require(grant.ticket.matches(Regex("[A-Za-z0-9_-]{43}")))
-                        val link = Uri.parse("https://137-131-243-114.sslip.io/avc-render/atelier/device.html#ticket=" + grant.ticket)
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { messageIsError=true;message = "Não foi possível abrir a produção. Tente novamente." }
-                    finally { busy = false }
-                }
-            }
-        }){Text("Confirmar produção")}},dismissButton={TertiaryButton(onClick={startMode=null;onReview?.invoke()}){Text("Revisar cenas")}})
     } else {
         Text(when (current.state) {
             "queued" -> "Na fila de produção"
@@ -244,6 +220,36 @@ internal fun RenderPanel(production: ProductionRepository, renderer: RenderRepos
             }) { Text("Cancelar") } },
             dismissButton = { TertiaryButton(onClick = { confirm = false }) { Text("Manter") } })
     }
+    val canUseDevice=canOfferDeviceRender(deviceReady && !queryError,current?.state,current?.active==true,current?.exportable==true)
+    if (canUseDevice && renderer is DeviceRenderRepository) {
+            if(current!=null)Text("A produção anterior não foi concluída. Você pode gerar o storyboard salvo no celular.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Produção no aparelho", style = MaterialTheme.typography.titleMedium)
+            Text("Gere voz e cenas no celular. Mantenha o navegador em primeiro plano e a tela ligada até concluir.", style = MaterialTheme.typography.bodyMedium)
+            PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {startMode="device"}) { Text("Produzir vídeo no aparelho") }
+            Text("Seu storyboard permanece salvo se a produção for interrompida.", style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    if(current!=null && !current.active && !current.exportable && movie==null){
+        SecondaryButton(enabled=!busy,onClick={openLocal.launch(arrayOf("video/mp4"))},modifier=Modifier.fillMaxWidth()){Text("Abrir MP4 salvo no aparelho")}
+        if(localVideo!=null)TertiaryButton(onClick={localVideo=null}){Text("Fechar reprodução")}
+    }
+        val mode=startMode
+        if(mode!=null)AlertDialog(onDismissRequest={startMode=null},title={Text("Produzir storyboard revisado?")},text={Text(if(mode=="device")"A voz e as cenas serão processadas no aparelho, sem nova chamada ao provedor de IA. A estimativa de tempo e bateria está indisponível. Mantenha a tela ligada; se interromper, o storyboard será preservado, mas o vídeo precisará recomeçar." else "O servidor produzirá o MP4 a partir das cenas salvas. Não há nova chamada ao provedor de IA. A estimativa de tempo está indisponível; o roteiro e as cenas permanecem salvos.")},confirmButton={PrimaryButton(enabled=!busy && (if(mode=="server")ready&&current==null&&!queryError else canUseDevice&&renderer is DeviceRenderRepository),onClick={
+            startMode=null
+            if(mode=="server"){if(ready&&current==null&&!queryError)act{renderer.submitRender(jobId)}}else if(canUseDevice&&renderer is DeviceRenderRepository){
+                busy = true
+                message = null
+                scope.launch {
+                    try {
+                        val grant = renderer.deviceRenderGrant(jobId)
+                        require(grant.ticket.matches(Regex("[A-Za-z0-9_-]{43}")))
+                        val link = Uri.parse("https://137-131-243-114.sslip.io/avc-render/atelier/device.html#ticket=" + grant.ticket)
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { messageIsError=true;message = "Não foi possível abrir a produção. Tente novamente." }
+                    finally { busy = false }
+                }
+            }
+        }){Text("Confirmar produção")}},dismissButton={TertiaryButton(onClick={startMode=null;onReview?.invoke()}){Text("Revisar cenas")}})
     if (busy) { Text("Processando solicitação…",style=MaterialTheme.typography.bodySmall);LinearProgressIndicator(Modifier.fillMaxWidth()) }
     message?.let { Text(it, color = if(messageIsError)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
 }
