@@ -1,3 +1,4 @@
+import { normalizeTopic } from './story.js';
 const screens = ['inicio', 'estudio', 'projetos', 'conta'];
 
 export function mountWorkspace({ create, projectTab }) {
@@ -35,13 +36,15 @@ export function mountWorkspace({ create, projectTab }) {
   }
   document.getElementById('idea-form').addEventListener('submit', event => {
     event.preventDefault();
-    if (idea.value.trim().length < 3) {
-      idea.setCustomValidity('Descreva sua ideia com pelo menos três caracteres.');
+    let topic;
+    try { topic=normalizeTopic(idea.value); }
+    catch (error) {
+      idea.setCustomValidity(error.message);
       idea.reportValidity();
       return;
     }
     const options = Object.fromEntries(["method","duration","style","strategy"].map(name => [name, document.getElementById("home-"+name).value]));
-    if (!create(idea.value.trim(), options)) return;
+    if (!create(topic, options)) return;
     studioView('script');
     navigate('estudio');
   });

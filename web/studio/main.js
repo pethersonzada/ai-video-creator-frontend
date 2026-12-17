@@ -13,6 +13,7 @@ import { request as localRequest, connect as localConnect, generate as codexGene
 import deepSignal from './deep-signal.json';
 import { fiction, research, sourceURL, validateBoard } from './story.js';
 import { createComposite } from './composite.js';
+import { tryPreview, previewStatus, PREVIEW_UNAVAILABLE } from './preview-state.js';
 
 const get = id => document.getElementById(id);
 const form = get('form');
@@ -180,7 +181,8 @@ timelineSeek.addEventListener('input',()=>{
 });
 
 function drawScene() {
-  if (!composite) return;
+  if (!board) return;
+  if (!composite) { syncTimeline(); return; }
   const index = Number(sceneSelect.value);
   const scene = board.scenes[index];
   const cue=Number(get('cue').value)||0;
@@ -196,6 +198,16 @@ function updateCues(){
   updateSequence();
   drawScene();
 }
+function rebuildPreview(economical=false) {
+  composite = tryPreview(() => createComposite(preview, board, 360, 640, { economical }));
+  get('preview-unavailable').hidden = Boolean(composite);
+  previewPlay.disabled = Boolean(active) || !composite;
+  get('cover').disabled = !composite;
+  if (composite) {
+    try { renderThumbnails(); } catch(error) { console.warn('Miniaturas indisponíveis:',error.name); }
+  }
+}
+
 function setBoard(next) {
   const thumbnail=get('current-thumb'); thumbnail.hidden=true; thumbnail.getContext('2d').clearRect(0,0,thumbnail.width,thumbnail.height);
   clearMovie();
@@ -218,8 +230,7 @@ function setBoard(next) {
   }
   composite?.dispose();
   composite = undefined;
-  composite = createComposite(preview, board, 360, 640);
-  try { renderThumbnails(); } catch(error) { console.warn('Miniaturas:',error.message); }
+  rebuildPreview();
   updateCues();
   get('publish-title').value=board.title;
   get('publish-description').value=board.scenes[0].lines.join(' ');
@@ -228,7 +239,7 @@ function setBoard(next) {
 
 function setBusy(busy) {
   if (busy) stopPreview();
-  previewPlay.disabled = busy;
+  previewPlay.disabled = busy || !composite;
   timelineSeek.disabled = busy;
   get('scene-prev').disabled=busy||Number(sceneSelect.value)<=0;
   get('scene-next').disabled=busy||Number(sceneSelect.value)>=sequence.children.length-1;
@@ -265,6 +276,7 @@ async function run(exportMovie) {
   const controller = new AbortController();
   active = controller;
   setBusy(true);
+  let releasedPreview=false;
   try {
     status('Montando storyboard');
     if (!imported) {
@@ -277,12 +289,16 @@ async function run(exportMovie) {
     controller.signal.throwIfAborted();
     if (!exportMovie) {
       workspace.studioView('preview');
-      status(`Prévia pronta · ${board.scenes.length} cenas`);
+      status(previewStatus(board.scenes.length, Boolean(composite)));
       return;
     }
+    // Fail before voice download or synthesis if even the economical 3D context is unavailable.
+    // Keep the validated storyboard for retry/editing; do not call the provider again.
+    if (!composite) rebuildPreview(true);
+    if (!composite) { status(PREVIEW_UNAVAILABLE); return; }
     const { renderMovie } = await import('./export.js');
     // Release preview WebGL context before allocating the export context.
-    composite?.dispose();composite=undefined;
+    composite?.dispose();composite=undefined;releasedPreview=true;
     let srt;
     const movie = await renderMovie(board, Number(get('size').value), status, controller.signal,{voiceId:get('voice').value,onTimeline:timeline=>{srt=subtitles(timeline);}});
     controller.signal.throwIfAborted();
@@ -301,7 +317,7 @@ async function run(exportMovie) {
   } finally {
     active = undefined;
     setBusy(false);
-    if(!composite&&board){try{composite=createComposite(preview,board,360,640,{economical:true});drawScene();}catch(error){console.warn('Preview recovery:',error.message);}}
+    if(releasedPreview&&!composite&&board){rebuildPreview(true);drawScene();}
   }
 }
 
@@ -389,12 +405,12 @@ kind.addEventListener('change', () => {
   if (kind.value === 'codex') { get('mode-hint').textContent = 'O Codex dirige as cenas; o motor local renderiza o MP4.'; authAction(false); return; }
   get('mode-hint').textContent = kind.value === 'facts'
     ? 'Digite o título exato do artigo em português. O resumo vai para o storyboard editável.'
-    : 'Uma história em cinco cenas com imagens geradas em 3D.';
+    : 'Modelo narrativo de cinco cenas por ambiente. O tema define o título, mas as falas seguem um modelo editável.';
 });
 sceneSelect.addEventListener('change', updateCues);
 get('cue').addEventListener('change',drawScene);
 get('phase').addEventListener('input',drawScene);
-get('cover').onclick=()=>{if(!board)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
+get('cover').onclick=()=>{if(!board||!composite)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:'Piper '+get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':'Piper Faber · dataset CC0 (model card)'},null,2)],{type:'application/json'}),'publicacao.json');
 cancel.addEventListener('click', () => active?.abort());
