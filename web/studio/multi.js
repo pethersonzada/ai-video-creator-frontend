@@ -80,7 +80,7 @@ export async function waitJob(api,body,status,signal,{resumeId,pollMs=2000,maxWa
         job=undefined;
       }
     }
-    throw issue('Limite de espera local atingido. A tarefa continua no servidor; retome o pedido ou consulte o histórico.',id,true);
+    throw issue('Limite de espera local atingido. A tarefa não foi cancelada pelo aplicativo; retome o pedido ou consulte o histórico.',id,true);
   }catch(error){
     // Only explicit cancellation can mutate a server job. Transport and
     // deadline failures are read-only and preserve the ID for reattachment.

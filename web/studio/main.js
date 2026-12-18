@@ -272,7 +272,7 @@ async function fromTopic(signal) {
       job=await waitJob(aiRequest,request,status,signal,{resumeId:pendingRemote?.fingerprint===fingerprint?pendingRemote.id:undefined});
       pendingRemote=undefined;
     }catch(error){
-      pendingRemote=error.recoverable&&error.jobId?{id:error.jobId,fingerprint}:undefined;
+      pendingRemote=document.body.dataset.account==='signed-in'&&error.recoverable&&error.jobId?{id:error.jobId,fingerprint}:undefined;
       throw error;
     }
     return compileAI(job.result);
@@ -560,6 +560,7 @@ try{
   }
   syncAccount(false);
   function resetPrivate(){
+    pendingRemote=undefined;
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     syncAccount(false);
