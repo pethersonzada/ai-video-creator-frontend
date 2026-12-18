@@ -1,0 +1,21 @@
+name: Web remote job recovery regression
+on:
+  push:
+    branches: [fix/web-preserve-remote-job-20261218]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build

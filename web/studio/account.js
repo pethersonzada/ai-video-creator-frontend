@@ -18,7 +18,8 @@ export function createAccountClient(endpoint,fetcher=fetch){
       let detail;
       try{detail=(await r.json()).detail}catch{}
       if(authenticated&&r.status===401){session=null;revision++;}
-      throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
+      const error=Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
+      error.httpStatus=r.status;throw error;
     }
     const data=await r.json();
     if(epoch!==revision)throw Error('Sessão alterada.');

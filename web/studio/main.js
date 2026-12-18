@@ -6,7 +6,7 @@ import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
-let aiRequest;
+let aiRequest, pendingRemote;
 import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
@@ -265,7 +265,16 @@ function setBusy(busy) {
 async function fromTopic(signal) {
   if(kind.value==='multi'){
     if(!aiRequest)throw Error('Backend privado indisponível.');
-    const job=await waitJob(aiRequest,{provider:'multi',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
+    const request={provider:'multi',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75};
+    const fingerprint=JSON.stringify(request);
+    let job;
+    try{
+      job=await waitJob(aiRequest,request,status,signal,{resumeId:pendingRemote?.fingerprint===fingerprint?pendingRemote.id:undefined});
+      pendingRemote=undefined;
+    }catch(error){
+      pendingRemote=error.recoverable&&error.jobId?{id:error.jobId,fingerprint}:undefined;
+      throw error;
+    }
     return compileAI(job.result);
   }
   if(kind.value==='assisted'){
@@ -326,7 +335,7 @@ async function run(exportMovie) {
     preview.hidden = get('scene-control').hidden = true;
     status('MP4 pronto para baixar.');
   } catch (error) {
-    status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
+    status(error.jobWait ? error.message : controller.signal.aborted ? 'Geração cancelada.' : error.message);
   } finally {
     active = undefined;
     setBusy(false);
