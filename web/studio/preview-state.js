@@ -10,3 +10,8 @@ export function tryPreview(factory) {
 export function previewStatus(sceneCount, available) {
   return available ? `Prévia pronta · ${sceneCount} cenas` : `Roteiro pronto · ${sceneCount} cenas. ${PREVIEW_UNAVAILABLE}`;
 }
+
+export function tryPreviewDraw(draw) {
+  try { draw(); return true; }
+  catch (error) { console.warn('Falha de quadro na prévia:', error?.name || 'Error'); return false; }
+}

@@ -19,6 +19,10 @@ export function createComposite(canvas, board, width, height, { overlays = true,
   canvas.height = height;
   const scene = document.createElement('canvas');
   const world = createWorld(scene,board,internalWidth,Math.round(internalWidth*16/9),{economical});
+  const gl = scene.getContext('webgl2');
+  const assertContext = () => {
+    if (!gl || gl.isContextLost()) throw new Error('Contexto WebGL perdido.');
+  };
   const ctx = canvas.getContext('2d', { alpha: false });
   const unit = width / 540;
   ctx.scale(unit, unit);
@@ -47,7 +51,9 @@ export function createComposite(canvas, board, width, height, { overlays = true,
     captionCache.set(caption,value);return value;
   }
   function draw(action, time, phase, caption, first, speechProgress, blocking, cueProgress) {
+    assertContext();
     world.frame(action, time, phase, blocking, cueProgress);
+    assertContext();
     ctx.drawImage(scene, 0, 0, 540, 960);
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, 540, 960);

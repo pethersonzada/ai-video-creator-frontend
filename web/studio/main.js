@@ -13,7 +13,7 @@ import { request as localRequest, connect as localConnect, generate as codexGene
 import deepSignal from './deep-signal.json';
 import { fiction, research, sourceURL, validateBoard } from './story.js';
 import { createComposite } from './composite.js';
-import { tryPreview, previewStatus, PREVIEW_UNAVAILABLE } from './preview-state.js';
+import { tryPreview, tryPreviewDraw, previewStatus, PREVIEW_UNAVAILABLE } from './preview-state.js';
 
 const get = id => document.getElementById(id);
 const form = get('form');
@@ -116,7 +116,7 @@ previewPlay.onclick = () => {
     if (active || !composite || document.querySelector('.studio').hidden) return stopPreview();
     get('phase').value = String(Math.min(100, Math.max(0, (now - previewStarted) / 25)));
     drawScene();
-    if (Number(get('phase').value) >= 100) stopPreview();
+    if (!composite || Number(get('phase').value) >= 100) stopPreview();
     else previewFrame = requestAnimationFrame(tick);
   };
   previewFrame = requestAnimationFrame(tick);
@@ -187,7 +187,10 @@ function drawScene() {
   const scene = board.scenes[index];
   const cue=Number(get('cue').value)||0;
   const phase=Number(get('phase').value)/100;
-  composite.draw(scene.action, .8 + index * 3 + phase*3, phase, scene.lines[cue], index===0,phase,scene.blocking?.[cue],phase);
+  if (!tryPreviewDraw(() => composite.draw(scene.action, .8 + index * 3 + phase*3, phase, scene.lines[cue], index===0,phase,scene.blocking?.[cue],phase))) {
+    disablePreview();
+    status(PREVIEW_UNAVAILABLE);
+  }
   syncTimeline();
 }
 
@@ -198,13 +201,23 @@ function updateCues(){
   updateSequence();
   drawScene();
 }
+function disablePreview() {
+  const failed = composite;
+  composite = undefined;
+  stopPreview();
+  try { failed?.dispose(); } catch (error) { console.warn('Liberação da prévia:', error?.name || 'Error'); }
+  get('preview-unavailable').hidden = false;
+  previewPlay.disabled = true;
+  get('cover').disabled = true;
+  get('current-thumb').hidden = true;
+}
 function rebuildPreview(economical=false) {
   composite = tryPreview(() => createComposite(preview, board, 360, 640, { economical }));
   get('preview-unavailable').hidden = Boolean(composite);
   previewPlay.disabled = Boolean(active) || !composite;
   get('cover').disabled = !composite;
   if (composite) {
-    try { renderThumbnails(); } catch(error) { console.warn('Miniaturas indisponíveis:',error.name); }
+    if (!tryPreviewDraw(renderThumbnails)) disablePreview();
   }
 }
 
