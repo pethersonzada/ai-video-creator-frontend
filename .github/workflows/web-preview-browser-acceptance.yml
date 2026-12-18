@@ -58,3 +58,42 @@ jobs:
             console.log('PASS: real UI creates storyboard, preserves it through failed WebGL and export, remains navigable.');
           }finally{await browser.close();}
           JS
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try{
+            const page=await browser.newPage({viewport:{width:1440,height:960}});
+            await page.addInitScript(()=>{
+              const original=HTMLCanvasElement.prototype.getContext;
+              HTMLCanvasElement.prototype.getContext=function(type,...args){
+                const context=original.call(this,type,...args);
+                if(type==='webgl2'&&context)window.__avcTestContext=context;
+                return context;
+              };
+            });
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+            await page.goto('http://127.0.0.1:5173/studio.html#inicio');
+            await page.locator('#idea').fill('O relógio de uma estação abandonada');
+            await page.locator('#home-method').selectOption('fiction');
+            await page.locator('#idea-form button[type=submit]').click();
+            await page.locator('#plan').click();
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Prévia pronta'));
+            const original=await page.locator('#board').inputValue();
+            await page.evaluate(()=>{
+              const extension=window.__avcTestContext.getExtension('WEBGL_lose_context');
+              if(!extension)throw Error('Context-loss test unavailable');
+              extension.loseContext();
+            });
+            await page.waitForFunction(()=>window.__avcTestContext.isContextLost());
+            await page.locator('#scene-next').click();
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('O roteiro foi mantido'));
+            assert.equal(await page.locator('#board').inputValue(),original);
+            assert.ok(await page.locator('#preview-play').isDisabled());
+            assert.ok(await page.locator('#preview-unavailable').isVisible());
+            assert.equal(errors.length,0,errors.join('\n'));
+            console.log('PASS: active WebGL context loss disables only preview, preserves board and stops playback.');
+          }finally{await browser.close();}
+          JS
