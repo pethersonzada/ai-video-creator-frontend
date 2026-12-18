@@ -1,0 +1,60 @@
+name: Browser storyboard recovery acceptance
+on:
+  push:
+    branches: [test/web-preview-e2e-20261218]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Create and preserve a new project without WebGL
+        run: |
+          set -euo pipefail
+          npm run dev -- --host 127.0.0.1 > /tmp/avc-web.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/studio.html >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--disable-webgl','--disable-webgl2']});
+          try{
+            const page=await browser.newPage({viewport:{width:1440,height:960}});
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+            await page.goto('http://127.0.0.1:5173/studio.html#inicio');
+            await page.locator('#idea').fill('O último sinal da estação marítima');
+            await page.locator('#home-method').selectOption('fiction');
+            await page.locator('#idea-form button[type=submit]').click();
+            await page.locator('#plan').click();
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Roteiro pronto'));
+            const raw=await page.locator('#board').inputValue();
+            const board=JSON.parse(raw);
+            assert.ok(board.scenes.length>1);
+            assert.match(board.title,/sinal/i);
+            assert.ok(await page.locator('#preview-unavailable').isVisible());
+            assert.ok(await page.locator('#preview-play').isDisabled());
+            await page.locator('#make').click();
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('O roteiro foi mantido'));
+            assert.equal(await page.locator('#board').inputValue(),raw);
+            assert.ok(await page.locator('#scene-next').isEnabled());
+            assert.equal(errors.length,0,errors.join('\n'));
+            console.log('PASS: real UI creates storyboard, preserves it through failed WebGL and export, remains navigable.');
+          }finally{await browser.close();}
+          JS
