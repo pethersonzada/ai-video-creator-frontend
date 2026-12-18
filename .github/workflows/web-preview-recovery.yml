@@ -1,0 +1,21 @@
+name: Web storyboard preview recovery
+on:
+  push:
+    branches: [fix/web-storyboard-preview-recovery]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run web tests and production build
+        working-directory: web
+        run: |
+          node --version
+          npm ci
+          npm test
+          npm run build
