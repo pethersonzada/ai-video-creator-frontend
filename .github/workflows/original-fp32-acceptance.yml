@@ -1,0 +1,71 @@
+name: Original AVC FP32 film acceptance
+on:
+  push:
+    branches: [test/original-fp32-film-20261218]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup pinned local renderer and voice
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
+          python3 -m venv /tmp/avc-voice
+          /tmp/avc-voice/bin/pip install --only-binary=:all: 'onnxruntime==1.23.2' 'onnx==1.19.1' 'numpy==2.2.6' 'scipy==1.15.3'
+          cd web
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node --test atelier/plan.test.mjs
+          assets=/tmp/avc-voice-assets/kokoro
+          mkdir -p "$assets/onnx" "$assets/voices"
+          base=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231
+          for name in onnx/model.onnx tokenizer.json voices/pf_dora.bin voices/pm_alex.bin voices/pm_santa.bin; do
+            curl -fLsS --retry 2 --max-time 180 "$base/$name" -o "$assets/$name"
+          done
+      - name: Author new storyboard and render original film
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          cd web
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {atelierFromProduction} from './atelier/production.js';
+          const cast=[{id:'ina',name:'Ina',profile:'operator',suit:'#396b79',skin:'#b77d62',hair:'#372c29',hairStyle:'curly',voiceId:'pf_dora'}];
+          const shot=(line,speaker,format,mood)=>({intent:line,line,light:'work',speaker,camera:{format,subject:'ina'},actors:[{id:'ina',pose:'listen',mood,at:[0,0,1]}]});
+          const production={version:2,kind:'fiction',title:'A última mensagem do farol',genre:'suspense',world:'city',duration:15,narratorVoice:'pm_santa',cast,scenes:[
+            {label:'O sinal',stage:'relay-yard',shots:[shot('À noite, Ina ouviu três pulsos no rádio do farol.','narrator','wide','focus')]},
+            {label:'A resposta',stage:'relay-control',shots:[shot('Estou aqui. Vou acender a luz.','ina','close','focus')]},
+            {label:'O retorno',stage:'relay-yard',shots:[shot('Uma embarcação respondeu. O caminho estava livre.','narrator','medium','relief')]}]};
+          const job={status:'succeeded',result:{operation:'episode',production}};
+          const plan=atelierFromProduction(job);
+          if(plan.shots.length!==3)throw Error('Scene lost');
+          fs.writeFileSync('../evidence/storyboard.json',JSON.stringify(job,null,2));
+          fs.writeFileSync('../evidence/provenance.json',JSON.stringify({revision:process.env.GITHUB_SHA,source:'original authored acceptance storyboard; no provider call; not production deployment'},null,2));
+          JS
+          AVC_ATELIER_PYTHON=/tmp/avc-voice/bin/python node atelier/render-production.mjs ../evidence/storyboard.json ../evidence/farol.mp4 /tmp/avc-voice-assets economy-720 | tee ../evidence/render.log
+          /tmp/avc-voice/bin/python ../atelier-tools/validate-media.py ../evidence/farol.mp4 --captions ../evidence --report ../evidence/media.json
+          ffprobe -v error -show_streams -show_format -of json ../evidence/farol.mp4 > ../evidence/probe.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('../evidence')
+          data=json.loads((p/'media.json').read_text())[0]
+          assert data['captions']==3 and data['width']==720 and data['height']==1280 and data['duration']>5
+          assert abs(data['audioDriftSeconds'])<=.065
+          PY
+          cd ../evidence
+          sha256sum farol.mp4 farol.srt storyboard.json > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: original-farol-evidence
+          path: evidence/
+          retention-days: 14
