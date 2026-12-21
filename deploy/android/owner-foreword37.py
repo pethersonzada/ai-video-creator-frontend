@@ -3,7 +3,7 @@
 No backend deploy, DB mutation, infrastructure or executor activation.
 Default is read-only check; explicit local owner approval required for --publish.
 """
-import argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl, getpass, urllib.request, urllib.error
+import argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl, getpass, stat, urllib.request, urllib.error
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent.parent
 spec=importlib.util.spec_from_file_location("owner_native33",HERE/"owner-native33.py")
@@ -15,6 +15,8 @@ WORKFLOW=".github/workflows/apk36-motion.yml"
 ARTIFACT="native-foreword37-unsigned"
 ARTIFACT_ID=17401891850
 ZIP_SHA="ca14a65a379ef1e2664fc5806ffc9452c3e2ee7b79e516ca81a10429c0cbbe03"
+APPROVED_APK_SHA="d719d5e00550ee98a8c8fc445f081faaafa5609d3ba36c70e058f5bfc5fb1184"
+PREPARED_ROOT=pathlib.Path("/var/lib/foreword-prepared")
 ORIGIN=o.ORIGIN
 FP=o.FP
 require=o.require
@@ -105,12 +107,68 @@ def authenticated_preflight():
         token=""
     return True
 
+def private_path(path, directory=False):
+    st=path.lstat()
+    require((stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode))
+            and st.st_uid==os.geteuid() and not st.st_mode&0o077,
+            "Caminho de preparação inseguro")
+    if not directory:
+        require(st.st_nlink==1,"Arquivo de preparação com hardlink")
+
+def fsync_directory(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+def stage_root(root):
+    try:root.mkdir(mode=0o700)
+    except FileExistsError:pass
+    private_path(root,True)
+    fsync_directory(root.parent)
+    return root
+
+def release_record(out,old,stable_hash):
+    return {"apk_sha":APPROVED_APK_SHA,"manifest_sha":file_digest(out/"manifest.json"),
+            "old_sha":hashlib.sha256(old).hexdigest(),"stable_sha":stable_hash,
+            "run":RUN,"artifact":ARTIFACT_ID,"commit":SHA}
+
+def persist_candidate(root,out,old,stable_hash):
+    target=root/APPROVED_APK_SHA
+    require(not os.path.lexists(target),"Candidato preparado já existe; não sobrescrever")
+    require(file_digest(out/"ai-video-creator.apk")==APPROVED_APK_SHA,"SHA256 homologado divergente")
+    with tempfile.TemporaryDirectory(prefix=".prepare-",dir=root) as temp:
+        staged=pathlib.Path(temp)/"release"
+        staged.mkdir(mode=0o700)
+        for name in ("ai-video-creator.apk","manifest.json"):
+            with (out/name).open("rb") as src,(staged/name).open("xb") as dst:
+                shutil.copyfileobj(src,dst,65536)
+                os.fchmod(dst.fileno(),0o400)
+                dst.flush();os.fsync(dst.fileno())
+        require(file_digest(staged/"ai-video-creator.apk")==APPROVED_APK_SHA,"Cópia do APK divergente")
+        record=release_record(staged,old,stable_hash)
+        o.atomic(staged/"prepared.json",json.dumps(record,sort_keys=True).encode(),0o400)
+        fsync_directory(staged)
+        require(not os.path.lexists(target),"Candidato preparado já existe; não sobrescrever")
+        os.rename(staged,target)
+        fsync_directory(root)
+    return target
+
+def load_candidate(root,old,stable_hash):
+    target=root/APPROVED_APK_SHA
+    private_path(target,True)
+    for name in ("ai-video-creator.apk","manifest.json","prepared.json"):
+        private_path(target/name)
+    require(file_digest(target/"ai-video-creator.apk")==APPROVED_APK_SHA,"SHA256 homologado divergente")
+    require(json.loads((target/"prepared.json").read_bytes())==release_record(target,old,stable_hash),
+            "Registro preparado, manifesto anterior ou stable divergente")
+    return target
+
 def main():
     os.umask(0o077)
     p=argparse.ArgumentParser()
     mode=p.add_mutually_exclusive_group()
-    mode.add_argument("--prepare",action="store_true",help="Verifica API autenticada e assina localmente, sem publicar")
-    mode.add_argument("--publish",action="store_true",help="Verifica e assina; publica somente após confirmação explícita")
+    mode.add_argument("--prepare",action="store_true",help="Verifica API autenticada, assina e preserva candidato, sem publicar")
+    mode.add_argument("--publish",action="store_true",help="Publica somente candidato preservado após confirmação explícita")
     a=p.parse_args()
     if a.prepare or a.publish:
         require(os.geteuid()==0 and bool(os.environ.get("SUDO_USER")) and sys.stdin.isatty(),"Etapa exige terminal administrativo autorizado na Oracle")
@@ -130,7 +188,7 @@ def main():
         print("Somente consulta. Nenhuma publicação; use --prepare para API autenticada e assinatura privada.");return
     require(os.geteuid()==0 and bool(os.environ.get("SUDO_USER")) and sys.stdin.isatty(),"Publicação exige terminal administrativo autorizado na Oracle")
     require(o.api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
-    authenticated_preflight()
+    if a.prepare:authenticated_preflight()
     u=pwd.getpwnam(os.environ["SUDO_USER"])
     # Existing private signing files only. Never generate or replace a key.
     home=pathlib.Path(u.pw_dir)
@@ -139,41 +197,49 @@ def main():
     valid=[k for k in candidates if k.is_file() and not k.is_symlink() and not k.stat().st_mode&0o077 and k.with_name("owner-cert.der").is_file() and file_digest(k.with_name("owner-cert.der"))==FP]
     require(bool(valid),"Chave permanente existente não confirmada; não criar outra")
     key=valid[0];cert=key.with_name("owner-cert.der")
-    password=o.private_password(signer/"passphrase",u.pw_uid)
     docroot=pathlib.Path("/srv/avc-android-updates")
     stable=docroot/"stable/manifest.json"
     with open("/run/lock/ai-video-ops.lock","a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         manifest,old=verify_old(docroot,cert)
         stable_hash=file_digest(stable) if stable.is_file() else None
-        with tempfile.TemporaryDirectory(prefix="avc36-apponly-",dir="/var/tmp") as d:
-            work=pathlib.Path(d);zip_=work/"candidate.zip"
-            with zip_.open("xb") as f:f.write(o.gh(f"repos/{REPO}/actions/artifacts/{art['id']}/zip"))
-            require(file_digest(zip_)==art["digest"][7:],"ZIP divergente")
-            src=work/"src";o.unzip(zip_,src)
-            apk=src/"ai-video-creator-unsigned.apk"
-            require((src/"revision.txt").read_text().strip()==SHA and (src/"SHA256SUMS").read_text().split()==[file_digest(apk),apk.name],"Artefato interno divergente")
-            badging=o.capture("aapt","dump","badging",apk).decode()
-            require("package: name='com.petherson.avc' versionCode='37'" in badging and "versionName='0.1.5-native'" in badging,"Identidade ou versão APK inválida")
+        root=stage_root(PREPARED_ROOT)
+        with tempfile.TemporaryDirectory(prefix="avc37-apponly-",dir="/var/tmp") as d:
+            work=pathlib.Path(d)
             scripts=work/"scripts";scripts.mkdir()
             for path,expected in o.SCRIPTS.items():
                 data=o.gh("-H","Accept: application/vnd.github.raw+json",f"repos/{REPO}/contents/{path}?ref={SHA}")
                 require(o.blob(data)==expected,"Script de assinatura divergente")
                 (scripts/pathlib.Path(path).name).write_bytes(data)
-            env=dict(os.environ,AVC_BUILD_TOOLS="/usr/bin",AVC_STORE_PASSWORD=password.decode("utf-8"))
-            out=work/"signed"
-            try:
-                o.run("bash",scripts/"sign-candidate.sh",apk,key,out,env=env)
-                o.run("python3",scripts/"make-update-manifest.py",out/"ai-video-creator.apk",key,out,"--channel","experimental","--changelog","Foreword 37: marca Foreword, identidade Motion, launcher Foreword, ícones adaptativos e recuperação local de produção após falhas remotas.",env=env)
-            finally:env.pop("AVC_STORE_PASSWORD",None)
+            if a.prepare:
+                require(not os.path.lexists(root/APPROVED_APK_SHA),"Já preparado; não assinar novamente")
+                password=o.private_password(signer/"passphrase",u.pw_uid)
+                zip_=work/"candidate.zip"
+                with zip_.open("xb") as f:f.write(o.gh(f"repos/{REPO}/actions/artifacts/{art['id']}/zip"))
+                require(file_digest(zip_)==art["digest"][7:],"ZIP divergente")
+                src=work/"src";o.unzip(zip_,src)
+                apk=src/"ai-video-creator-unsigned.apk"
+                require((src/"revision.txt").read_text().strip()==SHA and (src/"SHA256SUMS").read_text().split()==[file_digest(apk),apk.name],"Artefato interno divergente")
+                badging=o.capture("aapt","dump","badging",apk).decode()
+                require("package: name='com.petherson.avc' versionCode='37'" in badging and "versionName='0.1.5-native'" in badging,"Identidade ou versão APK inválida")
+                env=dict(os.environ,AVC_BUILD_TOOLS="/usr/bin",AVC_STORE_PASSWORD=password.decode("utf-8"))
+                out=work/"signed"
+                try:
+                    o.run("bash",scripts/"sign-candidate.sh",apk,key,out,env=env)
+                    o.run("python3",scripts/"make-update-manifest.py",out/"ai-video-creator.apk",key,out,"--channel","experimental","--changelog","Foreword 37: marca Foreword, identidade Motion, launcher Foreword, ícones adaptativos e recuperação local de produção após falhas remotas.",env=env)
+                finally:env.pop("AVC_STORE_PASSWORD",None)
+            else:
+                out=load_candidate(root,old,stable_hash)
             require("Signer #1 certificate SHA-256 digest: "+FP in o.capture("apksigner","verify","--verbose","--print-certs",out/"ai-video-creator.apk").decode(),"Assinatura permanente inválida")
             o.run("python3",scripts/"publish-release.py",out,"--certificate",cert)
             new=(out/"manifest.json").read_bytes()
             meta=o.signed_manifest(new,cert,FP)
             require(meta["versionCode"]==37 and meta["versionName"]=="0.1.5-native" and meta["channel"]=="experimental","Manifesto candidato inválido")
+            require(meta["sha256"]==APPROVED_APK_SHA and file_digest(out/"ai-video-creator.apk")==APPROVED_APK_SHA,"SHA256 homologado divergente")
             print("PASS: assinatura permanente do Foreword 37 e manifesto conferidas; SHA256="+meta["sha256"])
             if a.prepare:
-                print("Preparação concluída. Nenhuma publicação; candidato temporário removido ao sair.")
+                persist_candidate(root,out,old,stable_hash)
+                print("Preparação concluída. Candidato preservado; nenhuma publicação.")
                 return
             require(input("Digite PUBLICAR-FOREWORD37-EXPERIMENTAL para liberar a atualização: ")=="PUBLICAR-FOREWORD37-EXPERIMENTAL","Sem autorização")
             backup=pathlib.Path("/var/backups/ai-video-creator/foreword37-app-only")
@@ -181,7 +247,8 @@ def main():
             o.atomic(backup/"manifest34.json",old,0o600)
             o.atomic(backup/"manifest37.json",new,0o600)
             o.atomic(backup/"recovery.json",json.dumps({"old_sha":hashlib.sha256(old).hexdigest(),"new_sha":hashlib.sha256(new).hexdigest(),"stable_sha":stable_hash,"apk_sha":meta["sha256"],"run":RUN,"artifact":art["id"],"commit":SHA}).encode(),0o600)
-            require(manifest.read_bytes()==old,"Manifesto alterado durante preparação")
+            require(manifest.read_bytes()==old and (file_digest(stable) if stable.is_file() else None)==stable_hash,"Manifesto ou stable alterado durante preparação")
+            require(load_candidate(root,old,stable_hash)==out,"Candidato preparado divergente")
             try:
                 o.run("python3",scripts/"publish-release.py",out,"--certificate",cert,"--publish")
                 require(get("/android-updates/experimental/manifest.json")==new,"Manifesto HTTPS divergente")
