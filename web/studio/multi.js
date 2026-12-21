@@ -23,23 +23,76 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
   signal?.addEventListener('abort',abort,{once:true});
 });
-export async function waitJob(api,body,status,signal){
-  let job;
+const terminal=new Set(['succeeded','failed','cancelled','interrupted']);
+const activeStates=new Set(['queued','running','cancel_requested']);
+const codeMessages={
+  rate_limit:'Limite do provedor atingido. Aguarde a cota retornar ou selecione outro provedor gratuito configurado.',
+  invalid_storyboard:'O provedor retornou um roteiro fora do formato aceito. Revise o tema ou tente outro modelo.',
+  incomplete_output:'A resposta do provedor veio incompleta. Reduza a duração ou tente outro modelo.',
+  circuit_open:'Provedor temporariamente bloqueado após falhas. Aguarde antes de tentar novamente.',
+  production_contract_invalid:'A direção de cena não atende ao contrato de produção.',
+  request_rejected:'O provedor rejeitou o pedido. Revise o tema e a configuração.',
+  render_root_not_configured:'Renderização no servidor indisponível. Use um dispositivo compatível.'
+};
+export function jobErrorMessage(code){return codeMessages[code]||'Não foi possível concluir a tarefa. Consulte o histórico.';}
+function issue(message,id,recoverable=false){
+  const error=new Error(message);
+  error.jobWait=true;error.jobId=id;error.recoverable=recoverable;
+  return error;
+}
+const transient=e=>e?.name==='TypeError'||e?.name==='TimeoutError'||[408,429].includes(e?.httpStatus)||e?.httpStatus>=500;
+const validJob=(job,id)=>job&&typeof job.id==='string'&&job.id.length>0&&job.id.length<=100&&(!id||job.id===id)&&(terminal.has(job.status)||activeStates.has(job.status));
+export async function waitJob(api,body,status,signal,{resumeId,pollMs=2000,maxWaitMs=12*60*1000,maxPollFailures=4}={}){
+  let job,id=resumeId;
+  const route=()=>'/api/jobs/'+encodeURIComponent(id);
+  const deadline=Date.now()+maxWaitMs;
   try{
-    // Do not abort submission: retain the ID so a cancellation can be persisted.
-    job=await api('/api/jobs',body);
-    const deadline=Date.now()+12*60*1000;
+    signal?.throwIfAborted();
+    if(!id){
+      // A POST whose response is lost may have succeeded. Never retry it automatically.
+      try{job=await api('/api/jobs',body);}
+      catch(error){
+        if(error?.httpStatus>=400&&error.httpStatus<500&&!transient(error))throw error;
+        throw issue('Não foi possível confirmar a criação. Consulte o histórico de tarefas antes de enviar novamente.');
+      }
+      if(!validJob(job))throw issue('Resposta de criação inválida. Consulte o histórico antes de enviar novamente.');
+      id=job.id;
+    }
+    let failures=0,delay=pollMs;
     while(Date.now()<deadline){
       signal?.throwIfAborted();
-      status('Tarefa '+job.id.slice(0,8)+' · '+({queued:'na fila',running:'em execução',cancel_requested:'cancelamento solicitado'}[job.status]??job.status));
-      if(job.status==='succeeded')return job;
-      if(['failed','cancelled','interrupted'].includes(job.status))throw Error('Tarefa '+job.status+(job.errorCode?' · '+job.errorCode:''));
-      await sleep(2000,signal);
-      job=await api('/api/jobs/'+job.id);
+      if(job){
+        status('Tarefa '+id.slice(0,8)+' · '+({queued:'na fila',running:'em execução',cancel_requested:'cancelamento solicitado',succeeded:'concluída',failed:'falhou',cancelled:'cancelada',interrupted:'interrompida'}[job.status]));
+        if(job.status==='succeeded')return job;
+        if(terminal.has(job.status))throw issue(job.status==='failed'?jobErrorMessage(job.errorCode):'Tarefa '+(job.status==='cancelled'?'cancelada.':'interrompida.'),id);
+        await sleep(Math.min(delay,Math.max(0,deadline-Date.now())),signal);
+      }
+      try{
+        const current=await api(route());
+        if(!validJob(current,id))throw issue('Resposta de acompanhamento inválida. Consulte o histórico; a tarefa não foi cancelada.',id,true);
+        job=current;failures=0;delay=pollMs;
+      }catch(error){
+        signal?.throwIfAborted();
+        if(!transient(error)||++failures>=maxPollFailures)throw issue('Acompanhamento indisponível. A tarefa não foi cancelada; consulte o histórico ou retome este pedido.',id,true);
+        status('Conexão instável · tentando recuperar a tarefa '+id.slice(0,8)+' ('+failures+'/'+maxPollFailures+')');
+        delay=Math.min(10000,pollMs*2**failures);
+        await sleep(Math.min(delay,Math.max(0,deadline-Date.now())),signal);
+        job=undefined;
+      }
     }
-    throw Error('Limite local de espera atingido.');
+    throw issue('Limite de espera local atingido. A tarefa não foi cancelada pelo aplicativo; retome o pedido ou consulte o histórico.',id,true);
   }catch(error){
-    if(job?.id&&!['succeeded','failed','cancelled','interrupted'].includes(job.status))await api('/api/jobs/'+job.id+'/cancel',{}).catch(()=>{});
+    // Only explicit cancellation can mutate a server job. Transport and
+    // deadline failures are read-only and preserve the ID for reattachment.
+    if(signal?.aborted&&id&&!terminal.has(job?.status)){
+      try{
+        const result=await api(route()+'/cancel',{});
+        if(result?.status==='cancelled')throw issue('Tarefa cancelada no servidor.',id);
+        if(result?.status==='cancel_requested')throw issue('Cancelamento solicitado. Acompanhe a confirmação no histórico.',id,true);
+        if(result?.status==='succeeded')throw issue('A tarefa já foi concluída. Abra o resultado no histórico.',id,true);
+        throw issue('Cancelamento não confirmado. Consulte o histórico.',id,true);
+      }catch(e){if(e?.jobWait)throw e;throw issue('Não foi possível confirmar o cancelamento. Consulte o histórico.',id,true);}
+    }
     throw error;
   }
 }
