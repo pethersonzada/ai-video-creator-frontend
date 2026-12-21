@@ -1,0 +1,50 @@
+name: Foreword 37 publisher regression
+on:
+  push:
+    branches: [fix/foreword37-preserve-reviewed-apk]
+    paths:
+      - 'deploy/android/owner-foreword37.py'
+      - 'deploy/android/owner-native33.py'
+      - 'deploy/android/test_owner_foreword37_prepared.py'
+      - '.github/workflows/foreword37-publisher-regression.yml'
+permissions:
+  contents: read
+jobs:
+  publisher:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Regression tests with sanitized environment
+        working-directory: deploy/android
+        run: env -i PATH=/usr/bin:/bin HOME=/nonexistent /usr/bin/python3 -B -m unittest -v test_owner_foreword37_prepared
+      - name: Actual root-owned Oracle-equivalent shared lock (disposable runner)
+        working-directory: deploy/android
+        run: |
+          sudo groupadd --system avc-android-publish
+          sudo env -i PATH=/usr/bin:/bin HOME=/nonexistent /usr/bin/python3 -B - <<'PY'
+          import importlib.util, pathlib, tempfile, os, grp
+          spec=importlib.util.spec_from_file_location("release37", "owner-foreword37.py")
+          m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+          with tempfile.TemporaryDirectory() as d:
+              base=pathlib.Path(d)
+              doc=base/"doc";doc.mkdir()
+              lock=base/".avc-android-publish.lock";lock.touch()
+              os.chown(lock,0,grp.getgrnam("avc-android-publish").gr_gid)
+              lock.chmod(0o660);before=lock.stat()
+              with m.publication_lock(doc):
+                  try:
+                      with m.publication_lock(doc):pass
+                  except BlockingIOError:pass
+                  else:raise AssertionError("Concurrent writer allowed")
+              after=lock.stat()
+              assert (after.st_ino,after.st_uid,after.st_gid,after.st_mode)==(before.st_ino,before.st_uid,before.st_gid,before.st_mode)
+              os.chown(lock,0,0)
+              try:
+                  with m.publication_lock(doc):pass
+              except RuntimeError:pass
+              else:raise AssertionError("Wrong group accepted")
+              print("PASS: real root/group lock, contention, unchanged inode and wrong group rejection")
+          PY
