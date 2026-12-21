@@ -1,7 +1,7 @@
 {
   "id": "/studio.html",
-  "name": "AI Video Creator",
-  "short_name": "AVC",
+  "name": "Foreword",
+  "short_name": "Foreword",
   "start_url": "/studio.html",
   "scope": "/",
   "display": "standalone",
