@@ -1,6 +1,6 @@
 {
   "appId": "com.petherson.avc",
-  "appName": "AI Video Creator",
+  "appName": "Foreword",
   "webDir": "dist",
   "server": {
     "hostname": "localhost",
