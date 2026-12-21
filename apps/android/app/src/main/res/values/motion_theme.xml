@@ -1,0 +1,1 @@
+<resources><style name="Theme.AVC" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@drawable/avc_splash</item></style></resources>

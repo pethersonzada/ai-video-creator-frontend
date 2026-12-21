@@ -20,12 +20,12 @@ internal object LayoutTokens {
     const val routeTransitionMillis=140
 }
 private val Night=darkColorScheme(
-    primary=Color(0xFFF1C486),onPrimary=Color(0xFF272014),
-    primaryContainer=Color(0xFFEDCD9F),onPrimaryContainer=Color(0xFF272014),
+    primary=Color(0xFFFF9D66),onPrimary=Color(0xFF1C111C),
+    primaryContainer=Color(0xFFFFCEB4),onPrimaryContainer=Color(0xFF1C111C),
     secondary=Color(0xFFC4CCDE),onSecondary=Color(0xFF293547),
     secondaryContainer=Color(0xFF303B50),onSecondaryContainer=Color(0xFFE2E8F5),
-    tertiary=Color(0xFFF0C489),onTertiary=Color(0xFF422B0B),
-    tertiaryContainer=Color(0xFF57401F),onTertiaryContainer=Color(0xFFFFE1B4),
+    tertiary=Color(0xFFFFA9C1),onTertiary=Color(0xFF54192F),
+    tertiaryContainer=Color(0xFF592739),onTertiaryContainer=Color(0xFFFFD9E3),
     background=Color(0xFF191D26),onBackground=Color(0xFFF4F1EC),
     surface=Color(0xFF191D26),onSurface=Color(0xFFF4F1EC),
     surfaceVariant=Color(0xFF303845),onSurfaceVariant=Color(0xFFB9C0CB),
@@ -33,12 +33,12 @@ private val Night=darkColorScheme(
     surfaceContainerHigh=Color(0xFF303845),outline=Color(0xFF909AA9),outlineVariant=Color(0xFF414A58),
     error=Color(0xFFFFB4AB),onError=Color(0xFF690005),errorContainer=Color(0xFF762A2B),onErrorContainer=Color(0xFFFFDAD6))
 private val Day=lightColorScheme(
-    primary=Color(0xFF795020),onPrimary=Color.White,
-    primaryContainer=Color(0xFFE8D7BD),onPrimaryContainer=Color(0xFF35261B),
+    primary=Color(0xFF9C2D53),onPrimary=Color.White,
+    primaryContainer=Color(0xFFFFDAD0),onPrimaryContainer=Color(0xFF35141E),
     secondary=Color(0xFF505D6D),onSecondary=Color.White,
     secondaryContainer=Color(0xFFE0E7F1),onSecondaryContainer=Color(0xFF223047),
-    tertiary=Color(0xFF805015),onTertiary=Color.White,
-    tertiaryContainer=Color(0xFFFFE1B4),onTertiaryContainer=Color(0xFF392300),
+    tertiary=Color(0xFF9D3555),onTertiary=Color.White,
+    tertiaryContainer=Color(0xFFFFD9E3),onTertiaryContainer=Color(0xFF3C1023),
     background=Color(0xFFF1F3F6),onBackground=Color(0xFF1C2532),
     surface=Color(0xFFF1F3F6),onSurface=Color(0xFF1C2532),
     surfaceVariant=Color(0xFFE1E6ED),onSurfaceVariant=Color(0xFF505D6D),

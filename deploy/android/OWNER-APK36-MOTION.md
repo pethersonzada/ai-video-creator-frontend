@@ -1,0 +1,9 @@
+# APK36 Motion — procedimento app-only revisado
+
+Candidato compilado: 526a8f391be3ee156d005b91e457db5d2b955ab5, CI 50708608945, artefato 17398883970 (ZIP SHA256 566eaf3c30f7ca63c36fa5ed278a2532dc2b0b0f3d5f93cb4fd89113fc032cfc). APK36 / 0.1.4-native, pacote com.petherson.avc. A produção experimental ainda tem APK34. A operação não altera o backend, o banco, Vercel, Caddy, a chave original ou o canal stable.
+
+A Oracle não tem o papel administrativo publish_android provisionado; o publisher SSH de APK31 tem outra proveniência e não deve ser usado para este candidato. Este procedimento retoma o mecanismo local app-only existente, exige revisão independente e terminal administrativo do proprietário. Não execute via MCP nem faça commit de aprovação em nome do proprietário.
+
+O programa só aceita o CI exato do candidato e, para publicar, exige aprovação do CI de atualização em emulador 50709287918 (chave descartável exclusiva da CI; não substitui a assinatura original). O script verifica APK34 real, manifesto assinado, certificado original, integridade, versão, scripts de assinatura pinados, a conta e as capacidades do backend. A etapa --prepare valida e assina temporariamente sem publicar. A etapa --publish pede confirmação local PUBLICAR-APK36-EXPERIMENTAL e verifica o APK servido integralmente por HTTPS; restaura o manifesto anterior se falhar. O APK anterior e stable permanecem preservados.
+
+Após revisão, usar o checkout confiável desta revisão. O proprietário executa no host Oracle autorizado: `sudo python3 deploy/android/owner-apk36-motion.py --prepare`; depois, somente com o gate aprovado, `sudo python3 deploy/android/owner-apk36-motion.py --publish`. Não forneça senha ou chave ao chat. A atualização física via aplicativo, autenticação e primeira geração original permanecem gates independentes.
