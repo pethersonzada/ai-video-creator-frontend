@@ -83,4 +83,123 @@ class PreparedCandidateTest(unittest.TestCase):
             with self.assertRaises(OSError):self.stage()
         self.assertEqual(list(self.root.iterdir()),[])
 
+
+
+class PublicationFixture(unittest.TestCase):
+    def setUp(self):
+        PreparedCandidateTest.setUp(self)
+        base=pathlib.Path(self.tmp.name)
+        self.doc=base/"doc"
+        self.doc.mkdir()
+        for name in ("experimental","stable","apk"):(self.doc/name).mkdir()
+        self.exp=self.doc/"experimental"/"manifest.json"
+        self.exp.write_bytes(b"old")
+        self.stable=self.doc/"stable"/"manifest.json"
+        self.stable.write_bytes(b"stable")
+        self.stable_hash=release.file_digest(self.stable)
+        self.new=(self.out/"manifest.json").read_bytes()
+        self.meta={"sha256":self.sha,"size":self.apk.stat().st_size}
+        self.backup=base/"journal"
+
+    def publish_fixture(self):
+        with release.publication_lock(self.doc):
+            release.promote_apk(self.doc,self.out,self.meta,b"old",self.stable_hash)
+
+    def journal(self):
+        release.make_journal(self.backup,self.out,b"old",self.stable_hash)
+
+    def test_publication_exact_bytes_and_previous_channel(self):
+        self.journal()
+        self.publish_fixture()
+        self.assertEqual(self.exp.read_bytes(),self.new)
+        self.assertEqual((self.doc/"apk"/(self.sha+".apk")).read_bytes(),b"fixture APK")
+        self.assertEqual(self.stable.read_bytes(),b"stable")
+        self.assertEqual(release.read_journal(self.backup)[:2],(b"old",self.new))
+
+    def test_stable_drift_prevents_publication(self):
+        self.stable.write_bytes(b"changed")
+        with self.assertRaises(RuntimeError):self.publish_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"old")
+        self.assertEqual(list((self.doc/"apk").iterdir()),[])
+
+    def test_experimental_drift_prevents_publication(self):
+        self.exp.write_bytes(b"newer")
+        with self.assertRaises(RuntimeError):self.publish_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"newer")
+
+    def test_fsync_precedes_manifest(self):
+        original_sync=release.fsync_directory
+        original_atomic=release.o.atomic
+        events=[]
+        def sync(path):events.append(("sync",path));original_sync(path)
+        def atomic(path,data,mode):events.append(("atomic",path));original_atomic(path,data,mode)
+        with patch.object(release,"fsync_directory",side_effect=sync),patch.object(release.o,"atomic",side_effect=atomic):
+            self.publish_fixture()
+        self.assertLess(events.index(("sync",self.doc/"apk")),events.index(("atomic",self.exp)))
+
+    def test_failure_after_copy_keeps_old_manifest(self):
+        with patch.object(release,"fsync_directory",side_effect=OSError("fixture crash")):
+            with self.assertRaises(OSError):self.publish_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"old")
+
+    def test_drift_after_durable_copy_is_rejected(self):
+        def drift(_):self.stable.write_bytes(b"changed")
+        with patch.object(release,"fsync_directory",side_effect=drift):
+            with self.assertRaises(RuntimeError):self.publish_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"old")
+
+    def test_lock_contention_and_symlink_rejected(self):
+        with release.publication_lock(self.doc):
+            with self.assertRaises(BlockingIOError):
+                with release.publication_lock(self.doc):pass
+        lock=self.doc.parent/".avc-android-publish.lock"
+        lock.unlink();lock.symlink_to(self.apk)
+        with self.assertRaises(OSError):
+            with release.publication_lock(self.doc):pass
+
+    def test_journal_tamper_rejected(self):
+        self.journal()
+        path=self.backup/"manifest-after.json"
+        path.chmod(0o600);path.write_bytes(b"tamper")
+        with self.assertRaises(RuntimeError):release.read_journal(self.backup)
+
+    def recover_fixture(self):
+        old_meta={"versionCode":36}
+        new_meta={"versionCode":37,"versionName":"0.1.5-native","sha256":self.sha}
+        with patch.object(release.o,"signed_manifest",side_effect=[old_meta,new_meta]),patch.object(release,"verify_installed_apk"),patch.object(release,"get",return_value=b"old"):
+            with release.publication_lock(self.doc):
+                release.restore_incomplete(self.doc,self.backup,None)
+
+    def test_crash_after_manifest_recovery(self):
+        self.journal();self.publish_fixture();self.recover_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"old")
+        self.assertEqual(self.stable.read_bytes(),b"stable")
+        self.assertTrue((self.backup/"rolled-back").exists())
+        self.assertTrue((self.doc/"apk"/(self.sha+".apk")).exists())
+        self.recover_fixture()
+        self.exp.write_bytes(self.new)
+        with self.assertRaises(RuntimeError):self.recover_fixture()
+
+    def test_completed_cannot_be_recovered(self):
+        self.journal();self.publish_fixture()
+        (self.backup/"completed").write_bytes(b"OK")
+        with self.assertRaises(RuntimeError):self.recover_fixture()
+        self.assertEqual(self.exp.read_bytes(),self.new)
+
+    def test_unrelated_manifest_not_overwritten(self):
+        self.journal();self.exp.write_bytes(b"unrelated")
+        with self.assertRaises(RuntimeError):self.recover_fixture()
+        self.assertEqual(self.exp.read_bytes(),b"unrelated")
+
+    def test_snapshot_checks_permissions_and_symlinks(self):
+        dest=self.root/"snapshot"
+        self.apk.chmod(0o644)
+        with self.assertRaises(RuntimeError):release.snapshot_local_file(self.apk,dest,{os.geteuid()},True)
+        self.apk.chmod(0o600)
+        release.snapshot_local_file(self.apk,dest,{os.geteuid()},True)
+        self.assertEqual(dest.read_bytes(),b"fixture APK")
+        self.assertEqual(dest.stat().st_mode&0o777,0o400)
+        link=self.root/"link";link.symlink_to(self.apk)
+        with self.assertRaises(OSError):release.snapshot_local_file(link,self.root/"bad",{os.geteuid()},True)
+
 if __name__=="__main__":unittest.main()
