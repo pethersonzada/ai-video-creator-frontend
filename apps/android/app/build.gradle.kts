@@ -10,13 +10,14 @@ android {
         applicationId = "com.petherson.avc"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "0.1.3-native"
+        versionCode = 36
+        versionName = "0.1.4-native"
         resValue("string", "app_name", "AI Video Creator")
+        resValue("string", "launcher_name", "AVC")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview"; resValue("string", "app_name", "AVC Native Preview") }
+        debug { applicationIdSuffix = ".nativepreview"; versionNameSuffix = "-preview"; resValue("string", "app_name", "AVC Native Preview"); resValue("string", "launcher_name", "AVC Preview") }
         release { isMinifyEnabled = false }
     }
     buildFeatures { compose = true }

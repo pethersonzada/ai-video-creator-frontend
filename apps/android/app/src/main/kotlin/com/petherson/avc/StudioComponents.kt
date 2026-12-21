@@ -62,15 +62,11 @@ import androidx.compose.ui.tooling.preview.Preview
     }
 }
 @Composable internal fun FilmMark(modifier:Modifier=Modifier) {
-    val color=MaterialTheme.colorScheme.primary
-    Canvas(modifier.size(44.dp)) {
-        val w=size.width;val h=size.height
-        drawRoundRect(color,topLeft=Offset(w*.12f,h*.16f),size=Size(w*.76f,h*.68f),
-            cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.1f),style=androidx.compose.ui.graphics.drawscope.Stroke(w*.065f))
-        val path=androidx.compose.ui.graphics.Path().apply{moveTo(w*.43f,h*.34f);lineTo(w*.68f,h*.50f);lineTo(w*.43f,h*.66f);close()}
-        drawPath(path,color)
-        for(x in listOf(.23f,.72f)) for(y in listOf(.28f,.48f,.68f)) drawRect(color,Offset(w*x,h*y),Size(w*.065f,h*.065f))
-    }
+    androidx.compose.foundation.Image(
+        painter=androidx.compose.ui.res.painterResource(R.drawable.avc_launcher),
+        contentDescription=null,
+        modifier=modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+    )
 }
 @Preview(showBackground=true)
 @Preview(showBackground=true,uiMode=android.content.res.Configuration.UI_MODE_NIGHT_YES)
