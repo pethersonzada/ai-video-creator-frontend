@@ -1,4 +1,4 @@
-# AI Video Creator
+# Foreword
 
 Gere um vídeo vertical narrado a partir de um tema no estúdio 3D web. A prévia,
 a voz e a exportação de MP4 são processadas no navegador.
