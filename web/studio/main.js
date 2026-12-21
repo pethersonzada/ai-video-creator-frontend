@@ -3,7 +3,7 @@ import './auth.css';
 import {authMarkup,mountAuthScreens} from './auth-screens.js';
 import './refinement.js';
 import { mountWorkspace } from './workspace.js';
-import {compileAI,waitJob,mountProviderPanel} from './multi.js';
+import {compileAI,createJobTracker,cancelJobFromUser,mountProviderPanel} from './multi.js';
 import {createAccountClient} from './account.js';
 import {newProof,redirectGoogle,takeGoogleReturn} from './google.js';
 import {native,vault,nativeApp,nativeEndpoint,nativeReturn} from './native.js';
@@ -12,7 +12,7 @@ import {mountScreenCapture} from './screen-capture.js';
 import {saveVideoToGallery} from './native-media.js';
 let googleReturn,googleReturnError;
 try{googleReturn=takeGoogleReturn()}catch(e){googleReturnError=e.message}
-let aiRequest, productionPanel;
+let aiRequest, productionPanel;const studioJobs=createJobTracker();
 import {subtitles} from './subtitles.js';
 import { assisted, phonePilot, PHONE_TITLE, PHONE_SCRIPT } from './assisted.js';
 import { request as localRequest, connect as localConnect, generate as codexGenerate } from './codex.js';
@@ -272,7 +272,7 @@ function setBusy(busy) {
 async function fromTopic(signal) {
   if(kind.value==='multi'){
     if(!aiRequest)throw Error('Backend privado indisponível.');
-    const job=await waitJob(aiRequest,{provider:'multi',contract:'cinema-v2',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
+    const job=await studioJobs.run(aiRequest,{provider:'multi',contract:'cinema-v2',mode:get('multi-mode').value,theme:theme.value,duration:Number(get('duration').value)||75},status,signal);
     return compileAI(job.result,{world:get('world-style').value,theme:theme.value});
   }
   if(kind.value==='assisted'){
@@ -335,7 +335,7 @@ async function run(exportMovie) {
     status('MP4 pronto para baixar.');
     try{await productionPanel?.recordMovie({board,movie,srt,voices});}catch(error){console.warn('Coleção de episódios:',error.message);}
   } catch (error) {
-    status(controller.signal.aborted ? 'Geração cancelada.' : error.message);
+    if(session===sessionRevision)status(error.jobWait?error.message:controller.signal.aborted?'Geração interrompida neste dispositivo.':error.message);
   } finally {
     active = undefined;
     setBusy(false);
@@ -436,7 +436,7 @@ get('phase').addEventListener('input',drawScene);
 get('cover').onclick=()=>{if(!signedIn()||!board||!composite)return;preview.toBlob(blob=>{if(blob)downloadFile(blob,'capa.png')},'image/png')};
 function downloadFile(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 get('metadata').onclick=()=>downloadFile(new Blob([JSON.stringify({title:get('publish-title').value,description:get('publish-description').value,hashtags:get('publish-tags').value,reviewSynthetic:get('synthetic').checked,voice:get('voice').value,voiceAttribution:get('voice').value==='pt_BR-edresson-low'?'Edresson TTS-Portuguese-Corpus · CC BY 4.0 · https://github.com/Edresson/TTS-Portuguese-Corpus':get('voice').value==='piper-faber-2026'?'Piper Faber · Hi-Fi TTS, Cori Samuel, reader 92 · CC BY 4.0 · https://www.openslr.org/109/':get('voice').value==='pt_BR-faber-medium'?'Piper Faber histórico · gravações CC0, base Lessac':'Kokoro-82M · Apache-2.0 · https://huggingface.co/hexgrad/Kokoro-82M (Studio V2; contingência Piper Faber 2026, Hi-Fi TTS reader 92, CC BY 4.0)'},null,2)],{type:'application/json'}),'publicacao.json');
-cancel.addEventListener('click', () => active?.abort());
+cancel.addEventListener('click', () => cancelJobFromUser(active));
 // Cold start: no storyboard, canvas context, thumbnails, renderer or voice initialization.
 document.body.dataset.previewState='idle';
 
@@ -580,7 +580,7 @@ try{
     disconnectPanel?.();disconnectPanel=undefined;providers.replaceChildren();history.replaceChildren();code.textContent='';projectThumbs.clear();
     sel.replaceChildren();library.querySelector('[data-project-list]').replaceChildren();library.querySelector('[data-task-list]').replaceChildren();account=undefined;
     sessionRevision++;
-    active?.abort();
+    active?.abort();studioJobs.clear();
     syncAccount(false);
     productionPanel?.reset();
     for(const id of ['idea','publish-title','publish-description','publish-tags'])get(id).value='';
@@ -596,19 +596,19 @@ try{
     get('studio-title').textContent='Estúdio';document.querySelector('[data-current-project]').textContent='';
     document.body.dataset.previewState='idle';
   }
-  aiRequest=async(path,body)=>{
-    try{return await client.api(path,body)}
+  aiRequest=async(path,body,options)=>{
+    try{return await client.api(path,body,true,options)}
     catch(e){if(account&&!client.hasSession()){resetPrivate();notice.textContent='Sessão expirada. Entre novamente.';}throw e;}
   };
   let validating=false;
-  async function revalidate(){if(!account||validating)return;validating=true;try{await aiRequest('/api/auth/status')}catch(e){if(account){await client.logout().catch(()=>{});resetPrivate();notice.textContent='Não foi possível validar a sessão. Entre novamente.';}}finally{validating=false;}}
+  async function revalidate(){if(!account||validating)return;const checkedAccount=account;validating=true;try{await aiRequest('/api/auth/status')}catch(e){if(account===checkedAccount)notice.textContent='Conexão indisponível. A sessão será revalidada quando retornar.';}finally{validating=false;}}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)revalidate()});
   setInterval(()=>{if(!document.hidden)revalidate()},60000);
   async function connectProduction(info,session){
     try{
       const {mountProduction}=await import('./production-panel.js');
       if(!signedIn()||session!==sessionRevision||account!==info)return;
-      if(!productionPanel)productionPanel=mountProduction({api:(path,body)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body);},isSignedIn:signedIn,isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
+      if(!productionPanel)productionPanel=mountProduction({api:(path,body,options)=>{if(!aiRequest)throw Error('Backend privado indisponível.');return aiRequest(path,body,options);},isSignedIn:signedIn,isBusy:()=>Boolean(active),loadBoard(value){setBoard(validateBoard(value));imported=true;get('clear').disabled=false;get('voice').value='auto';},readBoard:()=>validateBoard(JSON.parse(editor.value)),navigate(){workspace.navigate('estudio');workspace.studioView('preview');},validateBoard,exportMovie:()=>run(true),downloadFile});
       await productionPanel.connected(info);
     }catch(error){console.warn('Produção privada:',error?.name||'Error');}
   }
