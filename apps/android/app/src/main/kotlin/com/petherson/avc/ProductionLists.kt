@@ -146,12 +146,12 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
     } else {
         val library=libraryApi(api)
         if(onBack==null)TertiaryButton(onClick={selected=null}) { Text("Voltar às tarefas") }
-        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={android.util.Log.w("AVC-stage","stage_query_started");listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
+        key(id) { RemoteList(emptyMessage="Tarefa indisponível.",load={android.util.Log.w("Foreword-stage","stage_query_started");listOf(api.job(id))}, follow={ jobs -> jobs.any { !it.terminal } },toolbar=false) { job,refresh ->
             LaunchedEffect(job.id,job.status){
-                android.util.Log.w("AVC-stage","stage_presented status="+if(job.status in setOf("queued","running","succeeded","failed","cancelled","interrupted","cancel_requested"))job.status else "unknown")
+                android.util.Log.w("Foreword-stage","stage_presented status="+if(job.status in setOf("queued","running","succeeded","failed","cancelled","interrupted","cancel_requested"))job.status else "unknown")
                 if(api is NativeApi)try{api.acknowledgePending(job.id)}
                     catch(e:CancellationException){throw e}
-                    catch(_:Exception){android.util.Log.w("AVC-stage","journal_ack_failed")}
+                    catch(_:Exception){android.util.Log.w("Foreword-stage","journal_ack_failed")}
             }
             val scope=rememberCoroutineScope()
             var confirm by remember { mutableStateOf(false) }
@@ -280,13 +280,13 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     if(busy)return
                                     if(restore)edited=original
                                     if(edited.trim().length<3)return
-                                    android.util.Log.w("AVC-stage","script_review_requested")
+                                    android.util.Log.w("Foreword-stage","script_review_requested")
                                     editing=false
                                     focus.clearFocus(force=true)
                                     keyboard?.hide()
                                 }
                                 LaunchedEffect(editing){
-                                    android.util.Log.w("AVC-stage",if(editing)"script_editing_presented" else "script_review_presented")
+                                    android.util.Log.w("Foreword-stage",if(editing)"script_editing_presented" else "script_review_presented")
                                 }
                                 val scriptFooter=LocalScriptReviewFooter.current
                                 val validReview=edited.trim().length>=3
@@ -319,7 +319,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                     if (request != null) {
                                         Text("O roteiro fica salvo. As cenas serão geradas com os serviços gratuitos configurados.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         PrimaryButton(enabled = !busy&&!editing&&edited.trim().length>=3, onClick = {
-                                            android.util.Log.w("AVC-stage","episode_submit_clicked")
+                                            android.util.Log.w("Foreword-stage","episode_submit_clicked")
                                             busy = true
                                             message = null
                                             scope.launch {
@@ -329,14 +329,14 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                                     val key=if(changed)SubmissionKeys.editedEpisode(job.id,i,edited.trim())else SubmissionKeys.episode(job.id,i)
                                                     val next = api.submit(request,key)
                                                     message = "Storyboard enviado. Abra a etapa no Estúdio se necessário."
-                                                    android.util.Log.w("AVC-stage","episode_submit_returned")
-                                                    android.util.Log.w("AVC-stage","stage_open_requested")
+                                                    android.util.Log.w("Foreword-stage","episode_submit_returned")
+                                                    android.util.Log.w("Foreword-stage","stage_open_requested")
                                                     open(next.id)
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: Exception) {
                                                     // Never log request text, keys, exception messages, or response bodies.
-                                                    android.util.Log.w("AVC-stage","episode transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
+                                                    android.util.Log.w("Foreword-stage","episode transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
                                                     message = safeError(e)
                                                 } finally {
                                                     busy = false
@@ -392,7 +392,7 @@ internal fun JobList(api: ProductionRepository, requestedJob: String? = null, on
                                         open(next.id)
                                     }catch(e:CancellationException){throw e}
                                     catch(e:Exception){
-                                        android.util.Log.w("AVC-stage","scene transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
+                                        android.util.Log.w("Foreword-stage","scene transition: "+e.javaClass.simpleName+" at "+e.stackTrace.firstOrNull()?.let{it.className+":"+it.lineNumber})
                                         message=safeError(e)
                                     }
                                     finally{busy=false}
