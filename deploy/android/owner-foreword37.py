@@ -76,7 +76,7 @@ def authenticated_preflight():
     sql=("SELECT count(*) FROM account_sessions s JOIN accounts a ON a.id=s.account_id "
          "WHERE s.expires_at>now() AND (lower(a.username)=convert_from(decode('"+value+"','base64'),'UTF8') "
          "OR lower(a.email)=convert_from(decode('"+value+"','base64'),'UTF8'));")
-    count=o.capture("runuser","-u","postgres","--","psql","-XAt","-v","ON_ERROR_STOP=1","-d","ai_video",input=sql.encode()).decode().strip()
+    count=o.capture("/usr/sbin/runuser","-u","postgres","--","psql","-XAt","-v","ON_ERROR_STOP=1","-d","ai_video",input=sql.encode()).decode().strip()
     require(count.isdecimal() and int(count)<=4,"Limite de sessões ativas: não criar outra sessão; preservar acesso existente")
     password=getpass.getpass("Senha existente da conta Foreword (não é a senha do certificado): ")
     try: login=request("/api/auth/login",{"username":username,"password":password})
@@ -358,7 +358,7 @@ def main():
             # Reuse the existing non-root administrator's GitHub login, not root's.
             # Do not export or print the authentication token.
             def owner_gh(*args):
-                return o.capture("runuser","-u",owner.pw_name,"--","env","-u","GH_TOKEN","-u","GITHUB_TOKEN","-u","GH_CONFIG_DIR","HOME="+owner.pw_dir,"gh","api",*args)
+                return o.capture("/usr/sbin/runuser","-u",owner.pw_name,"--","env","-u","GH_TOKEN","-u","GITHUB_TOKEN","-u","GH_CONFIG_DIR","HOME="+owner.pw_dir,"gh","api",*args)
             o.gh=owner_gh
             require(o.api("user")["login"]=="pethersonzada","Conta GitHub incorreta")
     if not a.recover:
