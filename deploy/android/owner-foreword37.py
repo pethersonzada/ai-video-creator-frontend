@@ -153,7 +153,8 @@ def main():
             src=work/"src";o.unzip(zip_,src)
             apk=src/"ai-video-creator-unsigned.apk"
             require((src/"revision.txt").read_text().strip()==SHA and (src/"SHA256SUMS").read_text().split()==[file_digest(apk),apk.name],"Artefato interno divergente")
-            require("package: name='com.petherson.avc' versionCode='37'" in o.capture("aapt","dump","badging",apk).decode(),"Identidade APK inválida")
+            badging=o.capture("aapt","dump","badging",apk).decode()
+            require("package: name='com.petherson.avc' versionCode='37'" in badging and "versionName='0.1.5-native'" in badging,"Identidade ou versão APK inválida")
             scripts=work/"scripts";scripts.mkdir()
             for path,expected in o.SCRIPTS.items():
                 data=o.gh("-H","Accept: application/vnd.github.raw+json",f"repos/{REPO}/contents/{path}?ref={SHA}")
@@ -169,7 +170,7 @@ def main():
             o.run("python3",scripts/"publish-release.py",out,"--certificate",cert)
             new=(out/"manifest.json").read_bytes()
             meta=o.signed_manifest(new,cert,FP)
-            require(meta["versionCode"]==37 and meta["channel"]=="experimental","Manifesto candidato inválido")
+            require(meta["versionCode"]==37 and meta["versionName"]=="0.1.5-native" and meta["channel"]=="experimental","Manifesto candidato inválido")
             print("PASS: assinatura permanente do Foreword 37 e manifesto conferidas; SHA256="+meta["sha256"])
             if a.prepare:
                 print("Preparação concluída. Nenhuma publicação; candidato temporário removido ao sair.")
