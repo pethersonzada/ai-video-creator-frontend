@@ -111,7 +111,7 @@ class GoogleAuth(context:Context,private val api:NativeApi) {
     }
     suspend fun start(remember:Boolean,password:String?=null,accountId:String?=null):Intent {
         require((password==null)==(accountId==null))
-        check(ctx.packageName=="com.petherson.avc"){ "Use a versão instalada do AVC" }
+        check(ctx.packageName=="com.petherson.avc"){ "Use a versão instalada do Foreword" }
         check(api.googleEnabled()){ "Google indisponível" }
         val browser=ByteArray(32).also{SecureRandom().nextBytes(it)}.joinToString(""){ "%02x".format(it.toInt() and 255) }
         val result=if(password==null)api.googleStart(browser) else api.googleLink(browser,password)
