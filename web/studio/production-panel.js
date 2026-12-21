@@ -1,5 +1,5 @@
 import {CATEGORIES,factual,makeManifest,editEpisode,reorder,sourceBoard} from './production-model.js';
-import {waitJob} from './multi.js';
+import {createJobTracker,cancelJobFromUser} from './job-recovery.js';
 import {lookupEvidence} from './production-research.js';
 import {makeSeriesZip,MAX_SESSION_MEDIA} from './production-zip.js';
 import {openMediaLibrary} from './production-media.js';
@@ -27,13 +27,15 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
   const world=select(controls,'Ambiente',[['auto','Automático'],['city','Cidade'],['forest','Floresta'],['ocean','Oceano'],['space','Espaço'],['lab','Laboratório'],['desert','Deserto']],'auto');
   const narrator=select(controls,'Narrador',[['pm_santa','Santa'],['pf_dora','Dora'],['pm_alex','Alex']],'pm_santa');
   const fullScript=area(body,'Roteiro próprio completo (opcional; narração sem marcadores)',12000,6);
-  el('p','Formato atual: 9:16, 30 FPS, 720p ou 1080p, áudio e SRT. Render local. Processamento remoto ainda indisponível.',body).className='hint';
+  el('p','Formato: 9:16, 30 FPS, 720p ou 1080p, áudio e SRT. A exportação deste estúdio acontece no dispositivo; mantenha-o aberto.',body).className='hint';
+  const renderStatus=el('p','Renderização remota: não verificada.',body);renderStatus.className='hint';
+  const jobs=createJobTracker();
   const feedback=el('p','Entre na conta para usar a produção por IA.',body);feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   let current=null,selected=0,controller=null,epoch=0,activeIdea=null,loaded=null,available=false,accountInfo=null;
   const status=s=>{feedback.textContent=s;};
   const actions=el('div',undefined,body);actions.className='production-actions';
   const retry=button(body,'Verificar conexão de produção',()=>connect(accountInfo));
-  const cancel=button(actions,'Cancelar tarefa',()=>controller?.abort());cancel.hidden=true;
+  const cancel=button(actions,'Cancelar tarefa',()=>cancelJobFromUser(controller));cancel.hidden=true;
   const savedIdeas=select(body,'Ideias salvas',[['','Selecione uma ideia']],'');let ideaRows=[];
   const saved=select(body,'Séries salvas',[['','Selecione uma série']],'');
   const seriesBox=el('div',undefined,body);seriesBox.hidden=true;
@@ -97,7 +99,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(controller)return;
     const gen=epoch;
     try{signed();controller=new AbortController();sync(false);await fn(controller.signal,gen);}
-    catch(e){if(gen===epoch)status(controller?.signal.aborted?'Tarefa cancelada.':e.message);}
+    catch(e){if(gen===epoch)status(e.jobWait?e.message:controller?.signal.aborted?'Acompanhamento interrompido.':e.message);}
     finally{if(gen===epoch){controller=null;sync(false);}}
   }
   async function save(manifest,gen){
@@ -115,7 +117,7 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     if(current)saved.value=current.id;
   }
   async function generate(req,signal){
-    const result=await waitJob(api,{...req,...(target.value!=='auto'?{target:target.value}:{})},status,signal,'/api/production/jobs');
+    const result=await jobs.run(api,{...req,...(target.value!=='auto'?{target:target.value}:{})},status,signal,{submitPath:'/api/production/jobs'});
     if(result.result?.operation!==req.operation||!result.result.production)throw Error('Resposta de produção inválida.');
     providerEvidence.textContent=result.result.provider&&result.result.model?'Último resultado: '+result.result.provider+' / '+result.result.model+' · tarefa '+result.id:'';
     return result.result.production;
@@ -242,19 +244,20 @@ export function mountProduction({api,isSignedIn,isBusy,loadBoard,readBoard,navig
     media.set(id,record);
     sync(false);status('MP4 do episódio disponível nesta sessão.');
   }
-  function reset(){available=false;accountInfo=null;media.clear();disk=null;providerEvidence.textContent='';target.replaceChildren(new Option('Automático','auto'));epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));savedIdeas.replaceChildren(new Option('Selecione uma ideia',''));ideaRows=[];found=null;status('Entre na conta para usar a produção por IA.');sync();}
+  function reset(){jobs.clear();renderStatus.textContent='Renderização remota: não verificada.';available=false;accountInfo=null;media.clear();disk=null;providerEvidence.textContent='';target.replaceChildren(new Option('Automático','auto'));epoch++;controller?.abort();controller=null;current=activeIdea=loaded=null;selected=0;ideaBox.hidden=true;for(const t of [title,theme,hook,synopsis,characters,structure,art,ending,claims,fullScript,script])t.value='';saved.replaceChildren(new Option('Selecione uma série',''));savedIdeas.replaceChildren(new Option('Selecione uma ideia',''));ideaRows=[];found=null;status('Entre na conta para usar a produção por IA.');sync();}
   async function connect(info){
     if(!isSignedIn()||!info)return;
-    accountInfo=info;const gen=epoch;available=false;sync(false);retry.disabled=true;status('Verificando compatibilidade do backend de produção…');
+    accountInfo=info;const gen=epoch;available=false;renderStatus.textContent='Renderização remota: verificando…';sync(false);retry.disabled=true;status('Verificando compatibilidade do backend de produção…');
     try{
       const caps=await api('/api/production/capabilities');if(gen!==epoch)return;
       if(caps.contract!=='cinema-production-v1'||caps.budgetUsd!==0)throw Error('Contrato incompatível');
       const limit=Number(caps.maxParts);if(!Number.isInteger(limit)||limit<1||limit>8)throw Error('Limite inválido');
       parts.replaceChildren(...Array.from({length:limit},(_,i)=>new Option(String(i+1),String(i+1))));
       if(Array.isArray(caps.targets))target.replaceChildren(...[['auto','Automático'],['groq','Groq · teste explícito'],['openrouter','OpenRouter · teste explícito']].filter(([id])=>caps.targets.includes(id)).map(([id,t])=>new Option(t,id)));
+      renderStatus.textContent=caps.taskRecovery?.render===true?'Servidor anuncia render remoto disponível. Este estúdio ainda exporta localmente.':caps.taskRecovery?.render===false?'Renderização remota indisponível. A exportação depende do dispositivo.':'Renderização remota não confirmada.';
       available=true;status('Produção conectada. Use os provedores configurados.');
       try{const lib=await openMediaLibrary(info.accountId);if(gen===epoch)disk=lib;}catch{}
-    }catch{if(gen===epoch)status('Backend de produção indisponível ou desatualizado. Projetos e recursos legados continuam acessíveis. Aguarde a atualização autorizada.');}
+    }catch{if(gen===epoch){renderStatus.textContent='Renderização remota: não verificada.';status('Backend de produção indisponível ou desatualizado. Projetos e recursos legados continuam acessíveis. Aguarde a atualização autorizada.');}}
     finally{if(gen===epoch)sync(false);}
   }
   sync(false);

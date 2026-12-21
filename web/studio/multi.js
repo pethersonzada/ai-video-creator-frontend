@@ -18,32 +18,8 @@ export function compileAI(result, options={}){
   return validateBoard(board);
 }
 
-const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
-  if(signal?.aborted){reject(signal.reason);return;}
-  const abort=()=>{clearTimeout(timer);reject(signal.reason);};
-  const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
-  signal?.addEventListener('abort',abort,{once:true});
-});
-export async function waitJob(api,body,status,signal,submitPath='/api/jobs'){
-  let job;
-  try{
-    // Do not abort submission: retain the ID so a cancellation can be persisted.
-    job=await api(submitPath,body);
-    const deadline=Date.now()+12*60*1000;
-    while(Date.now()<deadline){
-      signal?.throwIfAborted();
-      status('Tarefa '+job.id.slice(0,8)+' · '+({queued:'na fila',running:'em execução',cancel_requested:'cancelamento solicitado'}[job.status]??job.status));
-      if(job.status==='succeeded')return job;
-      if(['failed','cancelled','interrupted'].includes(job.status))throw Error('Tarefa '+job.status+(job.errorCode?' · '+job.errorCode:''));
-      await sleep(2000,signal);
-      job=await api('/api/jobs/'+job.id);
-    }
-    throw Error('Limite local de espera atingido.');
-  }catch(error){
-    if(job?.id&&!['succeeded','failed','cancelled','interrupted'].includes(job.status))await api('/api/jobs/'+job.id+'/cancel',{}).catch(()=>{});
-    throw error;
-  }
-}
+export {waitJob,jobErrorMessage,createJobTracker,cancelJobFromUser} from './job-recovery.js';
+import {createJobTracker,cancelJobFromUser} from './job-recovery.js';
 function el(tag,text,parent){
   const node=document.createElement(tag);
   if(text!==undefined)node.textContent=text;
@@ -63,7 +39,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
   const compare=el('button','Comparar modelos no mesmo tema',benchmarks);compare.type='button';
   const cancel=el('button','Cancelar teste',benchmarks);cancel.type='button';cancel.disabled=true;
   const results=el('div',undefined,benchmarks);
-  let controller;
+  let controller;const tracker=createJobTracker();
   const run=async action=>{try{await action()}catch(e){message.textContent=e.message}};
   async function load(){
     const data=await api('/api/ai/providers');
@@ -107,7 +83,7 @@ export function mountProviderPanel(parent,api,onDisconnect){
     if(controller)throw Error('Já existe um teste em andamento.');
     controller=new AbortController();cancel.disabled=false;results.replaceChildren();
     try{
-      const job=await waitJob(api,body,s=>message.textContent=s,controller.signal);
+      const job=await tracker.run(api,body,s=>message.textContent=s,controller.signal);
       for(const row of job.result.results){
         const article=el('div',undefined,results);
         el('h3',row.provider+' / '+row.model,article);
@@ -133,8 +109,8 @@ export function mountProviderPanel(parent,api,onDisconnect){
   }
   refresh.onclick=()=>run(load);
   compare.onclick=()=>run(()=>execute({provider:'multi',mode:'benchmark',benchmark:Number(theme.value),duration:75}));
-  cancel.onclick=()=>controller?.abort();
-  onDisconnect?.(()=>{controller?.abort();area.replaceChildren();results.replaceChildren();message.textContent='Sessão encerrada.'});
+  cancel.onclick=()=>cancelJobFromUser(controller);
+  onDisconnect?.(()=>{controller?.abort();tracker.clear();area.replaceChildren();results.replaceChildren();message.textContent='Sessão encerrada.'});
   return panel;
 }
 
