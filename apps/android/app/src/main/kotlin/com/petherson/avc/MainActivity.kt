@@ -110,7 +110,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
     val media=remember(account?.accountId){StudioMediaCache()}
     DisposableEffect(media){onDispose{media.clear()}}
     fun openJob(id:String) {
-        android.util.Log.w("AVC-stage","workspace_open_requested")
+        android.util.Log.w("Foreword-stage","workspace_open_requested")
         val destination="production/"+android.net.Uri.encode(id)
         if(nav.currentBackStackEntry?.destination?.route=="production/{jobId}"){
             if(nav.currentBackStackEntry?.arguments?.getString("jobId")==id)return
@@ -219,7 +219,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                         }
                     }
                 }
-                LaunchedEffect(id){android.util.Log.w("AVC-stage","workspace_active_recomposed")}
+                LaunchedEffect(id){android.util.Log.w("Foreword-stage","workspace_active_recomposed")}
                 retained.SaveableStateProvider(id ?: "empty"){
                     CompositionLocalProvider(LocalProductionFooter provides actions,LocalScriptReviewFooter provides scriptActions){
                         Page("Produção",onBack={previous()},backLabel=if(position>0)"Voltar à etapa anterior" else "Voltar ao Estúdio",compactHeader=true,
@@ -227,7 +227,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                             val current=id
                             if(position<history.lastIndex) SecondaryButton(onClick={position++},modifier=Modifier.fillMaxWidth()){Text("Voltar à etapa seguinte")}
                             if(api is NativeApi)PendingRecoveryPanel(api){next->follow(next)}
-                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->android.util.Log.w("AVC-stage","stage_callback_invoked");follow(next);android.util.Log.w("AVC-stage","workspace_active_updated")},onBack={previous()})
+                            if(api!=null&&current!=null)JobList(api,requestedJob=current,onOpen={next->android.util.Log.w("Foreword-stage","stage_callback_invoked");follow(next);android.util.Log.w("Foreword-stage","workspace_active_updated")},onBack={previous()})
                             else EmptyStudio("Produção indisponível","Volte ao Estúdio e selecione uma produção.")
                         }
                     }
@@ -272,7 +272,7 @@ internal fun NativeUi(draft: DraftViewModel = viewModel(), api: ProductionReposi
                             index == 4 && account != null -> NotificationSettings(account.accountId, ::openJob)
                             index == 6 -> UpdateSettingsScreen(canInstall = !sending)
                             index == 3 && api != null -> UsagePanel(api)
-                            index == 7 -> { FilmMark();Text("AI Video Creator",style=MaterialTheme.typography.titleLarge);Text("Estúdio audiovisual para Android");Text("Versão 34",style=MaterialTheme.typography.bodySmall) }
+                            index == 7 -> { FilmMark();Text("Foreword",style=MaterialTheme.typography.titleLarge);Text("Estúdio audiovisual para Android");Text("Versão 37",style=MaterialTheme.typography.bodySmall) }
                             else -> EmptyStudio("Nenhum dado disponível","Entre na sua conta para ver esta seção.")
                         }
                     }
