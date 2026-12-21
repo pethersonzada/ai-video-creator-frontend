@@ -3,7 +3,7 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
   let session=null,revision=0;
   const url=new URL(endpoint);
   if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw Error('Backend seguro HTTPS obrigatório.');
-  async function request(path,body,authenticated=true){
+  async function request(path,body,authenticated=true,{idempotencyKey}={}){
     const destination=new URL(path,url);
     if(destination.origin!==url.origin||!destination.pathname.startsWith('/api/'))throw Error('Rota inválida.');
     const epoch=revision;
@@ -13,6 +13,10 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
     if(authenticated&&!session)throw Error('Entre na sua conta primeiro.');
     const headers={'Content-Type':'application/json'};
     if(authenticated)headers.Authorization='Bearer '+session;
+    if(idempotencyKey!==undefined){
+      if(!authenticated||body===undefined||!['/api/jobs','/api/production/jobs'].includes(destination.pathname)||destination.search||typeof idempotencyKey!=='string'||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)))throw Error('Chave de idempotência inválida.');
+      headers['Idempotency-Key']=idempotencyKey;
+    }
     const r=await fetcher(destination,{method:body===undefined?'GET':'POST',headers,
       body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
       signal:AbortSignal.timeout(15000)});
@@ -20,8 +24,9 @@ export function createAccountClient(endpoint,fetcher=fetch,vault=null){
     if(!r.ok){
       let detail;
       try{detail=(await r.json()).detail}catch{}
+      ensureCurrent();
       if(authenticated&&r.status===401){session=null;revision++;await (vault?.clearStoredSession?vault.clearStoredSession():vault?.clearSession())?.catch(()=>{});}
-      throw Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');
+      const error=Error(typeof detail==='string'?detail:'Falha no servidor (HTTP '+r.status+').');error.httpStatus=r.status;throw error;
     }
     const data=await r.json();
     ensureCurrent();
