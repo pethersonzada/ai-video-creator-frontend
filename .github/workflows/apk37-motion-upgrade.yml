@@ -1,0 +1,101 @@
+name: Foreword 37 isolated emulator upgrade (no production signing)
+on:
+  push:
+    branches: [release/foreword-37]
+    paths: ['.github/workflows/apk37-motion-upgrade.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597374c9af683
+        with:
+          persist-credentials: false
+      - name: Wait for exact production candidate checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          timeout 600 gh run watch 50714563651 --interval 10 --exit-status
+          test "$(gh run view 50714563651 --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = '9f6f5594ae4e18daeed04da4287c66940348b340 success'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-foreword37-unsigned
+          run-id: 50714563651
+          github-token: ${{ github.token }}
+          path: apk37
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-apk36-motion-unsigned
+          run-id: 50708608945
+          github-token: ${{ github.token }}
+          path: apk36
+      - name: Check exact artifacts and sign only temporary test copies
+        run: |
+          set -euo pipefail
+          bash infra/ci/setup-sdk.sh "emulator" "platform-tools" "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
+          test "$(cat apk37/revision.txt)" = '9f6f5594ae4e18daeed04da4287c66940348b340'
+          test "$(cat apk36/revision.txt)" = '526a8f391be3ee156d005b91e457db5d2b955ab5'
+          (cd apk36; sha256sum --check SHA256SUMS)
+          (cd apk37; sha256sum --check SHA256SUMS)
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 1 -keystore "$tmp/fixture.p12" -storetype PKCS12 -storepass test-only -keypass test-only -dname CN=Disposable-Foreword-Emulator >/dev/null 2>&1
+          for n in 36 37; do
+            "$build_tools/zipalign" -p -f 4 "apk$n/ai-video-creator-unsigned.apk" "$tmp/aligned.apk"
+            "$build_tools/apksigner" sign --ks "$tmp/fixture.p12" --ks-key-alias fixture --ks-pass pass:test-only --key-pass pass:test-only --out "apk$n/test-signed.apk" "$tmp/aligned.apk"
+            "$build_tools/apksigner" verify "apk$n/test-signed.apk"
+            "$build_tools/aapt" dump badging "apk$n/test-signed.apk" | grep -F "package: name='com.petherson.avc' versionCode='$n'"
+          done
+      - name: Emulator APK36 to APK37 update without uninstall
+        run: |
+          set -euo pipefail
+          mkdir -p motion-emulator
+          bash infra/ci/emulator-preflight.sh
+          echo no | avdmanager create avd -n foreword-motion -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          emulator -avd foreword-motion -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 >motion-emulator/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime:E >motion-emulator/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install apk36/test-signed.apk
+          adb shell dumpsys package com.petherson.avc > motion-emulator/before.txt
+          grep -F 'versionCode=36' motion-emulator/before.txt
+          adb shell am start -W -n com.petherson.avc/.MainActivity | tee motion-emulator/start36.txt
+          grep -F 'Status: ok' motion-emulator/start36.txt
+          adb install -r apk37/test-signed.apk | tee motion-emulator/upgrade.txt
+          grep -Fx 'Success' motion-emulator/upgrade.txt
+          adb shell dumpsys package com.petherson.avc > motion-emulator/after.txt
+          grep -F 'versionCode=37' motion-emulator/after.txt
+          before="$(grep -m1 'firstInstallTime=' motion-emulator/before.txt | sed 's/^[[:space:]]*//')"
+          after="$(grep -m1 'firstInstallTime=' motion-emulator/after.txt | sed 's/^[[:space:]]*//')"
+          test -n "$before"; test "$before" = "$after"
+          adb logcat -c
+          adb shell am start -W -n com.petherson.avc/.MainActivity | tee motion-emulator/start37.txt
+          grep -F 'Status: ok' motion-emulator/start37.txt
+          sleep 5
+          adb shell pidof com.petherson.avc
+          adb shell dumpsys activity activities > motion-emulator/activity.txt
+          grep -F 'com.petherson.avc/.MainActivity' motion-emulator/activity.txt
+          adb logcat -d -s AndroidRuntime:E > motion-emulator/assert-crash.log
+          ! grep -F 'Process: com.petherson.avc,' motion-emulator/assert-crash.log
+          echo 'PASS: isolated version 36 to 37 upgrade; firstInstallTime preserved. Disposable certificate, not owner-key evidence.' | tee motion-emulator/result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43707fa02
+        if: always()
+        with:
+          name: apk37-motion-emulator-evidence
+          path: motion-emulator/
+          if-no-files-found: warn
+          retention-days: 7
