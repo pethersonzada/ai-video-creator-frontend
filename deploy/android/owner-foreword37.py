@@ -3,7 +3,7 @@
 No backend deploy, DB mutation, infrastructure or executor activation.
 Default is read-only check; explicit local owner approval required for --publish.
 """
-import contextlib, argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl, getpass, stat, urllib.request, urllib.error
+import contextlib, argparse, hashlib, importlib.util, json, os, pathlib, pwd, re, shutil, subprocess, sys, tempfile, fcntl, getpass, grp, stat, urllib.request, urllib.error
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent.parent
 spec=importlib.util.spec_from_file_location("owner_native33",HERE/"owner-native33.py")
@@ -169,12 +169,21 @@ def controlled_path(path,directory=False):
     if not directory:require(st.st_nlink==1,"Arquivo de distribuição com hardlink")
 
 @contextlib.contextmanager
-def verified_lock(lock):
+def verified_lock(lock, *, publication=False):
     fd=os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600)
     try:
         s=os.fstat(fd)
+        # The existing Android publisher shares this empty flock inode with
+        # the dedicated signing group. Never grant this exception to the
+        # global maintenance lock or to arbitrary group-writable files.
+        group_ok=False
+        if publication and lock.name==".avc-android-publish.lock" and stat.S_IMODE(s.st_mode)==0o660:
+            try:group_ok=s.st_gid==grp.getgrnam("avc-android-publish").gr_gid and s.st_size==0
+            except KeyError:pass
         require(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_uid==os.geteuid()
-                and not s.st_mode&0o022,"Lock de publicação inseguro")
+                and (not s.st_mode&0o022 or group_ok),"Lock de publicação inseguro: "+str(lock))
+        current=lock.lstat()
+        require((current.st_dev,current.st_ino)==(s.st_dev,s.st_ino),"Lock substituído: "+str(lock))
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         yield
     finally:os.close(fd)
@@ -182,7 +191,7 @@ def verified_lock(lock):
 def publication_lock(docroot):
     controlled_path(docroot.parent,True)
     controlled_path(docroot,True)
-    return verified_lock(docroot.parent/".avc-android-publish.lock")
+    return verified_lock(docroot.parent/".avc-android-publish.lock",publication=True)
 
 def stable_digest(docroot):
     channel=docroot/"stable"
