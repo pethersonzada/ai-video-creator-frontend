@@ -4,6 +4,7 @@ import importlib.util
 import os
 import pathlib
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -156,6 +157,49 @@ class PublicationFixture(unittest.TestCase):
         lock.unlink();lock.symlink_to(self.apk)
         with self.assertRaises(OSError):
             with release.publication_lock(self.doc):pass
+
+    def test_existing_oracle_group_lock(self):
+        lock=self.doc.parent/".avc-android-publish.lock"
+        lock.touch();lock.chmod(0o660)
+        before=lock.stat()
+        with patch.object(release.grp,"getgrnam",return_value=SimpleNamespace(gr_gid=before.st_gid)):
+            with release.publication_lock(self.doc):
+                with self.assertRaises(BlockingIOError):
+                    with release.publication_lock(self.doc):pass
+            with self.assertRaises(RuntimeError):
+                with release.verified_lock(lock):pass
+            global_lock=self.doc.parent/"ai-video-ops.lock"
+            global_lock.touch();global_lock.chmod(0o644)
+            with release.verified_lock(global_lock):pass
+            global_lock.chmod(0o660)
+            with self.assertRaises(RuntimeError):
+                with release.verified_lock(global_lock):pass
+        after=lock.stat()
+        self.assertEqual((before.st_ino,before.st_mode,before.st_uid,before.st_gid),
+                         (after.st_ino,after.st_mode,after.st_uid,after.st_gid))
+
+    def test_group_lock_rejects_wrong_group_or_missing_group(self):
+        lock=self.doc.parent/".avc-android-publish.lock"
+        lock.touch();lock.chmod(0o660)
+        for group in (SimpleNamespace(gr_gid=lock.stat().st_gid+1),KeyError("missing")):
+            with patch.object(release.grp,"getgrnam",side_effect=group if isinstance(group,Exception) else None,return_value=group):
+                with self.assertRaisesRegex(RuntimeError,"Lock de publicação inseguro"):
+                    with release.publication_lock(self.doc):pass
+
+    def test_group_lock_rejects_world_access_write_content_and_hardlink(self):
+        lock=self.doc.parent/".avc-android-publish.lock"
+        lock.touch()
+        with patch.object(release.grp,"getgrnam",return_value=SimpleNamespace(gr_gid=lock.stat().st_gid)):
+            for mode in (0o666,0o662,0o670,0o2660):
+                lock.chmod(mode)
+                with self.assertRaises(RuntimeError):
+                    with release.publication_lock(self.doc):pass
+            lock.chmod(0o660);lock.write_bytes(b"x")
+            with self.assertRaises(RuntimeError):
+                with release.publication_lock(self.doc):pass
+            lock.write_bytes(b"");os.link(lock,lock.with_name("alias"))
+            with self.assertRaises(RuntimeError):
+                with release.publication_lock(self.doc):pass
 
     def test_journal_tamper_rejected(self):
         self.journal()
