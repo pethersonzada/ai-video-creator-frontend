@@ -3,8 +3,8 @@
 No Vercel, Caddy, schema, secrets, or render asset changes. No password prompts.
 """
 import base64, fcntl, hashlib, io, json, os, pathlib, pwd, re, shutil, signal, stat, subprocess, sys, tarfile, tempfile, time, zipfile
-F="pethersonzada/ai-video-creator-frontend"
-B="pethersonzada/ai-video-creator-backend"
+F="pethersonzada/foreword-frontend"
+B="pethersonzada/foreword-backend"
 HOST="137-131-243-114.sslip.io"
 ORIGIN="https://"+HOST
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
