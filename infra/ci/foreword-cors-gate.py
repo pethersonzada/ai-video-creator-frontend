@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Read-only production CORS release gate for both Foreword browser origins."""
 import json
+import secrets
 import sys
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -40,6 +42,28 @@ def probe(origin, path, method, headers):
         }
 
 
+def oauth_redirect():
+    """Inspect a disposable OAuth start; never print the authorization URL or state."""
+    request = urllib.request.Request(
+        BASE + "/api/auth/google/start",
+        data=json.dumps({"browser": secrets.token_hex(32)}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        response = urllib.request.urlopen(request, timeout=12)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        if response.status != 200:
+            return {"status": response.status, "redirect_correct": False}
+        payload = json.load(response)
+        parsed = urllib.parse.urlsplit(payload.get("url", ""))
+        query = urllib.parse.parse_qs(parsed.query)
+        correct = query.get("redirect_uri") == ["https://foreword.vercel.app/oauth-google.html"]
+        return {"status": response.status, "redirect_correct": correct}
+
+
 def main():
     results = {}
     for origin in ORIGINS:
@@ -49,11 +73,17 @@ def main():
                 results[origin][name] = probe(origin, path, method, headers)
             except (OSError, ValueError) as error:
                 results[origin][name] = {"error": type(error).__name__, "allowed": False}
+    try:
+        results["google_oauth_redirect"] = oauth_redirect()
+    except (OSError, ValueError, TypeError) as error:
+        results["google_oauth_redirect"] = {"error": type(error).__name__, "redirect_correct": False}
     print(json.dumps(results, indent=2))
-    if not all(result["allowed"] for checks in results.values() for result in checks.values()):
-        print("BLOCKED: do not switch production traffic or remove the legacy domain", file=sys.stderr)
+    cors_ok = all(result["allowed"] for origin in ORIGINS for result in results[origin].values())
+    if not cors_ok or not results["google_oauth_redirect"].get("redirect_correct"):
+
+        print("BLOCKED: production CORS or Google OAuth redirect not ready; preserve legacy domain", file=sys.stderr)
         return 1
-    print("PASS: both Foreword origins permit required production API preflights")
+    print("PASS: both origins permit API preflights and Google OAuth uses Foreword callback")
     return 0
 
 
