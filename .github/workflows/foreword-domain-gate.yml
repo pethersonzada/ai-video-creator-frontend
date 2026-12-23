@@ -1,0 +1,24 @@
+name: Foreword domain migration gate
+on:
+  push:
+    branches: [release/foreword-37]
+    paths:
+      - 'infra/ci/foreword-cors-gate.py'
+      - '.github/workflows/foreword-domain-gate.yml'
+  pull_request:
+    paths:
+      - 'infra/ci/foreword-cors-gate.py'
+      - '.github/workflows/foreword-domain-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  production-cors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify new and legacy production CORS
+        run: python3 infra/ci/foreword-cors-gate.py
