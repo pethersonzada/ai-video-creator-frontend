@@ -17,7 +17,7 @@ if [[ ! -e "$key" ]];then
  read -rs -p 'Confirme a senha: ' confirm;echo
  [[ "$confirm" == "$AVC_STORE_PASSWORD" ]]||{ echo 'Senhas diferentes.';exit 1; }
  unset confirm
- keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias avc-owner -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=AI Video Creator Owner' -storepass:env AVC_STORE_PASSWORD -keypass:env AVC_STORE_PASSWORD
+ keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias avc-owner -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Foreword Owner' -storepass:env AVC_STORE_PASSWORD -keypass:env AVC_STORE_PASSWORD
 else
  echo 'Chave existente preservada.'
 fi

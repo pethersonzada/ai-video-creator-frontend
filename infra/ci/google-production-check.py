@@ -3,7 +3,7 @@ No credentials, tokens, authorization URLs, or user identities appear in evidenc
 """
 import base64,hashlib,json,pathlib,re,secrets,subprocess,sys,urllib.request,urllib.error,urllib.parse
 ROOT=pathlib.Path("google-production-evidence");ROOT.mkdir(exist_ok=True)
-HOST="ai-video-creator-pearl.vercel.app"
+HOST="foreword.vercel.app"
 ORIGIN="https://137-131-243-114.sslip.io"
 FP="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
 evidence={}

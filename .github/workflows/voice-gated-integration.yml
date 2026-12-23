@@ -86,7 +86,7 @@ jobs:
     env:
       CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
       DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
-      APP_ORIGINS: https://ai-video-creator-pearl.vercel.app https://localhost
+      APP_ORIGINS: https://foreword.vercel.app https://localhost
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

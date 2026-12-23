@@ -8,7 +8,7 @@ const mobile=matchMedia('(max-width: 760px)');
 const svg=(path)=>{const el=document.createElementNS('http://www.w3.org/2000/svg','svg');el.setAttribute('viewBox','0 0 24 24');el.setAttribute('aria-hidden','true');const p=document.createElementNS(el.namespaceURI,'path');p.setAttribute('d',path);el.append(p);return el;};
 const arrow=()=>svg('M9 5l7 7-7 7');
 const brandPath='M3 4h7v3H6v4H3z M21 20h-7v-3h4v-4h3z M10 8l6 4-6 4z';
-function brand(){const n=make('a','avc-brand');n.href='#inicio';n.setAttribute('aria-label','AI Video Creator, início');n.append(svg(brandPath),make('span',null,'VideoCreator'));return n;}
+function brand(){const n=make('a','avc-brand');n.href='#inicio';n.setAttribute('aria-label','Foreword, início');n.append(svg(brandPath),make('span',null,'Foreword'));return n;}
 function setupAccount(settings){
   const privateArea=$('[data-private]',settings), oldNav=$('.settings-nav',settings), identity=$('[data-identity]',settings), google=$('[data-google-private]',settings), confirm=$('[data-google-confirm]',settings), photo=$('[data-photo]',settings), googleProfile=$('[data-google-profile]',settings), logout=$('[data-logout]',settings), invite=$('[data-invite]',settings), code=$('[data-code]',settings), providers=$('.provider-section',settings), usage=$('[data-usage]',settings).closest('details'), prefs=$('.preferences-section',settings);
   settings.prepend(brand());

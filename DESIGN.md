@@ -1,4 +1,4 @@
-# AI Video Creator — Sala de montagem
+# Foreword — Sala de montagem
 
 Direção escolhida: estação de montagem cinematográfica, em carvão neutro, imagem como foco e cobre claro reservado para ações e seleção. Modo principal Operate. A experiência de entrada apresenta o material audiovisual real, não ilustrações genéricas.
 

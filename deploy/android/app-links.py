@@ -19,7 +19,7 @@ if a.verify:
  class NoRedirect(urllib.request.HTTPRedirectHandler):
   def redirect_request(self,*args,**kwargs):return None
  opener=urllib.request.build_opener(NoRedirect())
- origin="https://ai-video-creator-pearl.vercel.app"
+ origin="https://foreword.vercel.app"
  with opener.open(origin+"/.well-known/assetlinks.json",timeout=15) as r:
   assert r.status==200 and r.headers.get_content_type()=="application/json","Association must return direct JSON 200"
   body=r.read(65537);assert len(body)<=65536

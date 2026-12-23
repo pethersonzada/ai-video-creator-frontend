@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import stat
 import tempfile
 import time
@@ -24,7 +25,7 @@ AUTHORIZE = f"{ISSUER}/api/accounts/authorize"
 TOKEN = f"{ISSUER}/api/accounts/oauth/token"
 RESOURCE = "https://api.openai.com/v1"
 USAGE = "https://chatgpt.com/settings/usage"
-APP = "AI Video Creator"
+APP = "Foreword"
 DYNAMIC = "dynamic_agent_client"
 SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 PLAN_SCOPES = {"resource.invoke", "chatgpt.tokens.use.direct"}
@@ -96,7 +97,34 @@ def atomic_json(path, payload):
 
 class Store:
     def __init__(self, directory=None):
-        self.directory = Path(directory or user_config_dir("AI Video Creator", appauthor=False))
+        self.directory = Path(directory or user_config_dir("Foreword", appauthor=False))
+        if directory is None and not self.directory.exists():
+            legacy = Path(user_config_dir("AI Video Creator", appauthor=False))
+            if legacy.is_dir() and not legacy.is_symlink():
+                legacy_info = legacy.stat()
+                if os.name != "posix" or (legacy_info.st_uid == os.getuid() and not stat.S_IMODE(legacy_info.st_mode) & 0o077):
+                    self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    new_info = self.directory.lstat()
+                    if not stat.S_ISDIR(new_info.st_mode) or (os.name == "posix" and (new_info.st_uid != os.getuid() or stat.S_IMODE(new_info.st_mode) & 0o077)):
+                        raise ValueError("O diretório de credenciais deve ser privado e pertencer ao usuário.")
+                    for filename in ("chatgpt.json",):
+                        old = legacy / filename
+                        if old.is_file() and not old.is_symlink():
+                            old_info = old.stat()
+                            if os.name != "posix" or (old_info.st_uid == os.getuid() and not stat.S_IMODE(old_info.st_mode) & 0o077):
+                                dest = self.directory / filename
+                                if not dest.exists() and not dest.is_symlink():
+                                    fd, temporary = tempfile.mkstemp(prefix=".migration-", dir=self.directory)
+                                    try:
+                                        os.chmod(temporary, 0o600)
+                                        with old.open("rb") as source, os.fdopen(fd, "wb") as target:
+                                            shutil.copyfileobj(source, target)
+                                            target.flush()
+                                            os.fsync(target.fileno())
+                                        if not dest.exists() and not dest.is_symlink():
+                                            os.link(temporary, dest)
+                                    finally:
+                                        Path(temporary).unlink(missing_ok=True)
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = self.directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or (
@@ -210,7 +238,7 @@ def browser_authorization(host, account=None, consent=False):
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write("Retorne ao AI Video Creator para concluir a conexão.".encode())
+            self.wfile.write("Retorne ao Foreword para concluir a conexão.".encode())
 
     with HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.timeout = .5

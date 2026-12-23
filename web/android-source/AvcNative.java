@@ -91,7 +91,7 @@ public class AvcNative extends Plugin {
     @PluginMethod public void clearStoredSession(PluginCall call){if(prefs().edit().remove("session").commit())call.resolve();else call.reject("Falha ao apagar sessão");}
     private boolean linksVerified(){
         if(Build.VERSION.SDK_INT<31)return true; // no public domain verification state API before Android 12
-        try{DomainVerificationManager m=getContext().getSystemService(DomainVerificationManager.class);DomainVerificationUserState s=m.getDomainVerificationUserState(getContext().getPackageName());return s!=null&&s.isLinkHandlingAllowed()&&Integer.valueOf(DomainVerificationUserState.DOMAIN_STATE_VERIFIED).equals(s.getHostToStateMap().get("ai-video-creator-pearl.vercel.app"));}catch(Exception e){return false;}
+        try{DomainVerificationManager m=getContext().getSystemService(DomainVerificationManager.class);DomainVerificationUserState s=m.getDomainVerificationUserState(getContext().getPackageName());return s!=null&&s.isLinkHandlingAllowed()&&Integer.valueOf(DomainVerificationUserState.DOMAIN_STATE_VERIFIED).equals(s.getHostToStateMap().get("foreword.vercel.app"));}catch(Exception e){return false;}
     }
     @PluginMethod public void appLinks(PluginCall call){JSObject out=new JSObject();out.put("verified",linksVerified());out.put("stateObservable",Build.VERSION.SDK_INT>=31);call.resolve(out);}
     @PluginMethod public void openOAuth(PluginCall call){
@@ -102,7 +102,7 @@ public class AvcNative extends Plugin {
             if(!"https".equals(u.getScheme())||!"accounts.google.com".equals(u.getHost())||u.getPort()!=-1||u.getUserInfo()!=null
                 ||!"/o/oauth2/v2/auth".equals(u.getPath())||state==null||!state.matches("[A-Za-z0-9_-]{43,128}")||!state.equals(u.getQueryParameter("state"))
                 ||browser==null||!browser.matches("[a-f0-9]{64}")||!"S256".equals(u.getQueryParameter("code_challenge_method"))
-                ||!"https://ai-video-creator-pearl.vercel.app/oauth-google.html".equals(u.getQueryParameter("redirect_uri")))throw new IllegalArgumentException();
+                ||!"https://foreword.vercel.app/oauth-google.html".equals(u.getQueryParameter("redirect_uri")))throw new IllegalArgumentException();
             put("oauth",state+"\n"+browser+"\n"+(System.currentTimeMillis()+300000));
             Intent i=new Intent(Intent.ACTION_VIEW,u);i.addCategory(Intent.CATEGORY_BROWSABLE);getActivity().startActivity(i);call.resolve();
         }catch(Exception e){prefs().edit().remove("oauth").commit();call.reject("Não foi possível abrir o navegador externo");}
@@ -155,7 +155,7 @@ public class AvcNative extends Plugin {
             String name=call.getString("name");
             if(transfer==null||!transfer.equals(call.getString("id"))||received!=expected||name==null||!name.matches("[A-Za-z0-9_-]{1,90}\\.mp4"))throw new IllegalArgumentException();
             ContentValues values=new ContentValues();values.put(MediaStore.Video.Media.DISPLAY_NAME,name);values.put(MediaStore.Video.Media.MIME_TYPE,"video/mp4");
-            values.put(MediaStore.Video.Media.RELATIVE_PATH,"Movies/AI Video Creator");values.put(MediaStore.Video.Media.IS_PENDING,1);
+            values.put(MediaStore.Video.Media.RELATIVE_PATH,"Movies/Foreword");values.put(MediaStore.Video.Media.IS_PENDING,1);
             uri=getContext().getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values);if(uri==null)throw new IOException();
             try(InputStream in=new FileInputStream(temp);OutputStream out=getContext().getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
             ContentValues ready=new ContentValues();ready.put(MediaStore.Video.Media.IS_PENDING,0);getContext().getContentResolver().update(uri,ready,null,null);

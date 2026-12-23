@@ -10,6 +10,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="foreword.vercel.app" android:path="/android-oauth-return.html"/>
                 <data android:scheme="https" android:host="ai-video-creator-pearl.vercel.app" android:path="/android-oauth-return.html"/>
             </intent-filter>
             <intent-filter>
