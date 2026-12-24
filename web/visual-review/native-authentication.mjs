@@ -144,9 +144,9 @@ try{
  await page.locator('[data-google-login]:enabled').click();
  for(let i=0;i<20&&!oauth;i++)await new Promise(r=>setTimeout(r,100));
  assert.equal(oauth?.state,state);
- const callback='https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state='+state+'&code=fixture-code';
+ const callback='https://foreword.vercel.app/android-oauth-return.html?state='+state+'&code=fixture-code';
  await page.evaluate(()=>window.fixtureReturn({url:'https://evil.example/android-oauth-return.html?state='+'a'.repeat(43)+'&code=fixture-code'}));
- await page.evaluate(()=>window.fixtureReturn({url:'https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state='+'b'.repeat(43)+'&code=fixture-code'}));
+ await page.evaluate(()=>window.fixtureReturn({url:'https://foreword.vercel.app/android-oauth-return.html?state='+'b'.repeat(43)+'&code=fixture-code'}));
  await page.waitForTimeout(200);assert.equal(finishes,0);
  await page.evaluate(url=>window.fixtureReturn({url}),callback);
  await page.locator('body[data-account=signed-in]').waitFor();assert.equal(finishes,1);

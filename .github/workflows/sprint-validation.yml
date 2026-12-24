@@ -57,8 +57,8 @@ jobs:
           ffmpeg -v error -xerror -i ../sprint-artifacts/export-smoke.mp4 -map 0:v:0 -map 0:a:0 -f null -
           curl -fsS https://137-131-243-114.sslip.io/health
           curl -fsS https://137-131-243-114.sslip.io/ready
-          curl -fsS -D /tmp/cors -o /dev/null -X OPTIONS -H 'Origin: https://ai-video-creator-pearl.vercel.app' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://137-131-243-114.sslip.io/api/projects
-          grep -i '^access-control-allow-origin: https://ai-video-creator-pearl.vercel.app' /tmp/cors
+          curl -fsS -D /tmp/cors -o /dev/null -X OPTIONS -H 'Origin: https://foreword.vercel.app' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://137-131-243-114.sslip.io/api/projects
+          grep -i '^access-control-allow-origin: https://foreword.vercel.app' /tmp/cors
           test "$(curl -sS -o /dev/null -w '%{http_code}' https://137-131-243-114.sslip.io/api/projects)" = 401
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

@@ -34,7 +34,7 @@ for density,n in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi"
     for name in ["ic_launcher","ic_launcher_round"]:
         assert size(RES/f"mipmap-{density}/{name}.png")== (n,n)
 manifest=json.loads((P/"web/public/manifest.webmanifest").read_text())
-assert manifest["short_name"]=="AVC" and manifest["name"]=="AI Video Creator"
+assert manifest["short_name"]=="Foreword" and manifest["name"]=="Foreword"
 for item in manifest["icons"]:
     n=int(item["sizes"].split("x")[0]); assert size(P/"web/public"/item["src"].lstrip("/"))==(n,n)
 print("Motion: safe geometry, vector parity, adaptive variants and raster sizes PASS")

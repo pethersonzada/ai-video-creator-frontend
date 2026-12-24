@@ -14,4 +14,4 @@ export async function nativeReturn(href){
   return {state,code,browser:saved.browser};
 }
 
-export function isAndroidReturn(u){return u.origin==='https://ai-video-creator-pearl.vercel.app'&&u.pathname==='/android-oauth-return.html'&&!u.username&&!u.password&&!u.hash;}
+export function isAndroidReturn(u){return (u.origin==='https://foreword.vercel.app'||u.origin==='https://ai-video-creator-pearl.vercel.app')&&u.pathname==='/android-oauth-return.html'&&!u.username&&!u.password&&!u.hash;}

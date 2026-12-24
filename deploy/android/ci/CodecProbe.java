@@ -159,7 +159,7 @@ public final class CodecProbe extends Instrumentation {
         awaitJs("document.querySelector('[data-login]')?.getClientRects().length>0");
         stage="invalid-oauth";
         // A controlled invalid return must not unlock private screens.
-        android.content.Intent invalid=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://ai-video-creator-pearl.vercel.app/android-oauth-return.html?state=invalid&code=invalid"),getTargetContext(),MainActivity.class);
+        android.content.Intent invalid=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://foreword.vercel.app/android-oauth-return.html?state=invalid&code=invalid"),getTargetContext(),MainActivity.class);
         invalid.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
         getTargetContext().startActivity(invalid);
         SystemClock.sleep(800);

@@ -85,7 +85,7 @@ def assets():
         add(WEB/f"icons/avc-maskable-{n}.png",png(image(n,108)))
     add(WEB/"icons/apple-touch-icon.png",png(image(180,84)))
     ico=io.BytesIO();image(48,84).save(ico,format="ICO",sizes=[(16,16),(32,32),(48,48)]);add(WEB/"favicon.ico",ico.getvalue())
-    add(WEB/"manifest.webmanifest",json.dumps({"id":"/studio.html","name":"AI Video Creator","short_name":"AVC","start_url":"/studio.html","scope":"/","display":"standalone","theme_color":bg,"background_color":bg,"icons":[{"src":f"/icons/avc{'-maskable' if purpose=='maskable' else ''}-{n}.png","sizes":f"{n}x{n}","type":"image/png","purpose":purpose} for purpose in ("any","maskable") for n in (192,512)]},indent=2)+"\n")
+    add(WEB/"manifest.webmanifest",json.dumps({"id":"/studio.html","name":"Foreword","short_name":"AVC","start_url":"/studio.html","scope":"/","display":"standalone","theme_color":bg,"background_color":bg,"icons":[{"src":f"/icons/avc{'-maskable' if purpose=='maskable' else ''}-{n}.png","sizes":f"{n}x{n}","type":"image/png","purpose":purpose} for purpose in ("any","maskable") for n in (192,512)]},indent=2)+"\n")
     # Real generated preview, not screenshots from an emulator.
     preview=Image.new("RGB",(840,300),"#111016");d=ImageDraw.Draw(preview)
     for i,(mask,label) in enumerate([("circle","Circular"),("rounded","Arredondado"),("square","Quadrado"),("squircle","Squircle")]):

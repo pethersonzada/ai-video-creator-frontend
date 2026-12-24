@@ -177,7 +177,7 @@ internal fun LoginScreen(error: String?, googleBusy:Boolean=false, onGoogle:((Bo
     if(registering&&onRegister!=null){RegistrationScreen(error,onBack={registering=false},onRegister=onRegister);return}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-    Page("AI Video Creator",compactHeader=true) {
+    Page("Foreword",compactHeader=true) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){FilmMark();Column{Text("Entre na sua conta",style=MaterialTheme.typography.headlineSmall);Text("Seus vídeos e projetos ficam aqui.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         onGoogle?.let { action ->
             GoogleSignInButton(onClick={password="";action(rememberSession)},busy=googleBusy)

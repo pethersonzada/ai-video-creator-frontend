@@ -22,16 +22,17 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Strict HTTPS App Link protocol, independent of the UI and any WebView. */
 object GoogleReturn {
-    const val HOST="ai-video-creator-pearl.vercel.app"
+    const val HOST="foreword.vercel.app"
+    const val LEGACY_HOST="ai-video-creator-pearl.vercel.app"
     const val PATH="/android-oauth-return.html"
     const val FALLBACK_SCHEME="avc-google"
     const val FALLBACK_HOST="oauth"
-    const val REDIRECT="https://ai-video-creator-pearl.vercel.app/oauth-google.html"
+    const val REDIRECT="https://foreword.vercel.app/oauth-google.html"
     data class Result(val state:String,val code:String) {
         override fun toString()="GoogleReturn.Result(redacted)"
     }
     fun parse(uri:Uri):Result? {
-        val https=uri.scheme=="https"&&uri.host==HOST&&uri.encodedPath==PATH
+        val https=uri.scheme=="https"&&(uri.host==HOST||uri.host==LEGACY_HOST)&&uri.encodedPath==PATH
         val fallback=uri.scheme==FALLBACK_SCHEME&&uri.host==FALLBACK_HOST&&uri.encodedPath=="/return"
         if((!https&&!fallback)||uri.port!=-1||uri.userInfo!=null||
             uri.fragment!=null||uri.queryParameterNames!=setOf("state","code"))return null
@@ -111,7 +112,7 @@ class GoogleAuth(context:Context,private val api:NativeApi) {
     }
     suspend fun start(remember:Boolean,password:String?=null,accountId:String?=null):Intent {
         require((password==null)==(accountId==null))
-        check(ctx.packageName=="com.petherson.avc"){ "Use a versão instalada do AVC" }
+        check(ctx.packageName=="com.petherson.avc"){ "Use a versão instalada do Foreword" }
         check(api.googleEnabled()){ "Google indisponível" }
         val browser=ByteArray(32).also{SecureRandom().nextBytes(it)}.joinToString(""){ "%02x".format(it.toInt() and 255) }
         val result=if(password==null)api.googleStart(browser) else api.googleLink(browser,password)

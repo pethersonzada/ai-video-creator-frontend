@@ -5,8 +5,8 @@ from pathlib import Path
 import streamlit as st
 import edge_tts
 
-st.set_page_config(page_title="AI Video Creator")
-st.title("AI Video Creator")
+st.set_page_config(page_title="Foreword")
+st.title("Foreword")
 st.caption("MVP: gameplay próprio, narração e legendas em português.")
 script = st.text_area("Roteiro do episódio")
 clip = st.file_uploader("Gameplay próprio ou licenciado", type=["mp4", "mov"])

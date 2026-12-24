@@ -36,7 +36,7 @@ jobs:
           adb shell pm verify-app-links --re-verify com.petherson.avc
           sleep 20
           adb shell pm get-app-links com.petherson.avc | tee google-production-evidence/app-links.txt
-          adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://ai-video-creator-pearl.vercel.app/android-oauth-return.html | tee google-production-evidence/return-resolution.txt
+          adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://foreword.vercel.app/android-oauth-return.html | tee google-production-evidence/return-resolution.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -72,7 +72,7 @@ internal fun NotificationSettings(accountId: String, onOpenJob: (String) -> Unit
             }
             Switch(checked = current.enabled, onCheckedChange = null, enabled = !busy)
         }
-        Text("O Android pode atrasar avisos em segundo plano. Após forçar a parada, reabra o AVC.",
+        Text("O Android pode atrasar avisos em segundo plano. Após forçar a parada, reabra o Foreword.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
         Text("Histórico de avisos", style = MaterialTheme.typography.titleMedium)

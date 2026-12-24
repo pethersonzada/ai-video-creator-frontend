@@ -1,7 +1,7 @@
-name: APK36 Motion validation (unsigned)
+name: Foreword 37 validation (unsigned)
 on:
   push:
-    branches: [release/apk36-motion]
+    branches: [release/foreword-37]
     paths: ['apps/android/**','brand/**','scripts/**','web/public/**','.github/workflows/apk36-motion.yml']
   workflow_dispatch:
 permissions:
@@ -38,15 +38,15 @@ jobs:
           mkdir -p native-release
           cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk native-release/ai-video-creator-unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging native-release/ai-video-creator-unsigned.apk > native-release/badging.txt
-          grep -F "package: name='com.petherson.avc' versionCode='36'" native-release/badging.txt
+          grep -F "package: name='com.petherson.avc' versionCode='37'" native-release/badging.txt
           grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' native-release/badging.txt
-          grep -E "launchable-activity:.*label='AVC'" native-release/badging.txt
-          grep -F "versionName='0.1.4-native'" native-release/badging.txt
+          grep -E "launchable-activity:.*label='Foreword'" native-release/badging.txt
+          grep -F "versionName='0.1.5-native'" native-release/badging.txt
           printf '%s\n' "$GITHUB_SHA" > native-release/revision.txt
           (cd native-release; sha256sum ai-video-creator-unsigned.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: native-apk36-motion-unsigned
+          name: native-foreword37-unsigned
           path: native-release/
           if-no-files-found: error
           retention-days: 14

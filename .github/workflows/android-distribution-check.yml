@@ -22,7 +22,7 @@ jobs:
       - name: Read-only public endpoint diagnostics (not owner authentication)
         run: |
           set -euo pipefail
-          for url in 'https://ai-video-creator-pearl.vercel.app/.well-known/assetlinks.json' 'https://137-131-243-114.sslip.io/ready' 'https://137-131-243-114.sslip.io/android-updates/experimental/manifest.json'; do
+          for url in 'https://foreword.vercel.app/.well-known/assetlinks.json' 'https://137-131-243-114.sslip.io/ready' 'https://137-131-243-114.sslip.io/android-updates/experimental/manifest.json'; do
             status="$(curl --silent --show-error --connect-timeout 8 --max-time 15 --max-redirs 0 --output /dev/null --write-out '%{http_code} %{content_type}' "$url" || true)"
             printf '%s %s\n' "$url" "$status" | tee -a android-distribution-evidence/public-status.txt
           done

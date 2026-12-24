@@ -34,7 +34,7 @@ class NativeApi internal constructor(private val origin:String,private val tls:j
     private val changes=MutableStateFlow(0L)
     val pendingChanges=changes.asStateFlow()
     private fun changed(){changes.update{it+1}}
-    private fun trace(phase:String) { android.util.Log.w("AVC-stage",phase) }
+    private fun trace(phase:String) { android.util.Log.w("Foreword-stage",phase) }
     private fun connection(path:String):HttpsURLConnection=(URL(origin+path).openConnection() as HttpsURLConnection).apply{tls?.let{sslSocketFactory=it}}
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private fun identifier(id: String): String = UUID.fromString(id).toString()
