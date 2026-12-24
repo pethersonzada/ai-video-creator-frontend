@@ -47,7 +47,7 @@ def oauth_redirect():
     request = urllib.request.Request(
         BASE + "/api/auth/google/start",
         data=json.dumps({"browser": secrets.token_hex(32)}).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Origin": "https://foreword.vercel.app"},
         method="POST",
     )
     try:
